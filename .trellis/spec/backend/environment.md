@@ -1,109 +1,73 @@
-# Environment Configuration
+# Environment and App Configuration
 
-> Guidelines for separating development and production environments.
+> Starward environment guidance covers Windows desktop startup, portable/removable storage behavior, registry/config-file loading, cache paths, and WebView2 data folders.
 
----
+## Actual Scope
 
-## Dev/Prod Data Isolation
+Starward is a Windows WinUI/.NET application. Environment behavior is implemented through `AppConfig` and related startup code, not through Electron app paths or JavaScript process setup.
 
-### The Problem
+Use this guide when changing:
 
-By default, Electron's `userData` is the same for dev and prod:
+- Application data or cache folders.
+- Portable/removable storage behavior.
+- `config.ini` or registry loading.
+- WebView2 user data folder setup.
+- Startup-time environment variables.
 
-- Dev and prod share the same data
-- Testing can corrupt data
-- Can't run both simultaneously
+## Configuration Sources
 
-### The Solution
+Starward supports multiple configuration sources. Preserve the existing precedence and fallback behavior unless the task explicitly changes it.
 
-```typescript
-// src/main/env-setup.ts
-import { app } from 'electron';
+Important concepts include:
 
-if (!app.isPackaged) {
-  const devUserData = app.getPath('userData') + '-dev';
-  app.setPath('userData', devUserData);
-}
+- Install type detection.
+- Portable mode.
+- Removable storage mode.
+- Local config file loading.
+- Registry loading.
+- Cache folder resolution.
 
-export {};
-```
+## Portable and Removable Storage
 
-**Import order matters:**
+When changing path logic:
 
-```typescript
-// src/main/index.ts
-import { app } from 'electron';
-import './env-setup'; // MUST be first after electron import
+- Check both installed and portable scenarios.
+- Check removable storage behavior.
+- Keep paths deterministic and writable.
+- Avoid assuming the executable directory is always writable.
+- Preserve compatibility with existing `config.ini` behavior.
 
-// Now safe to import modules that use electron-store
-import Store from 'electron-store';
-```
+## WebView2 Data Folder
 
----
+Starward sets the `WEBVIEW2_USER_DATA_FOLDER` process environment variable for WebView2 data isolation.
 
-## Why a Separate Module?
+When touching this behavior:
 
-ESM hoists imports, so this won't work:
+- Set it early enough for WebView2 initialization.
+- Keep the folder under the resolved app/cache data location.
+- Avoid sharing unintended state between portable and installed modes.
 
-```typescript
-// WRONG
-import { app } from "electron";
-if (!app.isPackaged) {
-  app.setPath("userData", ...); // Runs AFTER all imports
-}
-import Store from "electron-store"; // Already initialized!
-```
+## Fallback Behavior
 
-With a separate module:
+Some configuration paths intentionally catch non-critical failures and fall back to defaults. Do not replace these with hard failures unless the existing behavior is clearly wrong for the task.
 
-```typescript
-// CORRECT
-import { app } from 'electron';
-import './env-setup'; // Side effect runs during import
-import Store from 'electron-store'; // Now uses correct path
-```
+If changing fallback logic:
 
----
+- Identify the user-visible effect.
+- Add logging when diagnostics are valuable.
+- Preserve app startup resilience for optional configuration sources.
 
-## Detection Methods
+## Quick Reference
 
-| Method                 | Use Case                                       |
-| ---------------------- | ---------------------------------------------- |
-| `app.isPackaged`       | Recommended - true when running from .app/.exe |
-| `process.env.NODE_ENV` | Alternative - depends on build config          |
+| Concern | Starward Reality |
+| --- | --- |
+| App config entry point | `AppConfig` |
+| Portable config | `config.ini` near portable installation paths |
+| Windows integration | Registry and app instance behavior |
+| Web runtime data | WebView2 user data folder |
+| JavaScript/Electron userData | Obsolete template residue |
 
----
+## Real Reference Files
 
-## What Gets Isolated
-
-| Data Type      | Dev Path         | Prod Path    |
-| -------------- | ---------------- | ------------ |
-| electron-store | `App-dev/*.json` | `App/*.json` |
-| Cookies        | `App-dev/`       | `App/`       |
-| Logs           | `App-dev/logs/`  | `App/logs/`  |
-
----
-
-## Database Path Exception
-
-Keep database in project for easy inspection during dev:
-
-```typescript
-const getDbPath = () => {
-  if (process.env.NODE_ENV === 'development') {
-    return './app-dev.db'; // Project directory
-  }
-  return path.join(app.getPath('userData'), 'app.db');
-};
-```
-
----
-
-## Summary
-
-| Rule                        | Reason                     |
-| --------------------------- | -------------------------- |
-| Isolate dev/prod userData   | Prevent data corruption    |
-| Use `app.isPackaged`        | Most reliable detection    |
-| Set path in separate module | ESM hoisting               |
-| Import env-setup first      | Before any userData access |
+- `src/Starward/AppConfig.Configuration.cs`
+- `src/Starward/App.xaml.cs`

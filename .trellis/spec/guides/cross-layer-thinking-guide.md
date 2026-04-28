@@ -1,393 +1,170 @@
 # Cross-Layer Thinking Guide
 
-> **Purpose**: Pre-implementation checklist for features that span multiple layers.
+> **Purpose**: Pre-implementation checklist for Starward features that span multiple layers.
 >
-> **Core Principle**: 30 minutes of thinking saves 3 hours of debugging.
-
----
+> **Core principle**: Verify the whole data path before editing one layer.
 
 ## When to Use This Guide
 
-Use this guide when your feature:
+Use this guide when a feature touches several of these layers:
 
-- Touches 3+ layers (UI, State, IPC, Main Process, Database)
-- Involves data transformation between layers
-- Has real-time or event-driven components
-- Receives data from external sources (files, APIs, other processes)
+- WinUI/XAML pages, controls, windows, or dialogs.
+- C# code-behind, observable properties, commands, or generated MVVM members.
+- Application services resolved through `AppConfig`/DI.
+- SQLite/Dapper persistence and migrations.
+- App configuration, registry, portable/removable storage paths, or WebView2 data folders.
+- RPC sidecar, Windows integration, file system, or external APIs.
 
----
+## Layer Identification
 
-## Pre-Implementation Checklist
+Before writing code, mark every affected layer:
 
-Before writing code, answer these questions:
+- [ ] UI: XAML, page/window/control layout, binding, resources.
+- [ ] UI state: observable properties, commands, messenger, page lifecycle.
+- [ ] Services: feature services, `AppConfig`, logging, background work.
+- [ ] Persistence: SQLite SQL, Dapper models, migrations, transactions.
+- [ ] Configuration: `config.ini`, registry, cache/data paths, startup environment.
+- [ ] RPC/Windows/external: named-pipe gRPC, OS APIs, files, network/API contracts.
 
-### 1. Layer Identification
+## Data Flow Direction
 
-**Which layers does this feature touch?**
+Describe the read and write flows in Starward terms.
 
-- [ ] UI Layer (React components, routes)
-- [ ] State Layer (hooks, context, stores)
-- [ ] IPC Layer (preload scripts, contextBridge)
-- [ ] Main Process (Electron main, handlers)
-- [ ] Database (SQLite queries, ORM)
-- [ ] File System (reading/writing files)
-- [ ] External (APIs, other processes)
-
-### 2. Data Flow Direction
-
-**How does data flow?**
-
-```
-Read Flow:  DB -> Main Process -> IPC -> Renderer -> Component -> UI
-Write Flow: UI -> Component -> IPC -> Main Process -> DB
+```text
+Read flow: SQLite/API/config -> service -> page/view model state -> XAML display
+Write flow: user action -> command/event handler -> service -> database/config/API -> UI refresh
 ```
 
-- [ ] Read-only (data flows from DB to UI)
-- [ ] Write-only (data flows from UI to DB)
-- [ ] Bidirectional (both directions)
-- [ ] Event-driven (push from Main to Renderer)
+Questions:
 
-### 3. Data Format at Each Layer
+- [ ] Is the flow read-only, write-only, bidirectional, or event-driven?
+- [ ] Which layer owns validation?
+- [ ] Which layer owns display formatting?
+- [ ] Which layer logs failures?
+- [ ] Which layer refreshes UI state after a write?
 
-**What format is the data at each boundary?**
+## Data Format at Each Boundary
 
-| Layer        | Format            | Example                                |
-| ------------ | ----------------- | -------------------------------------- |
-| Database     | SQL types         | `TEXT`, `INTEGER`, timestamps          |
-| ORM          | TypeScript types  | `string`, `number`, `Date`             |
-| Main Process | JS objects        | `{ id: string, createdAt: Date }`      |
-| IPC          | Serializable JSON | `{ id: "abc", createdAt: 1234567890 }` |
-| Renderer     | React state       | Component props, hooks                 |
-| UI           | Rendered output   | HTML, custom components                |
+| Boundary | Questions |
+| --- | --- |
+| SQLite <-> C# model | Are column types, nullability, and Dapper mapping aligned? |
+| Service <-> UI state | Are nullable/default/error states explicit? |
+| External API <-> service | Are units, time zones, IDs, and error models normalized? |
+| Config source <-> AppConfig | Are fallback and precedence rules preserved? |
+| RPC sidecar <-> caller | Is the contract explicit and compatible? |
 
-### 3.1 Timestamp Format Convention (CRITICAL!)
+## Timestamp and Unit Checks
 
-**Design Principle**: Backend uses Unix milliseconds (number) everywhere. Frontend formats for display.
+When time or duration values move across layers:
 
-| Layer          | Format           | Code                            |
-| -------------- | ---------------- | ------------------------------- |
-| DB Schema      | `INTEGER`        | Store as Unix milliseconds      |
-| Main Process   | Unix ms (number) | `date.getTime()`                |
-| IPC Response   | Unix ms (number) | `date.getTime()`                |
-| Renderer State | Unix ms (number) | Pass through                    |
-| UI Display     | Formatted string | `new Date(ms).toLocaleString()` |
+- [ ] Identify unit: seconds, milliseconds, ticks, `DateTimeOffset`, or formatted string.
+- [ ] Identify timezone: UTC, local, API-defined, or display-only.
+- [ ] Avoid changing stored meaning without migration and caller review.
+- [ ] Format for display only at the UI boundary.
 
-**Forbidden in IPC responses**:
+## Edge Cases
 
-```typescript
-// BAD - returns ISO string, adds unnecessary parsing
-createdAt: entity.createdAt.toISOString();
+- [ ] Empty, missing, or invalid data.
+- [ ] Database operation failure.
+- [ ] Service unavailable or external API failure.
+- [ ] Page unloads while async work is running.
+- [ ] Portable/removable path is read-only or unavailable.
+- [ ] Existing configuration is malformed.
+- [ ] Migration sees old data shape.
 
-// GOOD - returns Unix milliseconds, consistent format
-createdAt: entity.createdAt.getTime();
-```
-
-**Why Unix milliseconds?**
-
-1. **Serializable** - Numbers serialize cleanly across IPC
-2. **No parsing** - No timezone issues, no string parsing
-3. **Math-friendly** - Easy to compare, sort, calculate durations
-4. **Consistent** - Same format everywhere reduces bugs
-
-### 4. Data Transformation Points
-
-**Where does format change? Who is responsible?**
-
-| From         | To             | Transformer     | Location              |
-| ------------ | -------------- | --------------- | --------------------- |
-| DB timestamp | Unix ms        | ORM/Handler     | Main process handlers |
-| Unix ms      | Display string | React component | UI components         |
-| User input   | Validated data | Form handler    | Renderer              |
-
-### 5. Boundary Questions (Critical!)
-
-For each layer boundary, ask:
-
-**IPC Boundary (Main <-> Renderer):**
-
-- What format does the main process return?
-- How does the renderer parse it?
-- What happens if the format is unexpected?
-- Is the data serializable? (no functions, no circular refs)
-
-**Database <-> Main Process:**
-
-- Are timestamps in seconds or milliseconds?
-- Are IDs strings or numbers?
-- What about null vs undefined?
-- Does the ORM transform types automatically?
-
-**State <-> UI:**
-
-- Does the component handle loading states?
-- What if the data is stale?
-- How are errors propagated?
-
-### 6. Edge Cases
-
-- [ ] What if the data is empty/null?
-- [ ] What if the database operation fails?
-- [ ] What if the IPC call times out?
-- [ ] What if a referenced entity doesn't exist?
-- [ ] What if the user closes the window mid-operation?
-
-### 7. Third-Party Library Boundaries
-
-When using external libraries:
-
-**Before using a third-party library, ask:**
-
-- [ ] **What does it export?** Check `.d.ts` files
-- [ ] **Does it work in both processes?** Main vs Renderer
-- [ ] **Does it require a Context Provider?** When is the context available?
-- [ ] **What are the default behaviors?** (e.g., default values, fallbacks)
-- [ ] **How does it handle errors?**
-
-**Common Third-Party Library Issues:**
-
-| Issue                     | Root Cause                                            | Solution                             |
-| ------------------------- | ----------------------------------------------------- | ------------------------------------ |
-| `useContext` returns null | Hook called before Provider mounts                    | Use `isMounted` pattern              |
-| Duplicate UI elements     | Library has default behavior you're also implementing | Check defaults, use `disable*` props |
-| Import errors             | Assumed API that doesn't exist                        | Always verify exports in `.d.ts`     |
-| Type mismatches           | Library types don't match your types                  | Create adapter functions             |
-
----
-
-## Common Patterns
+## Common Starward Patterns
 
 ### Pattern A: Data Read Flow
 
-**Layers**: UI -> IPC -> Main Process -> Database
-
-**Data Flow**:
-
-```
-1. Component: Calls IPC method via preload
-2. IPC: Sends message to main process
-3. Main: Queries database
-4. Main: Transforms data (timestamps, relations)
-5. IPC: Returns serialized JSON
-6. Component: Updates state, renders
+```text
+1. Page loads or command executes.
+2. Code-behind/service requests data.
+3. Service opens DB connection through DatabaseService/AppConfig pattern.
+4. Dapper maps rows to C# models.
+5. Page state updates observable properties.
+6. XAML binding displays formatted values.
 ```
 
-**Common Issues**:
+Common issues:
 
-- **Date serialization**: Dates become strings over IPC, need to parse
-- **Large data**: Consider pagination for large result sets
-- **Stale data**: Component may unmount before IPC returns
+- UI expects non-null data before load completes.
+- Stored timestamp unit differs from display assumptions.
+- Service failure is swallowed without a user-visible fallback or log.
 
 ### Pattern B: Data Write Flow
 
-**Layers**: UI -> Validation -> IPC -> Main Process -> Database
-
-**Data Flow**:
-
-```
-1. User: Fills form, clicks submit
-2. Component: Validates input
-3. IPC: Sends write request
-4. Main: Validates again (never trust renderer)
-5. Main: Writes to database
-6. Main: Returns result
-7. Component: Updates UI, shows success/error
+```text
+1. User action invokes command/event handler.
+2. UI validates for user experience.
+3. Service validates authoritative rules.
+4. Database/config/API write occurs.
+5. Service logs or propagates failures.
+6. UI state refreshes after success.
 ```
 
-**Common Issues**:
+Common issues:
 
-- **Double validation**: Always validate in main process, renderer validation is UX only
-- **Optimistic updates**: May need to rollback if write fails
-- **Race conditions**: Multiple writes to same entity
+- UI-only validation misses service constraints.
+- Multi-step writes lack transaction boundaries.
+- UI is not refreshed after successful write.
 
-### Pattern C: Event-Driven Updates
+### Pattern C: Configuration Flow
 
-**Layers**: Database Change -> Main Process -> IPC Event -> Renderer
-
-**Data Flow**:
-
-```
-1. Database: Data changes (insert/update/delete)
-2. Main: Detects change
-3. IPC: Sends event to renderer (webContents.send)
-4. Renderer: Receives event (ipcRenderer.on)
-5. Component: Updates state, re-renders
+```text
+1. Startup resolves install/portable/removable mode.
+2. AppConfig loads config file and/or registry values.
+3. Cache/data/WebView2 paths are resolved.
+4. Services use resolved paths.
 ```
 
-**Common Issues**:
+Common issues:
 
-- **Event ordering**: Events may arrive out of order
-- **Memory leaks**: Listeners not removed on unmount
-- **Missing events**: Renderer not ready when event sent
+- Changing path logic without checking portable mode.
+- Breaking fallback behavior that keeps startup resilient.
+- Setting WebView2 data path too late.
 
-### Pattern D: File Operations
+## Review Questions
 
-**Layers**: UI -> IPC -> Main Process -> File System
+Before finishing a cross-layer change:
 
-**Data Flow**:
-
-```
-1. User: Selects file or triggers save
-2. IPC: Sends file operation request
-3. Main: Performs file I/O
-4. Main: Returns result
-5. Component: Updates UI
-```
-
-**Common Issues**:
-
-- **Path handling**: Use `path.join()`, handle different OS path separators
-- **Permissions**: May not have read/write access
-- **Large files**: Consider streaming for large files
-
-### Pattern E: AI/Streaming Responses
-
-**Layers**: AI Provider -> Main Process -> IPC Stream -> Renderer
-
-**Data Flow**:
-
-```
-1. User: Sends prompt
-2. IPC: Sends request to main
-3. Main: Calls AI API with streaming
-4. Main: Streams chunks via IPC events
-5. Renderer: Accumulates chunks, updates UI
-6. Main: Sends completion event
-```
-
-**CRITICAL: Streaming can be interrupted at any point!**
-
-**Common Issues**:
-
-- **Incomplete data**: Stream may stop mid-response
-- **Error handling**: Need to handle partial results
-- **State management**: UI must handle streaming state
-
-**Checklist for streaming**:
-
-- [ ] Do you handle stream interruption gracefully?
-- [ ] Do you filter out incomplete data before saving?
-- [ ] Do you show loading/streaming state in UI?
-- [ ] Do you handle errors during streaming?
-
----
-
-## Lessons from Common Bugs
-
-| Bug                       | Root Cause                                          | Prevention                               |
-| ------------------------- | --------------------------------------------------- | ---------------------------------------- |
-| `Invalid Date` in UI      | Timestamp format mismatch (seconds vs milliseconds) | Always use milliseconds, validate format |
-| Data not updating         | IPC returns stale data, component doesn't re-fetch  | Use proper cache invalidation            |
-| Memory leak               | IPC listener not removed on unmount                 | Always remove listeners in cleanup       |
-| Type error after IPC      | Assumed type that doesn't match actual data         | Validate/parse IPC responses             |
-| Duplicate operations      | User clicks button multiple times                   | Disable button during operation          |
-| `useContext` returns null | Hook called before Provider mounts                  | Use `isMounted` pattern                  |
-| Path errors on Windows    | Using `/` instead of `path.join()`                  | Always use `path` module                 |
-
----
+1. Have all data outlets been checked: DB, service return, UI state, logs, files, RPC/API?
+2. Does existing code now match the intended system behavior, not just the local diff?
+3. Are migration, fallback, and cleanup paths covered?
+4. Did you verify both success and failure paths?
 
 ## Checklist Template
-
-Copy this for your feature:
 
 ```markdown
 ## Feature: [Name]
 
 ### Layers Involved
 
-- [ ] UI Layer
-- [ ] State Layer
-- [ ] IPC Layer
-- [ ] Main Process
+- [ ] UI/XAML
+- [ ] UI state/MVVM
+- [ ] Services
 - [ ] Database
-- [ ] File System
-- [ ] External
+- [ ] Configuration
+- [ ] RPC/Windows/external API
 
 ### Data Flow
 
-[Describe the flow]
+[Describe read/write flow]
 
-### Format at Each Layer
+### Boundary Formats
 
-| Layer | Format |
-| ----- | ------ |
-| ...   | ...    |
-
-### Transformation Points
-
-| From | To  | Who |
-| ---- | --- | --- |
-| ...  | ... | ... |
+| Boundary | Format/Contract |
+| --- | --- |
+| ... | ... |
 
 ### Edge Cases Considered
 
 - [ ] Empty/null data
 - [ ] Invalid format
 - [ ] Operation failure
-- [ ] User cancellation
+- [ ] User cancellation/page unload
+- [ ] Portable/config fallback
 ```
 
----
+## Core Principle
 
-## Cross-Layer Review Mindset
-
-### The Comparison Trap
-
-**Wrong thinking**: "This line wasn't changed, so it must be correct."
-
-```
-Comparison thinking (surface level):
-  Before: toISOString() -> After: toISOString() -> "No change, must be fine"
-
-Global thinking (design level):
-  Design intent: Unix milliseconds everywhere -> Current: ISO string -> "This is a bug"
-```
-
-**Key insight**: Review validates "system state is correct", not just "change is correct".
-
-### Data Outlet Checklist
-
-Every review must cover ALL data outlets:
-
-```
-Data Outlets:
-|-- IPC Response (main -> renderer)
-|-- IPC Events (pushed to renderer)
-|-- File writes
-|-- Log output
-|-- Any external interface
-```
-
-Ask: **"Is the format correct at EACH outlet?"**
-
-### Review Three Questions
-
-Before finishing any cross-layer review:
-
-1. **Outlet Question**: Have I checked ALL data outlets, not just the "core" one?
-2. **Design Question**: Does existing code match design principles? (Not "is the change correct?")
-3. **Checklist Question**: Could my checklist itself be wrong?
-
-### Validation vs Verification
-
-| Approach        | Focus                        | Risk                                 |
-| --------------- | ---------------------------- | ------------------------------------ |
-| **Incremental** | "Is this change correct?"    | Misses pre-existing bugs             |
-| **Global**      | "Is the system correct now?" | More thorough, catches legacy issues |
-
-Always prefer global verification for cross-layer features.
-
----
-
-## When Things Go Wrong
-
-If you encounter a cross-layer bug:
-
-1. **Identify the boundary** - Where exactly does it fail?
-2. **Log at boundaries** - Add logging before and after each transformation
-3. **Check assumptions** - What format did you expect vs what you got?
-4. **Test in isolation** - Can you reproduce with a simple test case?
-5. **Document the fix** - Add to "Lessons from Common Bugs" table
-
----
-
-**Language**: All documentation should be written in **English**.
+Cross-layer review validates that the system is correct now, not merely that the latest edit is locally consistent.

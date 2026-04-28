@@ -1,256 +1,69 @@
-# TypeScript Best Practices
+# C#/.NET Type Conventions
 
-> TypeScript guidelines for Electron applications.
+> Legacy filename note: this file used to contain TypeScript guidance. In Starward it documents C#/.NET type conventions for the current WinUI codebase.
 
----
+## Actual Scope
 
-## Explicit Return Types
+Starward uses C# and .NET across the desktop app, shared libraries, setup projects, and RPC sidecar. Do not apply JavaScript or TypeScript type rules to this repository.
 
-Always use explicit return types for exported functions:
+## Public API Shape
 
-```typescript
-// BAD - Implicit return type
-export function getUser(id: string) {
-  return db.query.users.findFirst({ where: eq(users.id, id) });
-}
+- Use explicit return types for public methods and properties.
+- Prefer domain models and DTOs already defined under `src/Starward.Core` and feature folders.
+- Keep service contracts readable: avoid returning loosely shaped objects when a named type already exists.
+- Preserve existing async naming and `Task`/`Task<T>` patterns.
 
-// GOOD - Explicit return type
-export function getUser(id: string): User | undefined {
-  return db.query.users.findFirst({ where: eq(users.id, id) });
-}
+## Nullability Reality
 
-// GOOD - Async with Promise
-export async function getUser(id: string): Promise<User | undefined> {
-  return db.query.users.findFirst({ where: eq(users.id, id) });
-}
-```
+Starward uses nullable reference type annotations, but it also has established framework patterns where `null!` or `!` is intentional.
 
----
+Acceptable existing patterns include:
 
-## Use `type` for Object Types
+- `AppConfig.GetService<T>()!` and `AppConfig.GetLogger<T>()!` after service provider construction.
+- XAML lifecycle fields that are assigned during `InitializeComponent`, `Loaded`, or page setup.
+- Unload-time assignments to `null!` where the existing code intentionally releases references.
 
-```typescript
-// Use type for most cases
-type User = {
-  id: string;
-  name: string;
-  email: string;
-};
+Do not introduce blanket rules such as "never use `!`". Prefer a local null check when ownership is uncertain, but preserve project conventions when the lifecycle is controlled by WinUI, DI, or generated code.
 
-// Use interface when you expect extension
-interface Plugin {
-  name: string;
-  init(): void;
-}
+## MVVM Source Generators
 
-interface AdvancedPlugin extends Plugin {
-  cleanup(): void;
-}
-```
+CommunityToolkit.Mvvm is part of the actual stack.
 
----
+- Follow existing `[ObservableProperty]`, `[RelayCommand]`, and `[INotifyPropertyChanged]` usage.
+- Do not hand-write boilerplate property changed code when nearby code uses generators.
+- Keep generated partial members in the same partial class pattern used by the feature.
+- Remember that generated members may not be visible as explicit source in the same file.
 
-## Type Imports
+## Data and Database Types
 
-Always use `import type` for type-only imports:
+- Use `Microsoft.Data.Sqlite` and Dapper conventions already present in database services.
+- Keep SQLite storage types explicit in SQL migrations.
+- Map persisted data to named C# records/classes instead of untyped dictionaries unless the existing API requires dictionary-shaped data.
+- Add Dapper type handlers only when there is a real conversion need and an existing pattern to follow.
 
-```typescript
-// GOOD
-import type { User, Project } from './types';
-import { createUser } from './procedures';
+## Validation Boundaries
 
-// Also acceptable
-import { type User, createUser } from './types';
+Runtime validation in Starward is usually implemented with C# checks, service-level guards, SQLite constraints, and API-specific models. Do not add schema libraries from other ecosystems.
 
-// BAD - Mixed imports without type annotation
-import { User, createUser } from './types';
-```
+When accepting external data:
 
----
+- Validate required fields at the boundary.
+- Normalize values before writing to SQLite.
+- Log or surface errors according to `backend/error-handling.md`.
+- Keep fallback behavior if existing callers rely on defaults.
 
-## Zod Schema for Runtime Validation
+## Quick Reference
 
-Use Zod for all external data validation:
+| Decision | Starward Guidance |
+| --- | --- |
+| Type system | C#/.NET, not TypeScript |
+| UI generated code | CommunityToolkit.Mvvm source generators |
+| Null suppression | Allowed only when lifecycle/DI pattern is established |
+| Runtime validation | C# guards, service checks, SQLite constraints, API models |
+| Database mapping | Dapper + named C# models |
 
-```typescript
-import { z } from 'zod';
+## Real Reference Files
 
-// Define schema
-const userInputSchema = z.object({
-  name: z.string().min(1).max(100),
-  email: z.string().email(),
-  age: z.number().int().min(0).optional(),
-});
-
-// Derive type from schema
-type UserInput = z.infer<typeof userInputSchema>;
-
-// Validate input
-const parseResult = userInputSchema.safeParse(rawInput);
-if (!parseResult.success) {
-  return { success: false, error: parseResult.error.issues[0].message };
-}
-const validInput = parseResult.data;
-```
-
----
-
-## Discriminated Unions
-
-Use strict equality for type narrowing:
-
-```typescript
-type Result = { success: true; data: string } | { success: false; error: string };
-
-const result: Result = doSomething();
-
-// CORRECT: Use === true
-if (result.success === true) {
-  console.log(result.data); // TypeScript knows data exists
-} else {
-  console.log(result.error); // TypeScript knows error exists
-}
-
-// WRONG: Truthy check may not narrow properly
-if (result.success) {
-  console.log(result.data);
-} else {
-  console.log(result.error); // May cause type error
-}
-```
-
----
-
-## Type Guards
-
-Create type guards for runtime type checking:
-
-```typescript
-// Type guard function
-function isUser(value: unknown): value is User {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'id' in value &&
-    'email' in value &&
-    typeof (value as User).id === 'string' &&
-    typeof (value as User).email === 'string'
-  );
-}
-
-// Usage
-const data: unknown = JSON.parse(response);
-if (isUser(data)) {
-  console.log(data.email); // TypeScript knows it's a User
-}
-
-// With Zod (simpler)
-const parseResult = userSchema.safeParse(data);
-if (parseResult.success) {
-  console.log(parseResult.data.email); // Type-safe
-}
-```
-
----
-
-## Generics
-
-Use generics for reusable type-safe functions:
-
-```typescript
-// Generic function
-function first<T>(items: T[]): T | undefined {
-  return items[0];
-}
-
-// Generic with constraints
-function getProperty<T, K extends keyof T>(obj: T, key: K): T[K] {
-  return obj[key];
-}
-
-// Generic type
-type Result<T> = { success: true; data: T } | { success: false; error: string };
-
-function createResult<T>(data: T): Result<T> {
-  return { success: true, data };
-}
-```
-
----
-
-## Utility Types
-
-Use built-in utility types:
-
-```typescript
-// Partial - all properties optional
-type PartialUser = Partial<User>;
-
-// Required - all properties required
-type RequiredUser = Required<User>;
-
-// Pick - select specific properties
-type UserName = Pick<User, 'name' | 'email'>;
-
-// Omit - exclude specific properties
-type UserWithoutId = Omit<User, 'id'>;
-
-// Record - key-value mapping
-type UserMap = Record<string, User>;
-
-// ReturnType - extract function return type
-type CreateResult = ReturnType<typeof createUser>;
-```
-
----
-
-## Avoid Common Pitfalls
-
-### Don't use `any`
-
-```typescript
-// BAD
-function process(data: any) { ... }
-
-// GOOD
-function process(data: unknown) { ... }
-function process(data: ProcessInput) { ... }
-```
-
-### Don't use non-null assertion
-
-```typescript
-// BAD
-const name = user!.name;
-
-// GOOD
-if (user) {
-  const name = user.name;
-}
-```
-
-### Don't ignore TypeScript errors
-
-```typescript
-// BAD
-// @ts-ignore
-doSomething(invalidArg);
-
-// GOOD - Fix the type issue
-doSomething(validArg);
-```
-
----
-
-## Summary
-
-| Practice              | Reason                      |
-| --------------------- | --------------------------- |
-| Explicit return types | Documentation, catch errors |
-| `import type`         | Clear separation            |
-| Zod for validation    | Runtime type safety         |
-| `=== true` for unions | Proper narrowing            |
-| Type guards           | Runtime checks              |
-| Generics              | Reusability                 |
-| Utility types         | DRY types                   |
-| Avoid `any`           | Type safety                 |
+- `src/Starward/AppConfig.ServiceProvider.cs`
+- `src/Starward/Frameworks/PageBase.cs`
+- `src/Starward/Features/Database/DatabaseService.cs`

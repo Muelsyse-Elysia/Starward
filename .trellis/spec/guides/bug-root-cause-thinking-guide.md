@@ -1,345 +1,149 @@
 # Bug Root Cause Thinking Guide
 
-> **Purpose**: Analyze bugs systematically to understand whether they could have been prevented.
-
----
+> **Purpose**: Analyze Starward bugs systematically and capture preventable lessons.
 
 ## Why Analyze Root Causes?
 
-**Not all bugs are created equal**:
+Root-cause analysis helps you:
 
-- Some bugs come from third-party library issues -> Hard to prevent
-- Some bugs come from implicit assumptions -> Preventable with better thinking
-- Some bugs come from missing specifications -> Preventable with better process
-
-Understanding the root cause helps you:
-
-1. Fix the bug correctly (not just the symptom)
-2. Prevent similar bugs in the future
-3. Improve your development process
-
----
+1. Fix the real cause, not only the symptom.
+2. Decide whether similar code paths need review.
+3. Improve specs and thinking guides after non-trivial bugs.
 
 ## Bug Classification Framework
 
-When you encounter a bug, classify it into one of these categories:
+### Category 1: Platform or Library Behavior
 
-### Category 1: Third-Party Library Issues
+Characteristics:
 
-**Characteristics**:
+- The code uses a Windows, WinUI, WebView2, SQLite, Dapper, gRPC, or external API behavior that differs from assumptions.
+- Often discovered through runtime behavior rather than compile errors.
 
-- You used the API as documented
-- The library behaves differently than expected/documented
-- Often discovered through runtime errors, not compile-time
+Prevention:
 
-**Example**: ORM Timestamp Bug
-
-```typescript
-// Documentation says:
-integer('createdAt', { mode: 'timestamp' });
-// Expected: Writes Unix seconds (integer)
-// Actual: Sometimes writes "YYYY-MM-DD HH:MM:SS" (text)
-```
-
-**Prevention**:
-
-- Cannot be prevented by better specs or thinking
-- Can only be discovered through experience and documented as workarounds
-- Add integration tests for critical data paths
-
-**Action**:
-
-1. Create a workaround
-2. Document the issue for future reference
-3. Consider adding defensive code for similar patterns
-
----
+- Check existing Starward usage first.
+- Add integration/manual checks for critical paths.
+- Document durable behavior in specs after discovery.
 
 ### Category 2: Implicit Assumptions
 
-**Characteristics**:
+Characteristics:
 
-- Code assumes something that isn't explicitly guaranteed
-- Often involves function reuse where the assumption doesn't hold
-- "It works in context A, so it should work in context B"
+- A function or service was used for a purpose it does not guarantee.
+- A lifecycle assumption was implicit: page still loaded, config source available, path writable, service registered, row exists.
 
-**Example**: Function Responsibility Confusion
+Prevention:
 
-```typescript
-// Implicit assumption:
-const result = await findItem(db, id);
-if (result) {
-  /* exists */
-} else {
-  /* doesn't exist, safe to create */
-}
+- Make function responsibility explicit.
+- Validate at layer boundaries.
+- Use dedicated methods for different checks.
 
-// Reality: findItem's job is "id -> item", not "check if can create"
-// Edge case: Soft-deleted items might not be found but still block creation
-```
+### Category 3: Missing Specification
 
-**Prevention**:
+Characteristics:
 
-- **Can be prevented by explicit function contracts**
-- Use dedicated functions for specific purposes
-- Don't assume functions do more than their name suggests
+- No clear rule existed for path precedence, fallback behavior, timestamp unit, database migration, or UI state.
+- Different code paths implemented different interpretations.
 
-**Action**:
+Prevention:
 
-1. Add the missing explicit check
-2. Document the function's exact responsibility
-3. Add to code reuse thinking guide if it's a pattern
+- Add the missing rule to the relevant spec.
+- Update code to enforce the rule consistently.
 
----
+### Category 4: Lifecycle or Timing Issue
 
-### Category 3: Missing Specifications
+Characteristics:
 
-**Characteristics**:
+- Page unloads while async work is running.
+- UI state updates after the view is no longer active.
+- WebView2 or configuration paths are initialized too late.
+- Multi-step writes emit/refresh UI before the transaction is complete.
 
-- No clear rule about how something should behave
-- Different developers might implement it differently
-- Often discovered when systems interact
+Prevention:
 
-**Example**: Uniqueness Constraints
+- Use page lifecycle cleanup.
+- Avoid blocking or continuing UI work after unload.
+- Emit/refresh only after durable writes succeed.
 
-```
-Expected: Same parent cannot have two items with same name
-Implementation: Didn't enforce this rule
-Result: Duplicate items created
-```
+## Decision Tree
 
-**Prevention**:
-
-- **Can be prevented by explicit specifications**
-- When simulating a system, list its core constraints first
-- Add constraints to design docs before coding
-
-**Action**:
-
-1. Add the missing specification
-2. Implement the constraint in code
-3. Add to relevant thinking guide
-
----
-
-## Decision Tree: Is This Bug Preventable?
-
-```
-Start: Bug discovered
+```text
+Bug discovered
 |
-|-- Is this a documented library behavior?
-|   |-- Yes, but I misread docs -> Preventable (read more carefully)
-|   +-- No, library bug/undocumented behavior -> Not easily preventable
-|
-|-- Did I assume a function does more than its name suggests?
-|   |-- Yes -> Preventable (explicit contracts)
+|-- Did a platform/library behave differently than assumed?
+|   |-- Yes -> Document behavior and add verification/workaround
 |   +-- No -> Continue
 |
-|-- Was there a clear specification for this behavior?
-|   |-- Yes, but I didn't follow it -> Preventable (follow specs)
-|   +-- No, spec was missing -> Preventable (add specs first)
-|
-|-- Is this a race condition / timing issue?
-|   |-- Yes -> Often preventable (atomic operations, locks)
+|-- Did code assume a service/function/lifecycle guarantee it did not own?
+|   |-- Yes -> Make responsibility explicit and add checks
 |   +-- No -> Continue
 |
-+-- Is this a React state timing issue?
-    |-- Yes -> Preventable (understand async state updates, use refs)
-    +-- No -> Analyze further
+|-- Was there a clear spec for this behavior?
+|   |-- No -> Add/clarify spec, then fix code
+|   +-- Yes -> Continue
+|
+|-- Did timing/lifecycle/transaction order matter?
+|   |-- Yes -> Fix ordering, cleanup, or atomicity
+|   +-- No -> Analyze deeper
 ```
-
----
 
 ## Quick Classification Checklist
 
-| Question                                                | If Yes -> Category                   |
-| ------------------------------------------------------- | ------------------------------------ |
-| Did a library behave unexpectedly?                      | Third-Party Library Issue            |
-| Did I assume a function does X but it only does Y?      | Implicit Assumption                  |
-| Was there no clear rule for how this should work?       | Missing Specification                |
-| Did I copy code without understanding its constraints?  | Implicit Assumption                  |
-| Did I skip reading the existing implementation?         | Missing Specification (self-imposed) |
-| Did I use state immediately after setState?             | React State Timing Issue             |
-| Did a third-party hook fallback to unexpected behavior? | Third-Party + Implicit Assumption    |
-
----
+| Question | If Yes |
+| --- | --- |
+| Did SQLite/Dapper/WinUI/WebView2/Windows API behavior surprise us? | Platform/library behavior |
+| Did we use a method for more than its contract promised? | Implicit assumption |
+| Did two layers disagree on the meaning of a value? | Missing specification or semantic drift |
+| Did the page unload, service fail, or transaction roll back mid-flow? | Lifecycle/timing issue |
+| Did old persisted data behave differently from new data? | Migration/semantic issue |
 
 ## Preventable Bug Patterns
 
-### Pattern 1: Function Responsibility Confusion
+### Function Responsibility Confusion
 
-**Symptom**: Using function A for purpose B
+Symptom: using a method that answers one question to imply another.
 
-**Example**:
+Prevention:
 
-```typescript
-// findItem: "id -> item"
-// Used for: "check if safe to create"
-// Problem: These are different responsibilities
-```
+- Name methods by the exact question they answer.
+- Add a dedicated method when the caller needs a different guarantee.
+- Document fallback/default behavior.
 
-**Prevention Rule**:
+### Missing System Constraints
 
-> Each function should have ONE clear responsibility.
-> If you need a different check, use or create a different function.
+Symptom: data is accepted that Starward later cannot interpret.
 
-**Checklist**:
+Prevention:
 
-- [ ] What is this function's exact responsibility?
-- [ ] Am I using it for that exact purpose?
-- [ ] If not, is there a function for my actual need?
+- List constraints before implementation.
+- Enforce constraints in services and persistence, not only the UI.
 
----
+### Lifecycle Timing
 
-### Pattern 2: Missing System Constraints
+Symptom: UI updates, async callbacks, or service calls run after the page/window state changed.
 
-**Symptom**: Simulated system doesn't enforce original system's rules
+Prevention:
 
-**Example**:
+- Use `Loaded`/`Unloaded` and existing `PageBase` patterns.
+- Cancel, ignore, or guard late async results.
+- Clean up event subscriptions and timers.
 
-```typescript
-// File system: unique names per directory
-// Implementation: didn't enforce this
-// Result: duplicate names
-```
+### Data Format Assumption
 
-**Prevention Rule**:
+Symptom: service, database, and UI disagree on units, nullability, or format.
 
-> When simulating a system, list its core constraints BEFORE coding.
+Prevention:
 
-**Checklist**:
-
-- [ ] What system am I simulating?
-- [ ] What are its 3-5 core constraints?
-- [ ] Are all constraints implemented in my code?
-
----
-
-### Pattern 3: React State Timing
-
-**Symptom**: Code expects state to be updated immediately after `setState`
-
-**Example**:
-
-```typescript
-// Bug: First operation fails, second works
-const [currentItem, setCurrentItem] = useState(null);
-
-const service = useMemo(() => {
-  if (!currentItem?.id) return undefined;
-  return createService({ itemId: currentItem.id });
-}, [currentItem?.id]);
-
-async function handleSubmit() {
-  if (!currentItem) {
-    const newItem = await createItem(); // calls setCurrentItem(newItem)
-    // BUG: currentItem is still null here! React state is async
-    // service is still undefined
-  }
-  await service.doSomething(); // service is undefined -> error
-}
-```
-
-**Prevention Rule**:
-
-> `setState` is async. Never rely on state value immediately after setting it.
-> Use refs to pass data across async boundaries within the same function.
-
-**Fix**:
-
-```typescript
-const pendingRef = useRef<string | null>(null);
-
-async function handleSubmit() {
-  if (!currentItem) {
-    pendingRef.current = data; // Store in ref
-    await createItem(); // This sets state
-    return; // Don't continue yet
-  }
-  await service.doSomething();
-}
-
-// Process when service is ready
-useEffect(() => {
-  if (pendingRef.current && service) {
-    const data = pendingRef.current;
-    pendingRef.current = null;
-    service.doSomething(data);
-  }
-}, [service]);
-```
-
-**Checklist**:
-
-- [ ] Am I reading state immediately after `setState`?
-- [ ] Does a `useMemo`/`useCallback` depend on state that just changed?
-- [ ] Should I use a ref to pass data across render cycles?
-
----
-
-### Pattern 4: Third-Party Hook Fallback Behavior
-
-**Symptom**: Hook behaves unexpectedly when optional parameter is undefined
-
-**Example**:
-
-```typescript
-// Library hook with optional transport
-const { doAction } = useLibraryHook({
-  transport, // When undefined, silently falls back to HTTP
-});
-
-// In Electron app, there's no HTTP endpoint -> error
-```
-
-**Prevention Rule**:
-
-> When using third-party hooks with optional parameters, always check:
->
-> 1. What happens when the parameter is undefined/null?
-> 2. Is there a fallback behavior? Is it documented?
-> 3. Does the fallback make sense in your environment?
-
-**Checklist**:
-
-- [ ] What is the default behavior when this parameter is omitted?
-- [ ] Is there a silent fallback that might not work in my environment?
-- [ ] Should I prevent the hook from being called until the parameter is ready?
-
----
-
-### Pattern 5: Assuming Data Format
-
-**Symptom**: Code assumes data is in format X, but sometimes it's format Y
-
-**Example**:
-
-```typescript
-// Assumed: createdAt is always Unix timestamp (number)
-// Reality: Sometimes it's "YYYY-MM-DD HH:MM:SS" (string)
-// Result: Invalid Date errors
-```
-
-**Prevention Rule**:
-
-> Never trust external data format. Always validate or normalize.
-
-**Checklist**:
-
-- [ ] Where does this data come from?
-- [ ] Is the format guaranteed by a schema?
-- [ ] What happens if format is unexpected?
-
----
+- Normalize external data at boundaries.
+- Name units explicitly.
+- Verify old persisted data during semantic changes.
 
 ## Post-Bug Analysis Template
-
-When you fix a bug, document it:
 
 ```markdown
 ## Bug: [Short Description]
 
-**Category**: Third-Party / Implicit Assumption / Missing Spec
+**Category**: Platform/library / Implicit assumption / Missing spec / Lifecycle timing / Migration-semantic
 
 **What happened**:
 [Describe the symptom]
@@ -356,33 +160,20 @@ When you fix a bug, document it:
 [Describe the fix]
 
 **Prevention for future**:
-[What process/check would prevent similar bugs?]
+[What spec/check/test would prevent similar bugs?]
 ```
 
----
+## Where to Add Lessons
 
-## Adding to Existing Guides
+| Bug Category | Add To |
+| --- | --- |
+| Reuse or duplicated logic | `code-reuse-thinking-guide.md` |
+| Cross-layer format/ownership | `cross-layer-thinking-guide.md` |
+| Database/migration issue | `db-schema-change-guide.md` |
+| Semantic meaning drift | `semantic-change-checklist.md` |
+| Transaction/write consistency | `transaction-consistency-guide.md` |
+| Domain-specific rule | Relevant package spec |
 
-After analyzing a bug, add lessons to the appropriate guide:
+## Core Principle
 
-| Bug Category          | Add To                          |
-| --------------------- | ------------------------------- |
-| Code reuse issue      | `code-reuse-thinking-guide.md`  |
-| Cross-layer issue     | `cross-layer-thinking-guide.md` |
-| New third-party quirk | Project documentation           |
-| Missing domain spec   | Relevant spec document          |
-| Database/ORM issue    | `db-schema-change-guide.md`     |
-
----
-
-## Summary
-
-| Category                  | Preventable? | Prevention Method                                        |
-| ------------------------- | ------------ | -------------------------------------------------------- |
-| Third-Party Library       | Rarely       | Tests + documentation                                    |
-| Implicit Assumption       | Yes          | Explicit function contracts                              |
-| Missing Specification     | Yes          | Specs before coding                                      |
-| React State Timing        | Yes          | Use refs for cross-render data, understand async updates |
-| Third-Party Hook Fallback | Yes          | Check fallback behavior when params are undefined        |
-
-**Core Principle**: Most preventable bugs come from **implicit assumptions**. Make assumptions explicit.
+Most preventable bugs come from implicit assumptions. Make ownership, lifecycle, format, and fallback behavior explicit.

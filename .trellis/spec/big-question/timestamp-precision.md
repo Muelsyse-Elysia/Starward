@@ -1,184 +1,85 @@
-# Timestamp Precision: Seconds vs Milliseconds
+# Timestamp Precision and Units
 
-> **Severity**: P1 - Data sync fails, validation errors
+> **Severity**: P1 - Data sync, sorting, display, or validation can fail when time units are mixed.
 
 ## Problem
 
-API requests fail with authentication or validation errors. Server logs show timestamps being parsed as dates from 1970:
+A value may look like a valid timestamp but be interpreted with the wrong unit or timezone.
 
-```
-Received timestamp: 1749710629
-Parsed as: 1970-01-21T05:41:50.629Z  // Wrong!
-Expected: 2025-06-12T10:43:49.000Z  // Correct
-```
+Typical symptoms:
 
-The timestamp `1749710629` is in **seconds**, but `new Date()` expects **milliseconds**.
+- Dates display as 1970 or far in the future.
+- Sorting by time is wrong.
+- API validation fails because a timestamp is outside the expected range.
+- Existing database rows behave differently from new rows.
 
-## Symptoms
+## Root Cause
 
-- API calls fail with `forbidden` or validation errors
-- Timestamps appear as dates in 1970
-- Data syncs fail silently
-- Works in development, fails in production (or vice versa)
+Starward moves time values across several boundaries:
 
-## Root Cause: Drizzle ORM Timestamp Modes
-
-Drizzle ORM's SQLite integer columns have two timestamp modes:
-
-```typescript
-// Stores as SECONDS
-createdAt: integer('createdAt', { mode: 'timestamp' });
-
-// Stores as MILLISECONDS
-createdAt: integer('createdAt', { mode: 'timestamp_ms' });
+```text
+External API/config/file -> C# service -> SQLite/Dapper -> UI state -> XAML display/logs
 ```
 
-The default behavior and JavaScript's expectations don't match:
+Each boundary may use a different representation unless the unit and timezone are explicit.
 
-| System                   | Uses                     |
-| ------------------------ | ------------------------ |
-| `mode: "timestamp"`      | Seconds (Unix timestamp) |
-| `mode: "timestamp_ms"`   | Milliseconds             |
-| JavaScript `Date.now()`  | Milliseconds             |
-| JavaScript `new Date(n)` | Expects milliseconds     |
+Common representations:
 
-## The Mismatch
+| Representation | Risk |
+| --- | --- |
+| Unix seconds | Mistaken for milliseconds |
+| Unix milliseconds | Mistaken for seconds or ticks |
+| .NET ticks | Mistaken for Unix-based values |
+| `DateTime`/`DateTimeOffset` | Timezone/Kind ambiguity |
+| Formatted string | Useful for display/logs, risky for storage |
 
-```typescript
-// Schema uses seconds mode
-createdAt: integer('createdAt', { mode: 'timestamp' });
+## Starward Guidance
 
-// Writing to DB
-const now = new Date(); // 2025-06-12T10:43:49.123Z
-db.insert(table).values({ createdAt: now });
-// Stored as: 1749710629 (seconds)
+- Keep units explicit in variable/property names when numeric.
+- Normalize external API values at the service boundary.
+- Store values in SQLite according to existing table conventions.
+- Do not change persisted unit/meaning without a migration and caller review.
+- Format for users only at the UI/display boundary.
 
-// Reading from DB
-const row = db.select().from(table).get();
-// row.createdAt = Date object, but milliseconds are lost (.000Z)
+## Detection Checklist
 
-// If raw value is used:
-new Date(1749710629); // 1970-01-21 - WRONG!
-new Date(1749710629 * 1000); // 2025-06-12 - Correct
-```
+When a time bug appears:
 
-## Solution
+- [ ] Inspect raw value and count digits/format.
+- [ ] Identify whether the source returns seconds, milliseconds, ticks, local time, or UTC.
+- [ ] Check SQLite stored type with `typeof(column_name)`.
+- [ ] Check Dapper model property type and nullability.
+- [ ] Check UI formatting and sorting code.
+- [ ] Check old rows as well as newly written rows.
 
-### 1. Update Schema to Use Milliseconds
-
-```typescript
-// Before (seconds)
-export const myTable = sqliteTable('myTable', {
-  id: text('id').primaryKey(),
-  createdAt: integer('createdAt', { mode: 'timestamp' }),
-  updatedAt: integer('updatedAt', { mode: 'timestamp' }),
-});
-
-// After (milliseconds)
-export const myTable = sqliteTable('myTable', {
-  id: text('id').primaryKey(),
-  createdAt: integer('createdAt', { mode: 'timestamp_ms' }),
-  updatedAt: integer('updatedAt', { mode: 'timestamp_ms' }),
-});
-```
-
-### 2. Create Data Migration
-
-Since both modes use SQLite `INTEGER`, Drizzle CLI won't generate a migration automatically. Create one manually:
+Useful SQL:
 
 ```sql
--- drizzle/migrations/0002_timestamp_to_ms.sql
-
--- Convert seconds to milliseconds (multiply by 1000)
--- Condition ensures idempotency: only convert if still in seconds
-UPDATE myTable SET createdAt = createdAt * 1000
-WHERE createdAt IS NOT NULL AND createdAt < 10000000000;
-
-UPDATE myTable SET updatedAt = updatedAt * 1000
-WHERE updatedAt IS NOT NULL AND updatedAt < 10000000000;
+SELECT typeof(column_name), COUNT(*) FROM table_name GROUP BY typeof(column_name);
+SELECT column_name FROM table_name ORDER BY column_name DESC LIMIT 10;
 ```
 
-### 3. Update Migration Journal
+## Migration Guidance
 
-```json
-// drizzle/meta/_journal.json
-{
-  "entries": [
-    { "idx": 0, "tag": "0000_initial" },
-    { "idx": 1, "tag": "0001_some_change" },
-    { "idx": 2, "tag": "0002_timestamp_to_ms" } // Add this
-  ]
-}
-```
+If a persisted time unit changes:
 
-## Why the Condition `< 10000000000`?
+1. Add an ordered SQL migration in the existing `PRAGMA USER_VERSION` sequence.
+2. Convert only rows that still use the old format.
+3. Update all C# readers and writers.
+4. Verify old and new rows after upgrade.
 
-```
-Seconds timestamp (2025):     1749710629      (10 digits)
-Milliseconds timestamp:       1749710629000   (13 digits)
-
-If value < 10000000000, it's definitely seconds
-If value >= 10000000000, it might already be milliseconds
-```
-
-This makes the migration **idempotent** - running it twice won't corrupt data.
-
-## Key Insights
-
-### 1. Drizzle's Mode Option is Easy to Miss
-
-The documentation doesn't prominently warn about this difference. Always check:
-
-```typescript
-{
-  mode: 'timestamp';
-} // Seconds - probably not what you want
-{
-  mode: 'timestamp_ms';
-} // Milliseconds - matches JavaScript
-```
-
-### 2. Full-Stack Timestamp Convention
-
-Establish a convention early:
-
-| Layer    | Format                                    |
-| -------- | ----------------------------------------- |
-| Database | Milliseconds (INTEGER)                    |
-| API      | ISO 8601 string or milliseconds           |
-| Frontend | JavaScript Date (milliseconds internally) |
-
-### 3. Drizzle Won't Auto-Generate Mode Migrations
-
-Because the SQLite column type doesn't change (`INTEGER` in both cases), Drizzle kit doesn't detect the change. You must:
-
-1. Manually create migration SQL
-2. Manually update the journal
-
-### 4. Test Timestamp Round-Trips
-
-```typescript
-// Test helper
-function testTimestamp(table: string) {
-  const now = new Date();
-  const nowMs = now.getTime();
-
-  // Insert
-  db.insert(myTable).values({ createdAt: now }).run();
-
-  // Read back
-  const row = db.select().from(myTable).get();
-
-  // Verify precision preserved
-  expect(row.createdAt.getTime()).toBe(nowMs);
-}
-```
+Use clear predicates. For example, Unix seconds and milliseconds can often be distinguished by magnitude, but only after confirming the actual data range.
 
 ## Prevention
 
-When defining new schemas with timestamps:
+- [ ] Name numeric units explicitly, e.g. `expiresAtUnixSeconds` or `createdAtUnixMilliseconds`.
+- [ ] Keep API normalization in one service path.
+- [ ] Avoid storing localized display strings as canonical values.
+- [ ] Add migration verification SQL for any time-unit change.
+- [ ] Review UI sorting and display after changing time semantics.
 
-- [ ] Always use `mode: "timestamp_ms"` for timestamp columns
-- [ ] Document the precision in schema comments
-- [ ] Add tests for timestamp round-trips
-- [ ] Verify API contracts match (ISO string vs milliseconds)
+## Related Specs
+
+- `../shared/timestamp.md`
+- `../guides/semantic-change-checklist.md`
+- `../guides/db-schema-change-guide.md`

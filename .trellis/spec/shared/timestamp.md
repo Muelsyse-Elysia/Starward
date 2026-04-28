@@ -1,191 +1,60 @@
-# Timestamp Specification
+# Date and Time Handling
 
-> **Rule**: All timestamps use **Unix milliseconds (integer)** throughout the entire stack.
+> Starward reality: date/time values move through C# services, SQLite/Dapper persistence, WinUI display code, and external APIs. This is not a JavaScript timestamp or ORM guide.
 
----
+## Core Rules
 
-## Full-Stack Timestamp Flow
+- Store persistent timestamps in a SQLite-compatible format that matches the existing table and migration pattern.
+- Keep units explicit when a value is numeric: seconds, milliseconds, and ticks must never be interchangeable.
+- Convert to user-facing strings only at the UI/logging boundary.
+- Preserve API formats required by external services; normalize only after the boundary is understood.
 
-```
-[SQLite DB]
-    | INTEGER (Unix milliseconds)
-    v
-[Drizzle ORM]
-    | mode: 'timestamp_ms' -> Date object
-    v
-[Application Logic]
-    | Date.getTime() -> number
-    v
-[API Response / Storage]
-    | number (Unix milliseconds)
-```
+## SQLite and Dapper
 
----
+Starward database changes use ordered SQL migrations and `PRAGMA USER_VERSION` in `DatabaseService`.
 
-## Layer-by-Layer Specification
+When adding time-related columns:
 
-### 1. Database Schema
+- Check nearby tables first and follow their storage convention.
+- Make SQL defaults explicit if a default is required.
+- Avoid changing the meaning or unit of an existing column without a migration and caller review.
+- Keep Dapper model property types aligned with stored values.
 
-```typescript
-// Use mode: 'timestamp_ms' for Drizzle to handle Date conversion
-createdAt: integer("createdAt", { mode: "timestamp_ms" })
-  .notNull()
-  .default(sql`(unixepoch() * 1000)`),
+## C# Application Logic
 
-updatedAt: integer("updatedAt", { mode: "timestamp_ms" })
-  .notNull()
-  .default(sql`(unixepoch() * 1000)`),
-```
+Prefer named helpers or clearly named variables when converting time units.
 
-**Key points**:
+Examples of good naming:
 
-- Store as INTEGER in SQLite (milliseconds since epoch)
-- `mode: 'timestamp_ms'` makes Drizzle return `Date` objects when reading
-- Default value uses SQL expression to generate current time in milliseconds
+- `expiresAtUnixSeconds`
+- `createdAtUnixMilliseconds`
+- `lastModifiedUtc`
+- `durationSeconds`
 
-### 2. Application Logic
+Avoid generic names such as `timestamp` when the unit or timezone matters.
 
-```typescript
-// date-utils.ts
+## UI and Logs
 
-/** Current time in milliseconds */
-export function nowMillis(): number {
-  return Date.now();
-}
+- Format dates for display in the WinUI layer or the final view model property consumed by XAML.
+- Logs may use human-readable timestamps because Serilog owns log formatting.
+- Do not store localized display strings as canonical database values.
 
-/** Convert Date to Unix milliseconds */
-export function toUnixMillis(date: Date): number {
-  return date.getTime();
-}
+## Semantic Change Checklist
 
-/** Convert Unix milliseconds to Date */
-export function fromUnixMillis(millis: number): Date {
-  return new Date(millis);
-}
-```
+Before changing a timestamp field:
 
-### 3. Type Schemas
+- [ ] Search all reads and writes of the field.
+- [ ] Identify the stored unit and timezone.
+- [ ] Check database migrations and existing rows.
+- [ ] Check API contracts and serialization boundaries.
+- [ ] Check UI formatting and sorting behavior.
+- [ ] Add or adjust migration logic if persisted meaning changes.
 
-```typescript
-// Zod schemas for timestamps
-export const itemSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  // Use z.number() for timestamps
-  createdAt: z.number(), // Unix milliseconds
-  updatedAt: z.number(), // Unix milliseconds
-});
+## Common Failure Mode
 
-// Nullable timestamps
-export const scheduleSchema = z.object({
-  scheduledAt: z.number().nullable(), // Unix milliseconds or null
-  createdAt: z.number(),
-});
-```
+A common class of bug is mixing seconds and milliseconds in the same flow. For example, a value returned by an API in Unix seconds may be sorted or displayed as if it were Unix milliseconds. The fix is not just a local conversion; every boundary must agree on the unit.
 
-### 4. Response Formatting
+## Real Reference Files
 
-```typescript
-// In procedure handlers
-
-// CORRECT - Use .getTime()
-return {
-  success: true,
-  item: {
-    id: result.id,
-    name: result.name,
-    createdAt: result.createdAt.getTime(), // number
-    updatedAt: result.updatedAt.getTime(), // number
-  },
-};
-
-// WRONG - Never use .toISOString() in data responses
-return {
-  item: {
-    createdAt: result.createdAt.toISOString(), // string - FORBIDDEN
-  },
-};
-```
-
----
-
-## Prohibited Patterns
-
-### Using toISOString() in Data
-
-```typescript
-// FORBIDDEN
-createdAt: item.createdAt.toISOString();
-```
-
-### Using z.string().datetime() in Schemas
-
-```typescript
-// FORBIDDEN
-createdAt: z.string().datetime();
-```
-
-### Mixing Seconds and Milliseconds
-
-```typescript
-// FORBIDDEN - inconsistent units
-{
-  createdAt: Math.floor(Date.now() / 1000),  // seconds
-  updatedAt: Date.now(),                      // milliseconds
-}
-```
-
----
-
-## Exceptions
-
-These scenarios may use non-numeric formats:
-
-| Scenario      | Format           | Reason          |
-| ------------- | ---------------- | --------------- |
-| Log output    | ISO string       | Human readable  |
-| Display in UI | Formatted string | User experience |
-| Debug output  | ISO string       | Debugging       |
-
----
-
-## Checklist for New Features
-
-When adding timestamps:
-
-- [ ] Schema uses `z.number()` for timestamps
-- [ ] Database uses `{ mode: 'timestamp_ms' }`
-- [ ] Response uses `.getTime()` not `.toISOString()`
-- [ ] SQL default uses `(unixepoch() * 1000)`
-
----
-
-## Why Milliseconds?
-
-1. **JavaScript native** - `Date.now()` returns milliseconds
-2. **No conversion needed** - `new Date(millis)` works directly
-3. **Precision** - Sub-second accuracy when needed
-4. **Consistency** - Same format everywhere
-
-### Common Bug Scenario (with seconds)
-
-```
-1. Client stores timestamp in seconds: 1734019200
-2. Code calls new Date(1734019200)
-3. Result: 1970-01-21T01:40:19.200Z (wrong year!)
-4. Application logic fails
-```
-
-Using milliseconds prevents this class of bugs.
-
----
-
-## Summary
-
-| Layer   | Format     | Method                 |
-| ------- | ---------- | ---------------------- |
-| SQLite  | INTEGER    | Store as milliseconds  |
-| Drizzle | Date       | `mode: 'timestamp_ms'` |
-| Logic   | number     | `Date.getTime()`       |
-| Schema  | z.number() | Unix milliseconds      |
-| Display | string     | Format for UI only     |
+- `src/Starward/Features/Database/DatabaseService.cs`
+- `src/Starward/AppConfig.Configuration.cs`

@@ -4,7 +4,7 @@
 
 Frontend in Starward means Windows desktop UI under `src/Starward`, not React, DOM, CSS, browser APIs, or Electron renderer code.
 
-## Documentation Files
+## Active Documentation Files
 
 | File | Description | When to Read |
 | --- | --- | --- |
@@ -12,7 +12,17 @@ Frontend in Starward means Windows desktop UI under `src/Starward`, not React, D
 | [components.md](./components.md) | `Page`, `UserControl`, `Window`, dependency properties, lifecycle | Building or modifying XAML UI |
 | [state-management.md](./state-management.md) | Observable properties, commands, messenger, page/service state | Managing UI state |
 | [type-safety.md](./type-safety.md) | C# nullability, XAML binding, generated MVVM code | Type-related UI decisions |
+| [css-design.md](./css-design.md) | WinUI/XAML styling and resources | Changing layout or visual style |
 | [quality.md](./quality.md) | UI quality and verification | Before finishing UI work |
+
+## Retired Template Leaves
+
+| File | Status | Reason |
+| --- | --- | --- |
+| [hooks.md](./hooks.md) | Retired | Starward does not use React hooks or React Query |
+| [electron-browser-api-restrictions.md](./electron-browser-api-restrictions.md) | Retired | Starward does not have an Electron renderer or browser API boundary |
+
+Retired files are not active implementation guidance.
 
 ## Quick Navigation by Task
 
@@ -21,6 +31,7 @@ Frontend in Starward means Windows desktop UI under `src/Starward`, not React, D
 | Add a page under a feature | [directory-structure.md](./directory-structure.md), [components.md](./components.md) |
 | Add a reusable XAML control | [components.md](./components.md), [type-safety.md](./type-safety.md) |
 | Add observable UI state or commands | [state-management.md](./state-management.md) |
+| Change layout, styles, or resources | [css-design.md](./css-design.md), [components.md](./components.md) |
 | Use cross-feature messages | [state-management.md](./state-management.md) |
 | Handle page load/unload cleanup | [components.md](./components.md), [type-safety.md](./type-safety.md) |
 

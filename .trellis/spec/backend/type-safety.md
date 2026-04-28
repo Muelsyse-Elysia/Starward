@@ -1,142 +1,63 @@
-# Type Safety Guidelines
+# Backend Type Safety Guidelines
 
-> Type safety patterns for TypeScript + Zod development.
+> Starward backend type safety means C#/.NET nullability, explicit service contracts, Dapper models, and source-generator-aware code. It is not TypeScript or schema-library guidance.
 
----
+## C# Nullability
 
-## No Non-Null Assertions
+- Respect nullable annotations on models, services, and API contracts.
+- Use local null checks when data can genuinely be absent.
+- Preserve established null-suppression patterns where lifecycle or DI guarantees assignment.
+- Do not add blanket rules that ban all `!`; Starward uses intentional suppression in controlled places.
 
-```typescript
-// WRONG
-const name = user!.name;
+Common accepted patterns include:
 
-// CORRECT
-const user = db.select().from(users).where(eq(users.id, id)).get();
-if (!user) {
-  throw new Error('User not found');
-}
-const name = user.name;
-```
+- `AppConfig.GetService<T>()!` after service provider construction.
+- `AppConfig.GetLogger<T>()!` for registered loggers.
+- XAML/MVVM lifecycle fields initialized by generated or framework code.
 
----
+## Service Contracts
 
-## Discriminated Union Narrowing
+- Prefer named request/response/model types already used by the feature.
+- Keep return values explicit: nullable return, default return, thrown exception, and logged fallback should each mean different things.
+- Follow nearby service conventions before introducing a new result wrapper.
+- Do not model C# service contracts after JavaScript discriminated unions unless the project already has an equivalent type.
 
-Use strict equality for type narrowing:
+## Database Model Safety
 
-```typescript
-type Result = { success: true; data: string } | { success: false; error: string };
+- Keep SQL column names, Dapper model properties, and migration statements aligned.
+- Use `DatabaseService.CreateConnection()` for app database access.
+- Verify nullable database columns map to nullable C# properties.
+- Avoid changing persisted type meaning without reviewing all reads, writes, and migrations.
 
-// CORRECT: Use === true
-if (result.success === true) {
-  console.log(result.data);
-} else {
-  console.log(result.error);
-}
+## External Data Boundaries
 
-// WRONG: Truthy check may not narrow
-if (result.success) {
-  console.log(result.data);
-} else {
-  console.log(result.error); // May cause type error
-}
-```
+At external boundaries such as APIs, files, registry values, process input, or RPC:
 
----
+- Validate required fields before use.
+- Normalize values once at the boundary where possible.
+- Log unexpected invalid data when it helps diagnosis.
+- Preserve intentional fallback/default behavior for compatibility paths.
 
-## Zod Schema for All Types
+## Source Generators and Partial Types
 
-```typescript
-import { z } from 'zod';
+Starward uses source-generated code in MVVM and related patterns.
 
-// Input schemas
-export const createUserInputSchema = z.object({
-  email: z.string().email('Invalid email'),
-  name: z.string().min(1, 'Name required'),
-});
+- Check generated member conventions before renaming source fields.
+- Keep partial classes and attributes consistent with nearby code.
+- Do not assume a property is unused just because it is referenced only by XAML or generated code.
 
-// Entity schemas (for API responses - use z.number() for timestamps)
-export const userSchema = z.object({
-  id: z.string(),
-  email: z.string().email(),
-  name: z.string(),
-  createdAt: z.number(), // Unix milliseconds
-});
+## Quick Reference
 
-// Inferred types
-export type CreateUserInput = z.infer<typeof createUserInputSchema>;
-export type User = z.infer<typeof userSchema>;
-```
+| Concern | Guidance |
+| --- | --- |
+| Nullability | Check when uncertain; preserve controlled suppressions |
+| Validation | C# guards and boundary normalization |
+| Persistence | Dapper models match SQLite schema |
+| Service types | Named C# models/contracts |
+| Generated code | Respect CommunityToolkit.Mvvm and partial patterns |
 
----
+## Real Reference Files
 
-## Zod Error Handling
-
-```typescript
-const parseResult = schema.safeParse(input);
-
-if (!parseResult.success) {
-  // CORRECT: Use .issues
-  const error = parseResult.error.issues[0].message;
-  return { success: false, error };
-}
-
-// WRONG: .errors doesn't exist
-parseResult.error.errors; // TypeScript error!
-```
-
----
-
-## Type Imports
-
-```typescript
-// CORRECT
-import type { User, Project } from './types';
-import { createUser } from './procedures';
-
-// Also acceptable
-import { type User, createUser } from './types';
-```
-
----
-
-## Explicit Return Types
-
-```typescript
-// WRONG
-export function getUser(id: string) {
-  return db.query.users.findFirst({ where: eq(users.id, id) });
-}
-
-// CORRECT
-export function getUser(id: string): User | undefined {
-  return db.query.users.findFirst({ where: eq(users.id, id) });
-}
-```
-
----
-
-## Avoid `any`
-
-```typescript
-// WRONG
-function process(data: any) { ... }
-
-// CORRECT
-function process(data: ProcessInput) { ... }
-function process(data: unknown) { ... }
-```
-
----
-
-## Summary
-
-| Rule                        | Reason                 |
-| --------------------------- | ---------------------- |
-| No `!` assertions           | Runtime errors         |
-| Use `=== true` for unions   | Proper narrowing       |
-| Zod-first types             | Single source of truth |
-| Use `.issues` not `.errors` | Correct Zod API        |
-| `import type` for types     | Clear separation       |
-| Explicit return types       | Documentation          |
-| Avoid `any`                 | Type safety            |
+- `src/Starward/AppConfig.ServiceProvider.cs`
+- `src/Starward/Features/Database/DatabaseService.cs`
+- `src/Starward/Frameworks/PageBase.cs`

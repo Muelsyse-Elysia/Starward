@@ -25,6 +25,8 @@ WinUI 3 UI and XAML code-behind patterns:
 - [Type Safety](./frontend/type-safety.md)
 - [Quality](./frontend/quality.md)
 
+Retired frontend template leaves such as React hooks, browser API restrictions, or web CSS guidance are not active Starward guidance.
+
 ### [Backend](./backend/index.md)
 
 Application services, persistence, environment, logging, and RPC patterns:
@@ -46,14 +48,20 @@ Repository-wide C#/.NET guidance:
 - [Timestamp Handling](./shared/timestamp.md)
 - [Git Conventions](./shared/git-conventions.md)
 
+Retired setup documents for JavaScript package managers or Electron packaging are not active Starward guidance.
+
 ### [Guides](./guides/index.md)
 
-General Trellis thinking guides. Treat any remaining Electron/React wording in optional guide files as lower-priority legacy template text until updated.
+General Trellis thinking guides translated to Starward's WinUI/.NET/services/database reality.
+
+### [Big Questions](./big-question/index.md)
+
+Curated Starward pitfalls and retired template notes. Only entries marked as current Starward guidance should be used for implementation decisions.
 
 ## Ground Rules for Agents
 
 1. **Document reality, not ideals.** Follow the patterns already present in `src/Starward`, `src/Starward.Core`, and `src/Starward.RPC`.
-2. **Do not introduce Electron, React, TypeScript, Vite, Drizzle, or better-sqlite3 patterns.** They are template leftovers and not Starward's stack.
+2. **Do not introduce Electron, React, TypeScript, Vite, Tailwind, Drizzle, better-sqlite3, pnpm, or npm patterns.** They are obsolete template leftovers and not Starward's stack.
 3. **Reference real files when making architectural decisions.** Useful examples include:
    - `src/Starward/AppConfig.ServiceProvider.cs`
    - `src/Starward/AppConfig.Configuration.cs`

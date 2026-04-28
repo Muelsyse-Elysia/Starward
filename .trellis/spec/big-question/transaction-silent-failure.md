@@ -1,249 +1,77 @@
-# Transaction Helper Functions Silent Failure
+# Transaction Helper Silent Failure
 
-> **Severity**: P1 - Data loss, sync failures
+> **Severity**: P1 - Partial writes can make UI, database, sync/config, or logs disagree.
 
 ## Problem
 
-Data appears to save successfully (no errors shown), but changes are lost or never sync to the server:
+An operation appears to succeed, but one required part of the write path failed:
 
-- User edits and saves - UI shows success
-- User reopens - changes are gone
-- Some records work, others don't
-- No error messages anywhere
-
-## Symptoms
-
-- Intermittent save failures (some work, some don't)
-- Data saved locally but never syncs
-- No visible errors in UI
-- Logs show validation errors but operation "succeeds"
+- UI shows success but data is stale after reload.
+- Database row exists but related row/config value is missing.
+- Logs show an error while the caller treats the operation as successful.
+- Some pages show updated values while others show defaults.
 
 ## Root Cause
 
-A helper function called inside a database transaction **returns silently on error** instead of throwing:
+A helper used inside a required write path handled an error locally and allowed the caller to continue.
 
-```typescript
-// BAD: Silent return on validation failure
-export function recordChangeInTransaction(tx: Transaction, input: ChangeInput): void {
-  const parseResult = schema.safeParse(input);
+In Starward this can happen when:
 
-  if (!parseResult.success) {
-    logger.error('Invalid input', { error: parseResult.error });
-    return; // <-- SILENT RETURN - Transaction continues!
-  }
+- A database helper catches/logs and returns without aborting a required transaction.
+- A service treats a required side effect as optional.
+- A config write fails but in-memory state is updated as if it succeeded.
+- UI refresh happens before the durable write is complete.
 
-  // Record the change...
-  tx.insert(pendingChanges).values(/* ... */).run();
+## Required Behavior
+
+Functions participating in an atomic operation must do one of the following:
+
+1. Throw on failure so the caller can roll back or surface the error.
+2. Return an explicit result that the caller must check.
+3. Be clearly documented as optional, with failure intentionally ignored.
+
+Never silently return from a required transaction helper when the caller needs all steps to succeed.
+
+## Dapper/SQLite Pattern
+
+Use one connection and transaction for coupled database writes.
+
+```csharp
+using var con = DatabaseService.CreateConnection();
+using var trans = con.BeginTransaction();
+
+try
+{
+    // Execute all required writes with the same transaction.
+    trans.Commit();
+}
+catch
+{
+    trans.Rollback();
+    throw;
 }
 ```
 
-### The Failure Chain
+Follow the local file's existing Dapper style when adapting this pattern.
 
-```
-User clicks Save
-    |
-    v
-saveDocument() starts transaction
-    |
-    +--> Update document data (succeeds)
-    |
-    +--> recordChangeInTransaction() (validation fails, returns silently)
-    |
-    v
-Transaction commits (no error thrown)
-    |
-    v
-UI shows "Saved!" (because no error)
-    |
-    v
-Document data saved locally
-BUT
-Change not recorded for sync
-    |
-    v
-Data never reaches server
-```
+## Review Checklist
 
-## Why This Is Dangerous
+- [ ] Does every required helper either throw or return a checked result?
+- [ ] Are caught exceptions rethrown when the transaction must abort?
+- [ ] Are optional failures explicitly documented as optional?
+- [ ] Does UI refresh only after durable success?
+- [ ] Are logs sufficient to diagnose unexpected failures?
+- [ ] Are config/cache updates consistent with persisted state?
 
-1. **Partial success** - Main operation succeeds, side-effect fails
-2. **No user feedback** - UI shows success
-3. **Silent data loss** - Changes exist locally but won't sync
-4. **Hard to debug** - Only visible in logs, not in behavior
+## Anti-Patterns
 
-## Solution
+- Logging an error and returning success to the caller.
+- Catching and swallowing required write failures.
+- Updating UI state before the write commits without rollback behavior.
+- Treating sync/config/RPC side effects as optional when the feature requires them.
 
-**Transaction helper functions must throw on failure:**
+## Related Specs
 
-```typescript
-// GOOD: Throw on validation failure
-export function recordChangeInTransaction(tx: Transaction, input: ChangeInput): void {
-  const parseResult = schema.safeParse(input);
-
-  if (!parseResult.success) {
-    // Throw error - transaction will rollback
-    throw new Error(`Validation failed: ${parseResult.error.issues[0].message}`);
-  }
-
-  tx.insert(pendingChanges).values(/* ... */).run();
-}
-```
-
-### The Correct Flow
-
-```
-User clicks Save
-    |
-    v
-saveDocument() starts transaction
-    |
-    +--> Update document data (succeeds)
-    |
-    +--> recordChangeInTransaction() (validation fails, THROWS)
-    |
-    v
-Transaction ROLLS BACK (error propagated)
-    |
-    v
-saveDocument() catches error
-    |
-    v
-UI shows "Save failed: [reason]"
-    |
-    v
-User can fix issue and retry
-```
-
-## Alternative: Return Error Objects
-
-If throwing isn't appropriate, return an error object and **require the caller to check it**:
-
-```typescript
-type Result<T> = { success: true; data: T } | { success: false; error: string };
-
-export function recordChange(tx: Transaction, input: ChangeInput): Result<void> {
-  const parseResult = schema.safeParse(input);
-
-  if (!parseResult.success) {
-    return {
-      success: false,
-      error: parseResult.error.issues[0].message,
-    };
-  }
-
-  tx.insert(pendingChanges).values(/* ... */).run();
-  return { success: true, data: undefined };
-}
-
-// Caller MUST check
-function saveDocument(data: DocumentData) {
-  db.transaction((tx) => {
-    tx.update(documents).set(data).run();
-
-    const result = recordChange(tx, buildChangePayload(data));
-    if (!result.success) {
-      throw new Error(result.error); // Trigger rollback
-    }
-  });
-}
-```
-
-## Anti-Patterns to Avoid
-
-### 1. Log and Return
-
-```typescript
-// BAD
-if (error) {
-  logger.error('Something failed', { error });
-  return; // Transaction continues with partial state
-}
-```
-
-### 2. Silent Catch
-
-```typescript
-// BAD
-try {
-  await riskyOperation();
-} catch (e) {
-  // Swallowed - caller never knows
-}
-```
-
-### 3. Optional Side Effects
-
-```typescript
-// BAD - Side effect should be required, not optional
-function save(data: Data, recordSync = true) {
-  tx.update(table).set(data).run();
-  if (recordSync) {
-    recordChange(tx, data); // If this fails silently, data won't sync
-  }
-}
-```
-
-## Key Insight
-
-**Functions called inside transactions must either:**
-
-1. **Throw on failure** - Transaction automatically rolls back
-2. **Return error object** - Caller must check and decide to abort
-3. **Document as optional** - Explicitly mark as "failure is acceptable"
-
-**Never silently return** from a transaction helper when something goes wrong. The calling code has no way to know the operation failed.
-
-## Detection Checklist
-
-Review transaction code for:
-
-- [ ] Helper functions that return `void` - do they throw on error?
-- [ ] `safeParse()` calls - what happens when validation fails?
-- [ ] `try/catch` blocks - are errors re-thrown or swallowed?
-- [ ] Side-effect functions - do they report failures to caller?
-
-## Prevention
-
-### Code Review Focus
-
-When reviewing transaction code:
-
-```typescript
-// Red flags to look for:
-if (!valid) {
-  logger.error(...);
-  return;  // <-- Is this inside a transaction? Should it throw?
-}
-```
-
-### TypeScript Pattern
-
-Consider using a Result type that TypeScript forces you to handle:
-
-```typescript
-// Type that can't be ignored
-type MustHandle<T> = { readonly _brand: unique symbol; value: T };
-
-// Caller must explicitly access .value, forcing them to think about errors
-```
-
-### Testing
-
-```typescript
-it('should rollback on validation failure', () => {
-  const invalidInput = {
-    /* invalid */
-  };
-
-  expect(() => {
-    db.transaction((tx) => {
-      updateDocument(tx, validDoc);
-      recordChange(tx, invalidInput); // Should throw
-    });
-  }).toThrow();
-
-  // Verify document NOT updated (rollback worked)
-  const doc = db.select().from(documents).get();
-  expect(doc).toBeUndefined();
-});
-```
+- `../guides/transaction-consistency-guide.md`
+- `../backend/error-handling.md`
+- `../backend/database.md`

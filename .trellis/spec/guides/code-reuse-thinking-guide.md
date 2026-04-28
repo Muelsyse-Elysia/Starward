@@ -1,368 +1,158 @@
 # Code Reuse Thinking Guide
 
-> **Purpose**: Identify patterns and reduce duplication before they become tech debt.
+> **Purpose**: Identify existing Starward patterns and reduce duplication before it becomes technical debt.
 
----
+## Why Think About Reuse?
 
-## Why Think About Code Reuse?
+Duplicated code usually appears because implementation starts before searching:
 
-**Duplicated code is a "didn't think of that" problem**:
+- A service method already exists but is reimplemented in a page.
+- A setting key or resource value is duplicated.
+- A Dapper query pattern is copied with small differences.
+- A reusable XAML control already solves the visual need.
 
-- Didn't think that this pattern exists elsewhere -> wrote it again
-- Didn't think about the shared abstraction -> copy-pasted with small changes
-- Didn't think about type definitions -> defined the same types in multiple places
-- Didn't think about future changes -> now need to update 5 files instead of 1
+## Pre-Modification Rule
 
----
+Before modifying any value, behavior, SQL, setting, resource, or helper, search first.
 
-## Pre-Modification Checklist (CRITICAL)
+Search targets include:
 
-> **Before modifying ANY value, ALWAYS search first!**
+- Feature/service names.
+- Setting keys and config paths.
+- SQL table/column names.
+- XAML resource keys and control names.
+- Existing helper method names.
+- Existing messages/commands.
 
-```bash
-# Search for the value you're about to change
-rg "the_value_to_change" --type ts --type tsx
-rg "schemaName|configName" --type ts
-```
+Checklist:
 
-**Checklist**:
-
-- [ ] How many files define this value?
-- [ ] If 2+ places -> Extract to shared constant FIRST, then modify
-- [ ] After modification, are ALL usages updated?
-
-**Why This Matters**: Changing a label in one component but missing another leads to inconsistent UI/behavior. This is one of the most common "didn't think of that" bugs.
-
----
+- [ ] How many files define or interpret this value?
+- [ ] Is there an existing helper/service/control/resource?
+- [ ] If 2+ places need the same logic, should it be shared before changing behavior?
+- [ ] After modification, did all callers update consistently?
 
 ## Pre-Coding Checklist
 
-Before writing new code, ask yourself:
+### 1. Does This Pattern Already Exist?
 
-### 1. Does This Pattern Already Exist? (CRITICAL)
+- [ ] Search for similar method names.
+- [ ] Check existing feature services.
+- [ ] Check `src/Starward/Controls` for reusable controls.
+- [ ] Check database service/migration patterns.
+- [ ] Check `AppConfig` and settings/config classes.
 
-> **This is the #1 cause of duplicate code. Search BEFORE you write, not after.**
+If existing code is close, reuse, extend, or extract it. Do not create a duplicate just because the old code is in another feature.
 
-- [ ] Search for similar function names in the codebase
-- [ ] Check if there's a utility in shared locations
-- [ ] Look for existing hooks for similar functionality
+### 2. Am I Defining a Type That Exists?
 
-```bash
-# MUST DO before creating any new utility function
-rg "functionName|similarKeyword" src/ --type ts
-
-# Example: Before creating isDirectory helper
-rg "isDirectory|checkDirectory" src/ --type ts
-
-# Example: Before creating tree traversal
-rg "traverse|Recursive|walkTree" src/ --type ts
-```
-
-**If you find existing code**: Reuse it, extend it, or extract to shared location. Do NOT create a duplicate.
-
-### 2. Am I Defining Types That Exist?
-
-- [ ] Check shared types location for existing types
-- [ ] Look for similar interfaces/types in the codebase
-- [ ] Renderer should import from shared, not redefine
-
-```typescript
-// BAD: Redefining types
-interface User {
-  id: string;
-  name: string;
-}
-
-// GOOD: Import from source of truth
-import type { User } from '@shared/types';
-```
+- [ ] Check feature models and `src/Starward.Core`.
+- [ ] Check Dapper result models near existing queries.
+- [ ] Check API/RPC contracts if crossing process boundaries.
+- [ ] Check XAML-bound properties and generated MVVM members.
 
 ### 3. Is This a Repeated Pattern?
 
-Count how many times you see similar code:
-
-| Count | Action                                |
-| ----- | ------------------------------------- |
-| 1     | Just write it                         |
-| 2     | Consider extracting, but okay to wait |
-| 3+    | **Must extract** to shared utility    |
+| Count | Action |
+| --- | --- |
+| 1 | Local implementation is fine if ownership is clear |
+| 2 | Consider extraction if semantics are identical |
+| 3+ | Extract or document why implementations must stay separate |
 
 ### 4. Where Should Shared Code Live?
 
-| Code Type          | Location                         |
-| ------------------ | -------------------------------- |
-| General utilities  | `shared/lib/` or `shared/utils/` |
-| React hooks        | `renderer/hooks/`                |
-| UI components      | `renderer/components/`           |
-| Shared types       | `shared/types/`                  |
-| Constants          | `shared/constants/`              |
-| Main process utils | `main/lib/`                      |
-
----
+| Code Type | Likely Location |
+| --- | --- |
+| Feature business logic | Feature service/folder under `src/Starward/Features/<Domain>` |
+| Cross-feature app service | Registered service via existing `AppConfig` pattern |
+| Reusable UI | `src/Starward/Controls` or an existing feature control location |
+| UI state pattern | Existing page/MVVM pattern in the feature |
+| Database access | Database feature/service using Dapper connection pattern |
+| Startup/config behavior | `AppConfig` partial classes or existing configuration services |
+| RPC contract/host behavior | `src/Starward.RPC` |
 
 ## Common Reuse Patterns
 
-### Pattern 1: Zod Schema + Type Export
+### Service Helper Reuse
 
-```typescript
-// shared/types/user.ts
-import { z } from 'zod';
+Use a service/helper when the same domain rule is needed by multiple callers. Keep UI-specific formatting out of service helpers unless the helper is explicitly UI-only.
 
-// Define schema once
-export const userSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  email: z.string().email(),
-});
+### XAML Control Reuse
 
-// Derive type from schema
-export type User = z.infer<typeof userSchema>;
+Extract a control when:
 
-// Input/output schemas for operations
-export const createUserInputSchema = userSchema.omit({ id: true });
-export type CreateUserInput = z.infer<typeof createUserInputSchema>;
-```
+- The same visual block appears in multiple pages.
+- It needs bindable properties.
+- It owns a small, reusable interaction pattern.
 
-### Pattern 2: Shared Response Formatting
+Use dependency properties for public bindable values.
 
-```typescript
-// shared/lib/response.ts
-export function successResponse<T>(data: T) {
-  return { success: true as const, data };
-}
+### Database Query Reuse
 
-export function errorResponse(message: string, code?: string) {
-  return { success: false as const, error: { message, code } };
-}
-```
+Share query helpers when:
 
-### Pattern 3: Date Handling
+- The filter and return shape are generic.
+- Multiple services need the same lookup.
+- The helper does not hide domain-specific side effects.
 
-```typescript
-// ALWAYS use shared date utils
-import { formatDate, toUnixMs } from '@shared/lib/date-utils';
+Keep separate when:
 
-// Never call .toISOString() directly on unknown date values
-createdAt: toUnixMs(entity.createdAt);
-```
+- The query encodes feature-specific business rules.
+- The return shape exists only for one workflow.
 
-### Pattern 4: Permission Checks
+### Configuration Reuse
 
-```typescript
-// shared/lib/permissions.ts
-export function canUserEdit(user: User, resource: Resource): boolean {
-  return resource.ownerId === user.id || user.role === 'admin';
-}
+Do not duplicate config path or fallback logic. Reuse existing `AppConfig` behavior unless the task explicitly changes configuration semantics.
 
-// Reuse across codebase
-import { canUserEdit } from '@shared/lib/permissions';
-```
+## Red Flags
 
-### Pattern 5: Query Hooks with Standard Pattern
-
-```typescript
-// renderer/hooks/useResource.ts
-export function useResource(id: string) {
-  return useQuery({
-    queryKey: ['resource', id],
-    queryFn: () => fetchResource(id),
-    enabled: !!id,
-  });
-}
-```
-
----
-
-## Red Flags: Signs of Missing Reuse
-
-Watch for these warning signs:
-
-| Red Flag                 | What It Means               |
-| ------------------------ | --------------------------- |
-| Copy-pasting a function  | Pattern should be extracted |
-| Same schema in 2 files   | Consolidate to shared types |
-| Similar error handling   | Create shared error handler |
-| Repeated date formatting | Use date-utils              |
-| Same permission logic    | Extract to lib/permissions  |
-| Similar fetch patterns   | Create shared hook          |
-
----
+| Red Flag | What It Means |
+| --- | --- |
+| Copy-pasting a method | Search for extraction point |
+| Same SQL fragment repeated | Consider helper/query method |
+| Same XAML visual block repeated | Consider reusable control |
+| Same setting key in multiple places | Centralize or use existing config pattern |
+| Same error handling repeated | Consider shared service/logging pattern |
+| Same conversion repeated | Name and centralize conversion |
 
 ## Refactoring Decision Guide
 
-When you notice duplication:
-
-```
+```text
 Is it duplicated 3+ times?
-|-- Yes -> Extract immediately
-+-- No -> Is it likely to be needed again soon?
-    |-- Yes -> Extract now
-    +-- No -> Leave it, but add a TODO comment
+|-- Yes -> Extract or centralize
++-- No -> Is it likely to be reused soon?
+    |-- Yes -> Extract now if semantics are identical
+    +-- No -> Keep local but make ownership clear
 ```
 
----
+## Lessons Learned Template
 
-## Lessons Learned
+When a duplicate or missed reuse is found:
 
-### Case 1: Date Formatting Bug
+```markdown
+## Reuse Lesson: [Pattern]
 
-**Problem**: Multiple files called `.toISOString()` on SQLite dates, which are strings, not Date objects.
+**What was duplicated**:
+[Describe]
 
-**Solution**: Created shared `date-utils.ts` with `formatDate()` that handles all formats.
+**Where it should live**:
+[Service/control/helper/resource]
 
-**Rule**: Never assume date types; always use the utility.
+**Why**:
+[Shared semantics]
 
-### Case 2: Permission Logic Scattered
-
-**Problem**: Permission logic was scattered across multiple files.
-
-**Solution**: Extracted to shared `permissions.ts`.
-
-**Rule**: If logic is reused in 2+ places, create a shared module.
-
-### Case 3: Inconsistent Response Format
-
-**Problem**: Some handlers returned `{ error: "message" }`, others returned `{ error: { message, code } }`.
-
-**Solution**: Created shared response utilities.
-
-**Rule**: All responses should use the same format. Define once, use everywhere.
-
-### Case 4: Created Duplicate Utility Function
-
-**Problem**: Created `isDirectory()` in new file, but another file already had an identical implementation.
-
-**Root Cause**:
-
-- Only searched after completing the work
-- Should have searched **before** creating the new function
-
-**What Should Have Happened**:
-
-```bash
-# BEFORE creating the function
-rg "isDirectory" src/ --type ts
-# Would have found existing implementation
+**When not to reuse**:
+[Boundary cases]
 ```
 
-**Rule**: Before creating ANY new utility function, search for similar implementations first. The search should happen at the START of implementation, not at the end during review.
+## Batch Modification Checklist
 
-### Case 5: Batch Modifications Without Pattern Check
+After applying a repeated fix:
 
-**Problem**: After optimizing similar code in multiple files, didn't immediately check if all similar patterns were addressed.
+1. Search for the old pattern again.
+2. Search for similar but not identical variants.
+3. Verify all callers still match the shared semantics.
+4. Document why any remaining variants stay separate.
 
-**What Was Missed**:
+## Core Principle
 
-- Created optimized pattern but didn't search for other instances
-- Created similar logic in multiple places without checking for deduplication
-
-**Rule**: After batch modifications:
-
-1. Search for similar patterns: `rg "pattern" src/`
-2. Check if new shared code replaces old implementations
-3. Document which implementations stay separate and why
-
----
-
-## Quick Reference
-
-### Before Writing New Code
-
-```bash
-# 1. Search for existing patterns
-rg "keyword" src/
-
-# 2. Check existing utilities
-ls src/shared/lib/
-ls src/renderer/hooks/
-
-# 3. Check existing types
-ls src/shared/types/
-```
-
-### Extraction Locations
-
-```
-src/
-|-- shared/
-|   |-- lib/              # Cross-layer utilities
-|   |   |-- date-utils.ts
-|   |   |-- permissions.ts
-|   |   +-- response.ts
-|   |-- types/            # Shared type definitions
-|   +-- constants/        # Shared constants
-|-- renderer/
-|   |-- hooks/            # React hooks
-|   +-- components/       # Reusable UI components
-+-- main/
-    +-- lib/              # Main process utilities
-```
-
----
-
-## DB Query Optimization: Shared vs Specific
-
-When optimizing database queries, use this decision framework:
-
-### Decision Matrix: When to Share vs Keep Separate
-
-| Criteria              | Share to shared location     | Keep Specific                        |
-| --------------------- | ---------------------------- | ------------------------------------ |
-| **Filter conditions** | Generic (only basic filters) | Domain-specific (complex conditions) |
-| **Return type**       | Simple (IDs, booleans)       | Complex (with domain context)        |
-| **Usage count**       | 3+ callers                   | 1-2 callers                          |
-| **Business logic**    | Pure data operation          | Includes business rules              |
-
-### Pattern: Shared Entity Utils (Should Share)
-
-```typescript
-// shared/lib/entity-utils.ts
-// Generic, reusable across domains
-
-// Share: Simple return type, generic filter
-export async function batchCheckExists(db: Database, ids: string[]): Promise<Map<string, boolean>>;
-
-// Share: Could be used by any domain needing tree traversal
-export async function collectDescendants(
-  db: Database,
-  rootIds: string[],
-  includeRoot = false
-): Promise<string[]>;
-```
-
-### Pattern: Domain-Specific Implementation (Don't Share)
-
-```typescript
-// domain-specific/utils.ts
-// Specific to one domain, with domain context
-
-// Don't share: Has domain-specific filters and side effects
-export async function deleteWithCascade(
-  db: Database,
-  ctx: DomainContext, // <- Domain context
-  entityId: string
-): Promise<number> {
-  // Domain-specific filters and side effects
-}
-```
-
-### Sync Strategy: Shared vs Domain Updates
-
-```
-When fixing a bug in shared code:
-|-- Fix in shared location
-|-- Run: rg "function_name" to find all callers
-+-- Verify all callers still work (typecheck + test)
-
-When fixing a bug in domain-specific code:
-|-- Fix in domain location
-|-- Search for similar patterns: rg "similar_pattern"
-|-- For each similar pattern, ask:
-|   |-- Same root cause? -> Apply same fix
-|   +-- Different context? -> Evaluate independently
-+-- Document pattern in this guide if recurring
-```
-
----
-
-**Core Principle**: If you're about to copy-paste, stop and think about extraction.
+If you are about to copy-paste in Starward, stop and search for the existing service, control, resource, query, or configuration pattern first.

@@ -1,12 +1,10 @@
 # Git Conventions
 
-> Git commit message format and branch naming conventions.
-
----
+> Git commit message format and branch naming conventions for Starward.
 
 ## Commit Message Format
 
-```
+```text
 type(scope): description
 
 [optional body]
@@ -14,135 +12,85 @@ type(scope): description
 [optional footer]
 ```
 
-### Types
+## Types
 
-| Type       | Description                                             |
-| ---------- | ------------------------------------------------------- |
-| `feat`     | New feature                                             |
-| `fix`      | Bug fix                                                 |
-| `docs`     | Documentation only                                      |
+| Type | Description |
+| --- | --- |
+| `feat` | New feature |
+| `fix` | Bug fix |
+| `docs` | Documentation only |
 | `refactor` | Code change that neither fixes a bug nor adds a feature |
-| `test`     | Adding or updating tests                                |
-| `chore`    | Build process, dependencies, or tooling                 |
-| `style`    | Formatting, missing semicolons, etc.                    |
-| `perf`     | Performance improvement                                 |
+| `test` | Adding or updating tests |
+| `chore` | Build process, dependencies, or tooling |
+| `style` | Formatting only |
+| `perf` | Performance improvement |
 
-### Scopes
+## Scopes
 
-Scope should identify the affected area:
+Use scopes that match Starward domains and projects.
 
-| Scope      | Description      |
-| ---------- | ---------------- |
-| `db`       | Database changes |
-| `ipc`      | IPC handlers     |
-| `ui`       | User interface   |
-| `auth`     | Authentication   |
-| `project`  | Project module   |
-| `settings` | Settings module  |
+| Scope | Description |
+| --- | --- |
+| `ui` | WinUI/XAML UI |
+| `launcher` | Game launcher features |
+| `settings` | Settings and configuration UI/services |
+| `db` | SQLite/Dapper schema or persistence |
+| `rpc` | gRPC sidecar and named-pipe behavior |
+| `config` | AppConfig, registry, portable/removable storage |
+| `logging` | Serilog or diagnostics |
+| `setup` | Installer/setup projects |
+| `spec` | Trellis/spec documentation |
 
-### Examples
+## Examples
 
-```bash
-# Feature
-feat(project): add project archive functionality
-
-# Bug fix
-fix(db): resolve migration timing issue
-
-# Refactor
-refactor(ipc): extract common validation logic
-
-# Documentation
-docs: update API documentation
-
-# Chore
-chore: upgrade electron to v28
+```text
+feat(launcher): add launch option validation
+fix(db): preserve migration order for settings table
+docs(spec): retire obsolete template guidance
+refactor(config): clarify portable path resolution
+test(rpc): cover named pipe startup failure
 ```
-
----
 
 ## Branch Naming
 
+```text
+type/short-description
 ```
-type/description
-```
 
-### Examples
+Examples:
 
-```bash
-# Feature branches
-feat/project-archive
-feat/dark-mode-support
-
-# Bug fix branches
-fix/login-crash
+```text
+feat/launcher-validation
 fix/db-migration-order
-
-# Refactor branches
-refactor/ipc-structure
-refactor/type-definitions
+docs/spec-cleanup
+refactor/config-paths
 ```
-
----
 
 ## Commit Best Practices
 
-### Keep Commits Atomic
-
-Each commit should represent one logical change:
-
-```bash
-# GOOD - Separate commits
-git commit -m "feat(project): add archive button to UI"
-git commit -m "feat(project): implement archive procedure"
-git commit -m "test(project): add archive procedure tests"
-
-# BAD - Mixed changes
-git commit -m "add archive feature and fix some bugs"
-```
-
-### Write Clear Descriptions
-
-```bash
-# GOOD - Clear description
-feat(auth): add OAuth2 login with Google
-
-# BAD - Vague
-feat: update auth
-```
-
-### Use Body for Context
-
-```bash
-git commit -m "fix(db): handle null timestamps in migration
-
-Previous migration assumed all records had timestamps.
-This caused failures when upgrading from v1.0.
-
-Fixes #123"
-```
-
----
+- Keep commits atomic: one logical change per commit.
+- Use the body to explain why, not just what changed.
+- Avoid mixing unrelated UI, database, and documentation changes.
+- Do not commit generated build output.
 
 ## Pre-Commit Checklist
 
-Before committing:
+Before committing when applicable:
 
-- [ ] Code compiles (`npm run typecheck`)
-- [ ] Linting passes (`npm run lint`)
-- [ ] Tests pass (`npm test`)
-- [ ] Commit message follows format
-- [ ] Changes are atomic
-
----
+- [ ] Affected .NET project or solution builds.
+- [ ] Relevant tests pass when present.
+- [ ] Trellis validation passes for spec/context changes.
+- [ ] Documentation matches the implemented behavior.
+- [ ] Commit message follows the format above.
+- [ ] Changes are atomic.
 
 ## Pull Request Guidelines
 
 ### Title Format
 
-Same as commit message:
+Use the same style as commit messages:
 
-```
+```text
 type(scope): description
 ```
 
@@ -161,21 +109,14 @@ Brief description of changes.
 
 ## Testing
 
-- [ ] Unit tests added/updated
-- [ ] Manual testing done
-
-## Screenshots
-
-(if applicable)
+- [ ] Build/test command run
+- [ ] Manual testing done if UI or runtime behavior changed
 ```
-
----
 
 ## Summary
 
-| Convention     | Format                     | Example                       |
-| -------------- | -------------------------- | ----------------------------- |
-| Commit message | `type(scope): description` | `feat(auth): add login`       |
-| Branch name    | `type/description`         | `feat/oauth-login`            |
-| Commit body    | Optional context           | Multi-line explanation        |
-| PR title       | Same as commit             | `feat(auth): add OAuth login` |
+| Convention | Format | Example |
+| --- | --- | --- |
+| Commit message | `type(scope): description` | `fix(config): preserve portable cache path` |
+| Branch name | `type/description` | `docs/spec-cleanup` |
+| PR title | Same as commit | `docs(spec): retire obsolete template guidance` |

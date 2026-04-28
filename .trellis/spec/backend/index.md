@@ -2,9 +2,9 @@
 
 > **Actual stack**: C#/.NET services, Dapper + Microsoft.Data.Sqlite, Serilog, ASP.NET Core gRPC sidecar over Windows named pipes.
 
-Backend in Starward means non-XAML application services, persistence, configuration, logging, RPC sidecar code, and Windows integration. It is not an Electron main process.
+Backend in Starward means non-XAML application services, persistence, configuration, logging, RPC sidecar code, and Windows integration. It is not an Electron main process, Node service layer, or JavaScript API host.
 
-## Documentation Files
+## Active Documentation Files
 
 | File | Description | When to Read |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Backend in Starward means non-XAML application services, persistence, configurat
 | Keep migrations in the existing `PRAGMA USER_VERSION` sequence | [database.md](./database.md) |
 | Use Serilog at process setup and `ILogger<T>` in services/classes | [logging.md](./logging.md) |
 | Preserve intentional fallback/default behavior where existing code uses it | [error-handling.md](./error-handling.md) |
-| Do not replace named-pipe gRPC sidecar with HTTP/Electron IPC patterns | [directory-structure.md](./directory-structure.md) |
+| Do not replace named-pipe gRPC sidecar with HTTP or obsolete desktop-template IPC patterns | [directory-structure.md](./directory-structure.md) |
 
 ## Real Reference Files
 
