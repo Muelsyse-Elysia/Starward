@@ -1,0 +1,15 @@
+{"file":".trellis/spec/README.md","reason":"Root spec index explains Starward stack and legacy template policy"}
+{"file":".trellis/spec/shared/index.md","reason":"Shared spec index must stop linking obsolete template guidance"}
+{"file":".trellis/spec/frontend/index.md","reason":"Frontend spec index controls WinUI guidance injection"}
+{"file":".trellis/spec/backend/index.md","reason":"Backend spec index controls service/database guidance injection"}
+{"file":".trellis/spec/guides/index.md","reason":"Guide index may still point to Electron/React examples"}
+{"file":".trellis/spec/big-question/index.md","reason":"Big-question index may still point to obsolete template topics"}
+{"file":".trellis/spec/shared/typescript.md","reason":"Legacy TypeScript template file needs rewrite or retirement"}
+{"file":".trellis/spec/shared/timestamp.md","reason":"Legacy Drizzle timestamp guidance needs Starward review"}
+{"file":".trellis/spec/shared/pnpm-electron-setup.md","reason":"Legacy pnpm/Electron setup guidance needs retirement"}
+{"file":".trellis/spec/frontend/hooks.md","reason":"Legacy React hooks guidance needs WinUI replacement or retirement"}
+{"file":".trellis/spec/frontend/css-design.md","reason":"Legacy Tailwind/CSS guidance needs WinUI/XAML review"}
+{"file":".trellis/spec/frontend/electron-browser-api-restrictions.md","reason":"Legacy Electron browser API guidance needs retirement"}
+{"file":".trellis/spec/backend/type-safety.md","reason":"Legacy TypeScript/Zod guidance needs C# replacement"}
+{"file":".trellis/spec/backend/environment.md","reason":"Legacy environment guidance needs Starward app configuration update"}
+{"file":".trellis/spec/backend/quality.md","reason":"Legacy pnpm/Electron quality commands need .NET replacement"}

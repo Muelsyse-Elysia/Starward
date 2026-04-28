@@ -1,0 +1,10 @@
+{"file":".trellis/workflow.md","reason":"Migration task must follow current Trellis workflow"}
+{"file":".trellis/tasks/04-28-migrate-to-0.5.0-beta.14/prd.md","reason":"Migration requirements and retired command guidance"}
+{"file":".trellis/tasks/04-28-migrate-to-0.5.0-beta.14/task.json","reason":"Migration task metadata and subtask state"}
+{"file":".trellis/scripts/task.py","reason":"Current task CLI behavior, including removed init-context command"}
+{"file":".trellis/scripts/common/task_context.py","reason":"JSONL add-context and validate behavior"}
+{"file":".trellis/scripts/common/task_store.py","reason":"Task create/add-subtask behavior for possible migration split"}
+{"file":".trellis/spec/README.md","reason":"Updated Starward spec root as part of migration cleanup"}
+{"file":".trellis/spec/backend/index.md","reason":"Updated backend index as part of migration cleanup"}
+{"file":".trellis/spec/frontend/index.md","reason":"Updated frontend index as part of migration cleanup"}
+{"file":".trellis/spec/shared/index.md","reason":"Updated shared index as part of migration cleanup"}

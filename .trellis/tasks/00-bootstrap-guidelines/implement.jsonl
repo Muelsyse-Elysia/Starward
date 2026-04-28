@@ -1,0 +1,21 @@
+{"file":".trellis/workflow.md","reason":"Trellis workflow and Phase 1.3 JSONL curation requirements"}
+{"file":".trellis/tasks/00-bootstrap-guidelines/prd.md","reason":"Bootstrap requirements including Document Reality, Not Ideals"}
+{"file":".trellis/spec/README.md","reason":"Root Starward-specific spec index"}
+{"file":".trellis/spec/backend/index.md","reason":"Backend guideline navigation for Starward .NET services"}
+{"file":".trellis/spec/backend/directory-structure.md","reason":"Real multi-project and service layout guidance"}
+{"file":".trellis/spec/backend/database.md","reason":"SQLite/Dapper database guidance based on DatabaseService"}
+{"file":".trellis/spec/backend/error-handling.md","reason":"Reality-based backend exception and fallback guidance"}
+{"file":".trellis/spec/backend/logging.md","reason":"Serilog and ILogger guidance"}
+{"file":".trellis/spec/frontend/index.md","reason":"WinUI frontend guideline navigation"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"WinUI feature/control/window layout guidance"}
+{"file":".trellis/spec/frontend/components.md","reason":"WinUI Page/UserControl/DependencyProperty guidance"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"CommunityToolkit.Mvvm and messenger state patterns"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"C# and XAML nullability/source-generator guidance"}
+{"file":".trellis/spec/shared/index.md","reason":"Shared Starward .NET guideline navigation"}
+{"file":".trellis/spec/shared/code-quality.md","reason":"Repository-wide C# quality and accepted exceptions"}
+{"file":"src/Starward/Frameworks/PageBase.cs","reason":"Real PageBase lifecycle and MVVM source-generator example"}
+{"file":"src/Starward/Features/Database/DatabaseService.cs","reason":"Real Dapper/SQLite migration and fallback examples"}
+{"file":"src/Starward/AppConfig.ServiceProvider.cs","reason":"Real DI, service locator, and logging setup examples"}
+{"file":"src/Starward/AppConfig.Configuration.cs","reason":"Real config path, registry, WebView2, and admin environment examples"}
+{"file":"src/Starward.RPC/Program.cs","reason":"Real gRPC named-pipe sidecar example"}
+{"file":"src/Starward/App.xaml.cs","reason":"Real app activation and crash handling example"}

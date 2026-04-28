@@ -1,0 +1,15 @@
+{"file":".trellis/workflow.md","reason":"Check workflow compliance and JSONL curation rules"}
+{"file":".trellis/tasks/00-bootstrap-guidelines/prd.md","reason":"Check bootstrap acceptance criteria"}
+{"file":".trellis/spec/README.md","reason":"Verify root index reflects Starward stack"}
+{"file":".trellis/spec/backend/index.md","reason":"Verify backend index no longer points to Electron templates"}
+{"file":".trellis/spec/backend/directory-structure.md","reason":"Review backend structure guidance against real repo layout"}
+{"file":".trellis/spec/backend/database.md","reason":"Review database guidance against DatabaseService reality"}
+{"file":".trellis/spec/backend/error-handling.md","reason":"Review error guidance for reality-based exceptions"}
+{"file":".trellis/spec/backend/logging.md","reason":"Review logging guidance against Serilog setup"}
+{"file":".trellis/spec/frontend/index.md","reason":"Verify frontend index reflects WinUI/XAML"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"Review UI structure guidance"}
+{"file":".trellis/spec/frontend/components.md","reason":"Review WinUI component guidance"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"Review MVVM/messenger state guidance"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"Review C# XAML type-safety guidance"}
+{"file":".trellis/spec/shared/index.md","reason":"Verify shared index reflects C#/.NET"}
+{"file":".trellis/spec/shared/code-quality.md","reason":"Review repository-wide quality guidance"}
