@@ -7,10 +7,18 @@
 
 ## Status
 
-- [ ] Review migration guide
+- [x] Review migration guide
 - [ ] Update custom files
 - [ ] Run `trellis update --migrate`
-- [ ] Test workflows
+- [x] Test workflows
+
+## 2026-04-28 Verification Notes
+
+- Active repo references for retired commands were not found; matches only remain in this migration PRD and backup artifacts under `.trellis/.backup-*`.
+- Active repo references for bare `subagent_type="implement"|"check"|"research"` were not found.
+- Live old agent-path references such as `.codex/agents/implement.toml` were not found; matches only remain in this migration PRD and backup artifacts.
+- `python3 ./.trellis/scripts/task.py validate .trellis/tasks/04-28-migrate-to-0.5.0-beta.14` passed with 10 `implement.jsonl` entries and 10 `check.jsonl` entries.
+- Migration note updated: `task.py init-context` was removed in v0.5.0-beta.12, so active tasks should fix stale JSONL entries manually or with `task.py add-context`, not by calling the removed command.
 
 ---
 
@@ -84,7 +92,7 @@ When helping a user migrate from 0.4.x to 0.5.x:
 
 5. **After migrate**, run `trellis update` a second time and confirm it says "Already up to date!" — any remaining diff indicates an incomplete migration (usually a skill that the user customized and that needs a manual decision).
 
-6. **Skill paths in existing task jsonl files**: if the user has active tasks with `implement.jsonl` / `check.jsonl` referencing old paths (e.g. `.kiro/skills/check/SKILL.md` without `trellis-`), those paths now 404. Re-run `task.py init-context <task-dir> <type> --platform <platform>` to regenerate with correct paths.
+6. **Skill paths in existing task jsonl files**: if the user has active tasks with `implement.jsonl` / `check.jsonl` referencing old paths (e.g. `.kiro/skills/check/SKILL.md` without `trellis-`), those paths now 404. Since `task.py init-context` was removed in v0.5.0-beta.12, update those JSONL files manually or re-add entries with `task.py add-context <task-dir> implement|check <path> <reason>`.
 
 7. **Codex feature flag**: remind them to set `features.codex_hooks = true` in `~/.codex/config.toml`, otherwise SessionStart injection is silently skipped and they'll wonder why workflow breadcrumbs don't show up.
 
