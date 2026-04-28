@@ -71,3 +71,36 @@ Verified migration guide requirements, confirmed retired commands and legacy age
 ### Next Steps
 
 - None - task complete
+
+
+## Session 3: Clean legacy Trellis template specs
+
+**Date**: 2026-04-28
+**Task**: Clean legacy Trellis template specs
+**Branch**: `main`
+
+### Summary
+
+Rewrote or retired legacy Electron, React, TypeScript, Drizzle, Tailwind, and pnpm template specs so Trellis guidance reflects Starward's .NET and WinUI architecture.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ace01f4` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
