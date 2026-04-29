@@ -50,6 +50,62 @@ GameBiz.arknights_cn => null,
 string value when value.EndsWith("_cn") => LauncherId.ChinaOfficial,
 ```
 
+## Launcher Capability Gating for Non-HoYoPlay Games
+
+### 1. Scope / Trigger
+- Trigger: launcher services or UI add support for a known game whose install/update metadata is not provided by HoYoPlay.
+- Capability checks are required before code calls HoYoPlay package, branch, repair, install, update, or predownload services.
+
+### 2. Signatures
+```csharp
+public static bool GameLauncherService.IsHoYoPlayGame(GameBiz gameBiz);
+public static bool GameLauncherService.CanCheckGamePackage(GameBiz gameBiz);
+public static bool GameLauncherService.CanRepairGame(GameBiz gameBiz);
+public static bool GameLauncherService.CanPreDownloadGame(GameBiz gameBiz);
+public static bool GameLauncherService.CanDirectLaunchGame(GameBiz gameBiz);
+public Task<Process?> GameLauncherService.StartGameAsync(GameBiz gameBiz);
+```
+
+### 3. Contracts
+- `IsHoYoPlayGame(...)` is the gate for HoYoPlay-only metadata operations.
+- `CanCheckGamePackage`, `CanRepairGame`, and `CanPreDownloadGame` must return `false` for known non-HoYoPlay games until a verified metadata contract exists.
+- `CanDirectLaunchGame(...)` may be `true` for a non-HoYoPlay game only when a user-configured executable path exists, such as the existing third-party tool path.
+- `StartGameAsync(GameBiz)` must not infer or hard-code an unverified game executable name.
+
+### 4. Validation & Error Matrix
+| Condition | Behavior |
+| --- | --- |
+| HoYoPlay game | Existing install/update/repair/predownload behavior remains available |
+| Known non-HoYoPlay game with no custom executable | Preserve manual path setting; show unsupported/fallback state for launch/update-like actions |
+| Known non-HoYoPlay game with custom executable | Launch only that user-configured executable and optional start arguments |
+| Missing verified package/update contract | Do not call HoYoPlay package, branch, repair, update, predownload, or install services |
+
+### 5. Good/Base/Bad Cases
+- Good: Arknights stores install path by `GameBiz`, disables package/repair/predownload, and launches only the configured custom executable.
+- Base: Genshin/Star Rail/BH3/ZZZ still use `GameId` and existing HoYoPlay services.
+- Bad: adding `GetGameExeName(GameBiz.arknights_cn) => "Arknights.exe"` without verified local install evidence.
+
+### 6. Tests Required
+- Assert non-HoYoPlay launcher state does not call `GetLatestGameVersionAsync`, `StartUpdateAsync`, `StartRepairAsync`, `StartPredownloadAsync`, or package metadata APIs.
+- Assert manual path persistence uses `GameBiz` APIs and survives without `GameId`.
+- Assert custom executable launch uses the persisted executable path and does not infer an executable name.
+- Assert existing HoYoPlay game launch/update decisions are unchanged.
+
+### 7. Wrong vs Correct
+#### Wrong
+```csharp
+var latest = await _gameLauncherService.GetLatestGameVersionAsync(CurrentGameId);
+```
+
+#### Correct
+```csharp
+if (GameLauncherService.CanCheckGamePackage(CurrentGameBiz))
+{
+    var latest = await _gameLauncherService.GetLatestGameVersionAsync(CurrentGameId);
+}
+```
+
+
 ## C# Nullability
 
 - Respect nullable annotations on models, services, and API contracts.

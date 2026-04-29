@@ -135,7 +135,8 @@
                 <NavigationViewItem Content="{x:Bind lang:Lang.GameLauncherSettingDialog_CustomBackground}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Tag="2" />
-                <NavigationViewItem Content="{x:Bind lang:Lang.GameLauncherSettingDialog_GamePackages}"
+                <NavigationViewItem x:Name="NavigationViewItem_GamePackages"
+                                    Content="{x:Bind lang:Lang.GameLauncherSettingDialog_GamePackages}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Tag="3" />
             </NavigationView.MenuItems>

@@ -36,7 +36,7 @@ public sealed partial class GameBannerAndPost : UserControl
     private readonly GameNoticeService _gameNoticeService = AppConfig.GetService<GameNoticeService>();
 
 
-    public GameId CurrentGameId { get; set; }
+    public GameId? CurrentGameId { get; set; }
 
 
 
@@ -171,6 +171,11 @@ public sealed partial class GameBannerAndPost : UserControl
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                ShowBannerAndPost = false;
+                return;
+            }
             var content = await _hoYoPlayService.GetGameContentAsync(CurrentGameId);
             if (content is null || !AppConfig.EnableBannerAndPost)
             {
@@ -194,6 +199,11 @@ public sealed partial class GameBannerAndPost : UserControl
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                Button_InGameNotices.Visibility = Visibility.Collapsed;
+                return;
+            }
             if (GameFeatureConfig.FromGameId(CurrentGameId).InGameNoticesWindow)
             {
                 Button_InGameNotices.Visibility = Visibility.Visible;
@@ -307,6 +317,10 @@ public sealed partial class GameBannerAndPost : UserControl
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                return;
+            }
             new GameNoticeWindow
             {
                 CurrentGameBiz = CurrentGameId.GameBiz,

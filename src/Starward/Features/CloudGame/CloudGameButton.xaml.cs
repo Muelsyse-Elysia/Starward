@@ -35,7 +35,7 @@ public sealed partial class CloudGameButton : UserControl
 
 
 
-    public GameId CurrentGameId { get; set; }
+    public GameId? CurrentGameId { get; set; }
 
 
 
@@ -130,7 +130,7 @@ public sealed partial class CloudGameButton : UserControl
                     UseShellExecute = true,
                     WorkingDirectory = Path.GetDirectoryName(ExePath),
                 });
-                if (p is not null)
+                if (p is not null && CurrentGameId is not null)
                 {
                     RunningGameService.AddRuninngGame(CurrentGameId.GameBiz, p);
                     WeakReferenceMessenger.Default.Send(new GameStartedMessage());

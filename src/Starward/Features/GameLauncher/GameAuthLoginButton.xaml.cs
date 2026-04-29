@@ -28,7 +28,7 @@ public sealed partial class GameAuthLoginButton : UserControl
 
 
 
-    public GameId CurrentGameId { get; set; }
+    public GameId? CurrentGameId { get; set; }
 
 
     public long? HyperionAid { get; set => SetProperty(ref field, value); }

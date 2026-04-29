@@ -76,7 +76,7 @@ public sealed partial class AppBackground : UserControl
 
 
 
-    public GameId CurrentGameId
+    public GameId? CurrentGameId
     {
         get; set
         {
@@ -118,7 +118,7 @@ public sealed partial class AppBackground : UserControl
     {
         try
         {
-            var file = BackgroundService.GetCachedBackgroundFile(CurrentGameId);
+            var file = CurrentGameId is null ? null : BackgroundService.GetCachedBackgroundFile(CurrentGameId);
             if (file != null)
             {
                 if (!BackgroundService.FileIsSupportedVideo(file))
@@ -170,7 +170,7 @@ public sealed partial class AppBackground : UserControl
                 BackgroundImageSource = new BitmapImage(new Uri("ms-appx:///Assets/Image/UI_CutScene_1130320101A.png"));
                 return;
             }
-
+            GameId gameId = CurrentGameId;
             for (int i = 0; i < 2; i++)
             {
                 bool apiCancelled = false;
@@ -181,10 +181,10 @@ public sealed partial class AppBackground : UserControl
                     bool timeout = i == 0 && background is null;
                     CancellationToken apiCancellationToken = timeout ? new CancellationTokenSource(1000).Token : CancellationToken.None;
                     CancellationToken downloadCancellationToken = timeout ? new CancellationTokenSource(3000).Token : CancellationToken.None;
-                    gameBackground = background ?? await _backgroundService.GetSuggestedGameBackgroundAsync(CurrentGameId, apiCancellationToken);
+                    gameBackground = background ?? await _backgroundService.GetSuggestedGameBackgroundAsync(gameId, apiCancellationToken);
                     if (gameBackground is null)
                     {
-                        filePath = BackgroundService.GetFallbackBackgroundImage(CurrentGameId);
+                        filePath = BackgroundService.GetFallbackBackgroundImage(gameId);
                     }
                     else if (gameBackground.Type is GameBackground.BACKGROUND_TYPE_CUSTOM)
                     {
@@ -202,11 +202,11 @@ public sealed partial class AppBackground : UserControl
                 catch (OperationCanceledException)
                 {
                     apiCancelled = true;
-                    filePath = BackgroundService.GetFallbackBackgroundImage(CurrentGameId);
+                    filePath = BackgroundService.GetFallbackBackgroundImage(gameId);
                 }
                 catch (Exception ex)
                 {
-                    filePath = BackgroundService.GetFallbackBackgroundImage(CurrentGameId);
+                    filePath = BackgroundService.GetFallbackBackgroundImage(gameId);
                     _logger.LogError(ex, "Update background image");
                 }
                 if (cancellationToken.IsCancellationRequested)
@@ -246,9 +246,9 @@ public sealed partial class AppBackground : UserControl
                     CurrentGameBackground = gameBackground;
                     if (!apiCancelled && gameBackground?.Type is not GameBackground.BACKGROUND_TYPE_CUSTOM)
                     {
-                        AppConfig.SetBg(CurrentGameId.GameBiz, Path.GetFileName(filePath));
-                        var list = await _backgroundService.GetGameBackgroundsAsync(CurrentGameId);
-                        AppConfig.SetGameBackgroundIds(CurrentGameId.GameBiz, string.Join(',', list.Select(x => x.Id)));
+                        AppConfig.SetBg(gameId.GameBiz, Path.GetFileName(filePath));
+                        var list = await _backgroundService.GetGameBackgroundsAsync(gameId);
+                        AppConfig.SetGameBackgroundIds(gameId.GameBiz, string.Join(',', list.Select(x => x.Id)));
                     }
                 }
             }

@@ -60,13 +60,30 @@ public sealed partial class GameLauncherPage : PageBase
 
 
 
+    private bool IsHoYoPlayGame => GameLauncherService.IsHoYoPlayGame(CurrentGameBiz);
+
+
+    private void ShowUnsupportedFeatureMessage()
+    {
+        string? message = GameLauncherService.GetUnsupportedGameFeatureMessage(CurrentGameBiz);
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            InAppToast.MainWindow?.Warning(null, message, 0);
+        }
+    }
+
+
+
     protected override void OnLoaded()
     {
         InitializeGameFeature();
         CheckGameVersion();
         UpdateGameInstallTask();
         CheckCloudGame();
-        _ = InitializeGameServerAsync();
+        if (CurrentGameId is not null)
+        {
+            _ = InitializeGameServerAsync();
+        }
         _ = InitializeBackgameImageSwitcherAsync();
         WeakReferenceMessenger.Default.Register<GameInstallPathChangedMessage>(this, OnGameInstallPathChanged);
         WeakReferenceMessenger.Default.Register<MainWindowStateChangedMessage>(this, OnMainWindowStateChanged);
@@ -90,7 +107,7 @@ public sealed partial class GameLauncherPage : PageBase
 
     private void InitializeGameFeature()
     {
-        GameFeatureConfig feature = GameFeatureConfig.FromGameId(CurrentGameId);
+        GameFeatureConfig feature = GameFeatureConfig.FromGameBiz(CurrentGameBiz);
         if (feature.SupportCloudGame)
         {
             Button_CloudGame.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
@@ -255,6 +272,28 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            GameInstallPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
+            IsInstallPathRemovableTipEnabled = false;
+            if (GameInstallPath is null)
+            {
+                GameState = GameState.InstallGame;
+                IsPredownloadButtonEnabled = false;
+                return;
+            }
+            if (!IsHoYoPlayGame)
+            {
+                IsPredownloadButtonEnabled = false;
+                if (GameLauncherService.CanDirectLaunchGame(CurrentGameBiz))
+                {
+                    GameState = GameState.StartGame;
+                }
+                else
+                {
+                    GameState = GameState.InstallGame;
+                    ShowUnsupportedFeatureMessage();
+                }
+                return;
+            }
             GameInstallPath = GameLauncherService.GetGameInstallPath(CurrentGameId, out bool storageRemoved);
             IsInstallPathRemovableTipEnabled = storageRemoved;
             if (GameInstallPath is null || storageRemoved)
@@ -313,6 +352,13 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 else
                 {
+                    if (!IsHoYoPlayGame)
+                    {
+                        GameLauncherService.ChangeGameInstallPath(CurrentGameBiz, folder);
+                        CheckGameVersion();
+                        WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
+                        return;
+                    }
                     GameLauncherService.ChangeGameInstallPath(CurrentGameId, folder);
                     CheckGameVersion();
                     WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
@@ -423,6 +469,10 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                return false;
+            }
             GameProcess = await _gameLauncherService.GetGameProcessAsync(CurrentGameId);
             if (GameProcess != null)
             {
@@ -462,6 +512,17 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            if (!IsHoYoPlayGame)
+            {
+                var arknightsProcess = await _gameLauncherService.StartGameAsync(CurrentGameBiz);
+                if (arknightsProcess is not null)
+                {
+                    GameState = GameState.GameIsRunning;
+                    GameProcess = arknightsProcess;
+                    WeakReferenceMessenger.Default.Send(new GameStartedMessage());
+                }
+                return;
+            }
             var process = await _gameLauncherService.StartGameAsync(CurrentGameId);
             if (process is not null)
             {
@@ -497,6 +558,12 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            if (!IsHoYoPlayGame)
+            {
+                ShowUnsupportedFeatureMessage();
+                await LocateGameAsync();
+                return;
+            }
             if (_gameInstallTask is null)
             {
                 await new InstallGameDialog { CurrentGameId = CurrentGameId, XamlRoot = this.XamlRoot, }.ShowAsync();
@@ -518,6 +585,12 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            if (!IsHoYoPlayGame)
+            {
+                ShowUnsupportedFeatureMessage();
+                CheckGameVersion();
+                return;
+            }
             if (!Directory.Exists(GameInstallPath))
             {
                 CheckGameVersion();
@@ -557,6 +630,11 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            if (!GameLauncherService.CanPreDownloadGame(CurrentGameBiz))
+            {
+                ShowUnsupportedFeatureMessage();
+                return;
+            }
             if (_gameInstallTask is null)
             {
                 await new PreDownloadDialog { CurrentGameId = this.CurrentGameId, XamlRoot = this.XamlRoot }.ShowAsync();
@@ -607,6 +685,12 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            if (!IsHoYoPlayGame)
+            {
+                ShowUnsupportedFeatureMessage();
+                CheckGameVersion();
+                return;
+            }
             if (localGameVersion is not null && latestGameVersion > localGameVersion)
             {
                 AudioLanguage audio = await _gamePackageService.GetAudioLanguageAsync(CurrentGameId, GameInstallPath);
@@ -682,7 +766,7 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            _gameInstallTask ??= _gameInstallService.GetGameInstallTask(CurrentGameId);
+            _gameInstallTask ??= IsHoYoPlayGame && CurrentGameId is not null ? _gameInstallService.GetGameInstallTask(CurrentGameId) : null;
             if (_gameInstallTask is not null)
             {
                 if (_gameInstallTask.Operation is GameInstallOperation.Predownload)
@@ -699,7 +783,7 @@ public sealed partial class GameLauncherPage : PageBase
 
     private void OnGameInstallTaskStarted(object _, GameInstallTaskStartedMessage message)
     {
-        if (message.InstallTask.GameId == CurrentGameId)
+        if (CurrentGameId is not null && message.InstallTask.GameId == CurrentGameId)
         {
             _gameInstallTask = message.InstallTask;
             _dispatchTimer.Start();
@@ -817,7 +901,7 @@ public sealed partial class GameLauncherPage : PageBase
     [RelayCommand]
     private async Task OpenGameLauncherSettingDialogAsync()
     {
-        await new GameLauncherSettingDialog { CurrentGameId = this.CurrentGameId, XamlRoot = this.XamlRoot }.ShowAsync();
+        await new GameLauncherSettingDialog { CurrentGameBiz = this.CurrentGameBiz, CurrentGameId = this.CurrentGameId, XamlRoot = this.XamlRoot }.ShowAsync();
     }
 
 
@@ -869,6 +953,11 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                Border_SwitchBackgroundImage.Visibility = Visibility.Collapsed;
+                return;
+            }
             CanStopVideo = false;
             BackgroundImages = await _backgroundService.GetGameBackgroundsAsync(CurrentGameId);
             if (BackgroundImages.Count > 1)
@@ -1068,6 +1157,10 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                return;
+            }
             Process? process = CloudGameService.GetCloudGameProcess(CurrentGameId);
             if (process is not null)
             {

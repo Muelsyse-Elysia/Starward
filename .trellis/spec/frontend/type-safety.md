@@ -30,9 +30,58 @@ Accepted cases include:
 
 Use explicit nullable types and checks when a value can genuinely be absent during normal operation.
 
-## Binding Types
+## Nullable GameId Bindings for Known Non-HoYoPlay Games
 
-For bindable control properties, use `DependencyProperty.Register` with the correct owner type, property type, and metadata. See `src/Starward/Controls/ColorfulTextBlock.xaml.cs` for the repository's reusable-control style.
+### 1. Scope / Trigger
+- Trigger: XAML pages or reusable controls bind to `CurrentGameId` while the selected `GameBiz` may not have HoYoPlay metadata.
+- This is a cross-layer UI contract: `GameBiz` drives selection and feature gating; `GameId?` is only for HoYoPlay-specific controls.
+
+### 2. Signatures
+```csharp
+public GameBiz CurrentGameBiz { get; }
+public GameId? CurrentGameId { get; }
+public GameId? CurrentGameId { get; set; } // reusable controls that can be hidden for non-HoYoPlay games
+```
+
+### 3. Contracts
+- Controls that call HoYoPlay services must accept `GameId?` or be hidden before they load when `CurrentGameId` is `null`.
+- Pages that support non-HoYoPlay games must pass `CurrentGameBiz` into dialogs/services that can operate without HoYoPlay metadata.
+- `x:Bind CurrentGameId` alone is not a safety guarantee; the receiving control must either handle `null` or be conditionally hidden/unloaded.
+
+### 4. Validation & Error Matrix
+| Condition | Behavior |
+| --- | --- |
+| `CurrentGameId` is non-null | HoYoPlay-backed controls may initialize normally |
+| `CurrentGameId` is null and control is HoYoPlay-only | Hide or return before service calls |
+| `CurrentGameId` is null but `CurrentGameBiz` is known | Keep page usable for supported non-HoYoPlay operations |
+| Dialog needs install path/custom executable | Use `GameBiz` persistence APIs, not `GameId` APIs |
+
+### 5. Good/Base/Bad Cases
+- Good: `GameBannerAndPost`, auth-login, cloud-game, and daily-note controls guard `CurrentGameId is null` before HoYoPlay calls.
+- Base: existing HoYoPlay pages keep non-null `GameId` behavior.
+- Bad: `await _hoYoPlayService.GetGameContentAsync(CurrentGameId);` inside a control that can load for a known non-HoYoPlay game.
+
+### 6. Tests Required
+- Assert navigating to a known non-HoYoPlay launcher page does not crash XAML binding initialization.
+- Assert HoYoPlay-only controls are hidden or no-op when `GameId` is absent.
+- Assert settings dialogs can still edit install path and custom executable by `GameBiz`.
+
+### 7. Wrong vs Correct
+#### Wrong
+```csharp
+await new GameLauncherSettingDialog { CurrentGameId = CurrentGameId }.ShowAsync();
+```
+
+#### Correct
+```csharp
+await new GameLauncherSettingDialog
+{
+    CurrentGameBiz = CurrentGameBiz,
+    CurrentGameId = CurrentGameId,
+}.ShowAsync();
+```
+
+
 
 For page properties bound from XAML, prefer observable properties or `SetProperty` patterns already used by `PageBase` and feature pages.
 

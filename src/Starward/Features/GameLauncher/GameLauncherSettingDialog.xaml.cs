@@ -62,11 +62,23 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
 
 
 
-    public GameId CurrentGameId { get; set; }
+    public GameId? CurrentGameId { get; set; }
 
 
     public GameBiz CurrentGameBiz { get; set; }
 
+
+    private bool IsHoYoPlayGame => GameLauncherService.IsHoYoPlayGame(CurrentGameBiz);
+
+
+    private void ShowUnsupportedFeatureMessage()
+    {
+        string? message = GameLauncherService.GetUnsupportedGameFeatureMessage(CurrentGameBiz);
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            InAppToast.MainWindow?.Warning(null, message, 0);
+        }
+    }
 
 
 
@@ -132,12 +144,20 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
 
     private async void GameLauncherSettingDialog_Loaded(object sender, RoutedEventArgs e)
     {
-        CurrentGameBiz = CurrentGameId?.GameBiz ?? GameBiz.None;
+        CurrentGameBiz = CurrentGameId?.GameBiz ?? CurrentGameBiz;
         CheckCanRepairGame();
         await InitializeBasicInfoAsync();
         InitializeStartArgument();
         InitializeCustomBg();
-        await InitializeGamePackagesAsync();
+        if (GameLauncherService.CanCheckGamePackage(CurrentGameBiz))
+        {
+            NavigationViewItem_GamePackages.Visibility = Visibility.Visible;
+            await InitializeGamePackagesAsync();
+        }
+        else
+        {
+            NavigationViewItem_GamePackages.Visibility = Visibility.Collapsed;
+        }
     }
 
 
@@ -244,18 +264,11 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            if (CurrentGameId.GameBiz.IsKnown())
-            {
-                CurrentGameBizIcon = new GameBizIcon(CurrentGameId.GameBiz);
-            }
-            else
-            {
-                var info = await _hoyoPlayService.GetGameInfoAsync(CurrentGameId);
-                CurrentGameBizIcon = new GameBizIcon(info);
-            }
-            InstallPath = GameLauncherService.GetGameInstallPath(CurrentGameId, out bool storageRemoved);
+            CurrentGameBizIcon = new GameBizIcon(CurrentGameBiz);
+            InstallPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
             GameSize = GetSize(InstallPath);
-            if (await _gameLauncherService.GetGameProcessAsync(CurrentGameId) is null)
+            bool storageRemoved = AppConfig.GetGameInstallPathRemovable(CurrentGameBiz) && !Directory.Exists(InstallPath);
+            if (CurrentGameId is not null && await _gameLauncherService.GetGameProcessAsync(CurrentGameId) is null)
             {
                 UninstallAndRepairEnabled = InstallPath != null && !storageRemoved;
             }
@@ -263,6 +276,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
             {
                 UninstallAndRepairEnabled = false;
             }
+            UninstallAndRepairEnabled = GameLauncherService.CanRepairGame(CurrentGameBiz) && UninstallAndRepairEnabled;
             await InitializeAudioLanguageAsync();
         }
         catch (Exception ex)
@@ -290,6 +304,11 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
+            if (CurrentGameId is null || !IsHoYoPlayGame)
+            {
+                _hasAudioPackages = false;
+                return;
+            }
             GameConfig? config = await _hoyoPlayService.GetGameConfigAsync(CurrentGameId);
             if (config is not null)
             {
@@ -356,7 +375,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            GameLauncherService.ChangeGameInstallPath(CurrentGameId, null);
+            GameLauncherService.ChangeGameInstallPath(CurrentGameBiz, null);
             WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
             await InitializeBasicInfoAsync();
             await TryStopGameInstallTaskAsync();
@@ -386,7 +405,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
                 else
                 {
                     TextBlock_NetworkDriveWarning.Visibility = Visibility.Collapsed;
-                    GameLauncherService.ChangeGameInstallPath(CurrentGameId, folder);
+                    GameLauncherService.ChangeGameInstallPath(CurrentGameBiz, folder);
                     await InitializeBasicInfoAsync();
                     WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
                     if (previousInstallPath != folder)
@@ -409,6 +428,18 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     /// </summary>
     private void CheckCanRepairGame()
     {
+        if (!GameLauncherService.CanRepairGame(CurrentGameBiz))
+        {
+            CanRepairGame = false;
+            Button_RepairGame.Visibility = Visibility.Collapsed;
+            return;
+        }
+        Button_RepairGame.Visibility = Visibility.Visible;
+        CanRepairGame = true;
+        if (CurrentGameId is null)
+        {
+            return;
+        }
         if (_gameInstallService.GetGameInstallTask(CurrentGameId) is GameInstallContext task)
         {
             if (task.State is not GameInstallState.Stop or GameInstallState.Finish)
@@ -427,6 +458,11 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     [RelayCommand]
     private async Task RepairGameAsync()
     {
+        if (!GameLauncherService.CanRepairGame(CurrentGameBiz))
+        {
+            ShowUnsupportedFeatureMessage();
+            return;
+        }
         if (_hasAudioPackages is null)
         {
             return;
@@ -450,6 +486,11 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
+            if (CurrentGameId is null || !GameLauncherService.CanRepairGame(CurrentGameBiz))
+            {
+                ShowUnsupportedFeatureMessage();
+                return;
+            }
             if (!Directory.Exists(InstallPath))
             {
                 return;
@@ -537,6 +578,11 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                ShowUnsupportedFeatureMessage();
+                return;
+            }
             UninstallError = null;
             if (await _gameLauncherService.GetGameProcessAsync(CurrentGameId) is not null)
             {
@@ -577,7 +623,14 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         if (sender is Segmented segmented)
         {
-            CanRepairGame = segmented.SelectedItems.Count > 0;
+            if (segmented.SelectedItems.Count > 0)
+            {
+                CanRepairGame = true;
+            }
+            else
+            {
+                CanRepairGame = GameLauncherService.CanRepairGame(CurrentGameBiz) && _hasAudioPackages is false;
+            }
         }
     }
 
@@ -587,6 +640,10 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                return;
+            }
             if (_gameInstallService.GetGameInstallTask(CurrentGameId) is GameInstallContext task)
             {
                 if (task.State is not GameInstallState.Stop or GameInstallState.Finish)
@@ -661,7 +718,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            GameLauncherService.SetThirdPartyToolPath(CurrentGameId, value);
+            GameLauncherService.SetThirdPartyToolPath(CurrentGameBiz, value);
         }
         catch { }
     }
@@ -672,7 +729,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         _StartGameArgument = AppConfig.GetStartArgument(CurrentGameBiz);
         _EnableThirdPartyTool = AppConfig.GetEnableThirdPartyTool(CurrentGameBiz);
-        _ThirdPartyToolPath = GameLauncherService.GetThirdPartyToolPath(CurrentGameId);
+        _ThirdPartyToolPath = GameLauncherService.GetThirdPartyToolPath(CurrentGameBiz);
         OnPropertyChanged(nameof(StartGameArgument));
         OnPropertyChanged(nameof(EnableThirdPartyTool));
         OnPropertyChanged(nameof(ThirdPartyToolPath));
@@ -994,6 +1051,10 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
+            if (CurrentGameId is null || !GameLauncherService.CanCheckGamePackage(CurrentGameBiz))
+            {
+                return;
+            }
             var gamePackage = await _hoyoPlayService.GetGamePackageAsync(CurrentGameId);
             LatestVersion = gamePackage.Main.Major!.Version;
             var list = GetGameResourcePackageGroups(gamePackage.Main);

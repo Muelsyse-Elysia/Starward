@@ -18,19 +18,19 @@ public abstract class LauncherId
     public const string BilibiliZZZ = "xV0f4r1GT0";
 
 
-    public static bool IsChinaOfficial(string launcherId)
+    public static bool IsChinaOfficial(string? launcherId)
     {
         return launcherId is ChinaOfficial;
     }
 
 
-    public static bool IsGlobalOfficial(string launcherId)
+    public static bool IsGlobalOfficial(string? launcherId)
     {
         return launcherId is GlobalOfficial;
     }
 
 
-    public static bool IsBilibili(string launcherId)
+    public static bool IsBilibili(string? launcherId)
     {
         return launcherId is BilibiliGenshin or BilibiliStarRail or BilibiliZZZ;
     }

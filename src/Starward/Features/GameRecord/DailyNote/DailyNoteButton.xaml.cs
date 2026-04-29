@@ -34,7 +34,7 @@ public sealed partial class DailyNoteButton : UserControl
 
 
 
-    public GameId CurrentGameId
+    public GameId? CurrentGameId
     {
         get; set
         {
@@ -107,6 +107,10 @@ public sealed partial class DailyNoteButton : UserControl
     {
         try
         {
+            if (CurrentGameId is null)
+            {
+                return;
+            }
             if (!forceUpdate.HasValue)
             {
                 forceUpdate = true;

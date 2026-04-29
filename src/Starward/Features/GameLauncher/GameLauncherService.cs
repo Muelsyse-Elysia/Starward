@@ -39,6 +39,55 @@ internal partial class GameLauncherService
 
 
 
+    public static bool IsHoYoPlayGame(GameBiz gameBiz)
+    {
+        return GameId.FromGameBiz(gameBiz) is not null;
+    }
+
+
+
+    public static bool IsArknights(GameBiz gameBiz)
+    {
+        return gameBiz.Value is GameBiz.arknights_cn;
+    }
+
+
+
+    public static bool CanCheckGamePackage(GameBiz gameBiz)
+    {
+        return IsHoYoPlayGame(gameBiz);
+    }
+
+
+
+    public static bool CanRepairGame(GameBiz gameBiz)
+    {
+        return IsHoYoPlayGame(gameBiz);
+    }
+
+
+
+    public static bool CanPreDownloadGame(GameBiz gameBiz)
+    {
+        return IsHoYoPlayGame(gameBiz);
+    }
+
+
+
+    public static bool CanDirectLaunchGame(GameBiz gameBiz)
+    {
+        return IsHoYoPlayGame(gameBiz) || AppConfig.GetEnableThirdPartyTool(gameBiz);
+    }
+
+
+
+    public static string? GetUnsupportedGameFeatureMessage(GameBiz gameBiz)
+    {
+        return IsArknights(gameBiz) ? "明日方舟当前仅支持手动设置安装路径和自定义启动程序，暂不支持下载、更新、预下载、修复和游戏包体信息。" : null;
+    }
+
+
+
 
 
     /// <summary>
@@ -308,6 +357,44 @@ internal partial class GameLauncherService
 
 
 
+    public async Task<Process?> StartGameAsync(GameBiz gameBiz)
+    {
+        const int ERROR_CANCELLED = 0x000004C7;
+        try
+        {
+            string? exe = GetThirdPartyToolPath(gameBiz);
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                _logger.LogWarning("Third party tool not found for game: {GameBiz}", gameBiz);
+                throw new FileNotFoundException("Third party tool not found", gameBiz);
+            }
+            string? arg = AppConfig.GetStartArgument(gameBiz)?.Trim();
+            string? verb = Path.GetExtension(exe) is ".exe" or ".bat" ? "runas" : "";
+            if (AppConfig.StartGameWithCMD)
+            {
+                arg = $"""/c start "" /d "{Path.GetDirectoryName(exe)}" "{exe}" {arg}""";
+                exe = "cmd.exe";
+                verb = null;
+            }
+            _logger.LogInformation("Start game ({biz})\r\npath: {exe}\r\narg: {arg}", gameBiz, exe, arg);
+            return Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = arg,
+                UseShellExecute = true,
+                Verb = verb,
+                WorkingDirectory = Path.GetDirectoryName(exe),
+            });
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ERROR_CANCELLED)
+        {
+            _logger.LogInformation("Start game operation canceled.");
+        }
+        return null;
+    }
+
+
+
     /// <summary>
     /// 启动游戏
     /// </summary>
@@ -333,7 +420,7 @@ internal partial class GameLauncherService
             bool thirdPartyTool = false;
             if (string.IsNullOrWhiteSpace(exe) && AppConfig.GetEnableThirdPartyTool(gameId.GameBiz))
             {
-                exe = GetThirdPartyToolPath(gameId);
+                exe = GetThirdPartyToolPath(gameId.GameBiz);
                 if (File.Exists(exe))
                 {
                     thirdPartyTool = true;
@@ -491,14 +578,9 @@ internal partial class GameLauncherService
 
 
 
-    /// <summary>
-    /// 获取第三方工具路径
-    /// </summary>
-    /// <param name="gameId"></param>
-    /// <returns></returns>
-    public static string? GetThirdPartyToolPath(GameId gameId)
+    public static string? GetThirdPartyToolPath(GameBiz gameBiz)
     {
-        string? path = AppConfig.GetThirdPartyToolPath(gameId.GameBiz);
+        string? path = AppConfig.GetThirdPartyToolPath(gameBiz);
         if (!string.IsNullOrWhiteSpace(path))
         {
             path = GetFullPathIfRelativePath(path);
@@ -509,9 +591,37 @@ internal partial class GameLauncherService
         }
         else
         {
-            AppConfig.SetThirdPartyToolPath(gameId.GameBiz, null);
+            AppConfig.SetThirdPartyToolPath(gameBiz, null);
             return null;
         }
+    }
+
+
+    /// <summary>
+    /// 获取第三方工具路径
+    /// </summary>
+    /// <param name="gameId"></param>
+    /// <returns></returns>
+    public static string? GetThirdPartyToolPath(GameId gameId)
+    {
+        return GetThirdPartyToolPath(gameId.GameBiz);
+    }
+
+
+    public static string? SetThirdPartyToolPath(GameBiz gameBiz, string? path)
+    {
+        if (File.Exists(path))
+        {
+            path = Path.GetFullPath(path);
+            string relativePath = GetRelativePathIfInRemovableStorage(path, out bool removable);
+            AppConfig.SetThirdPartyToolPath(gameBiz, relativePath);
+        }
+        else
+        {
+            path = null;
+            AppConfig.SetThirdPartyToolPath(gameBiz, null);
+        }
+        return path;
     }
 
 
@@ -523,18 +633,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? SetThirdPartyToolPath(GameId gameId, string? path)
     {
-        if (File.Exists(path))
-        {
-            path = Path.GetFullPath(path);
-            string relativePath = GetRelativePathIfInRemovableStorage(path, out bool removable);
-            AppConfig.SetThirdPartyToolPath(gameId.GameBiz, relativePath);
-        }
-        else
-        {
-            path = null;
-            AppConfig.SetThirdPartyToolPath(gameId.GameBiz, null);
-        }
-        return path;
+        return SetThirdPartyToolPath(gameId.GameBiz, path);
     }
 
 

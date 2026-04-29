@@ -32,7 +32,17 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
     public string? InstallPath { get; set => SetProperty(ref field, value); }
 
-    public long TotalSize { get; set { field = value; OnPropertyChanged(nameof(TotalSizeText)); } }
+    public long TotalSize
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(TotalSizeText));
+            }
+        }
+    }
 
     public string? TotalSizeText => TotalSize == 0 ? null : $"{TotalSize / GB:F2}GB";
 
@@ -84,6 +94,8 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
     public void UpdateInfo(GameInfo gameInfo)
     {
+        GameId = gameInfo;
+        GameBiz = gameInfo.GameBiz;
         GameIcon = gameInfo.Display.Icon.Url;
         ServerIcon = GameBizToServerIcon(gameInfo.GameBiz);
         GameName = gameInfo.Display.Name;

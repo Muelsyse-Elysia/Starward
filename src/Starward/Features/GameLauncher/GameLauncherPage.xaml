@@ -508,7 +508,8 @@
                                  Margin="60,0,0,40"
                                  HorizontalAlignment="Left"
                                  VerticalAlignment="Bottom"
-                                 CurrentGameId="{x:Bind CurrentGameId}" />
+                                 CurrentGameId="{x:Bind CurrentGameId}"
+                                 Visibility="{x:Bind CurrentGameId, Converter={StaticResource ObjectToVisibilityConverter}}" />
 
         <!--  右下角按键  -->
         <Grid Margin="0,0,40,0"
@@ -632,11 +633,13 @@
             <!--  每日便笺  -->
             <sfgd:DailyNoteButton Width="40"
                                   Height="40"
-                                  CurrentGameId="{x:Bind CurrentGameId}" />
+                                  CurrentGameId="{x:Bind CurrentGameId}"
+                                  Visibility="{x:Bind CurrentGameId, Converter={StaticResource ObjectToVisibilityConverter}}" />
             <!--  通行证授权登录  -->
             <local:GameAuthLoginButton Width="40"
                                        Height="40"
-                                       CurrentGameId="{x:Bind CurrentGameId}" />
+                                       CurrentGameId="{x:Bind CurrentGameId}"
+                                       Visibility="{x:Bind CurrentGameId, Converter={StaticResource ObjectToVisibilityConverter}}" />
         </StackPanel>
 
     </Grid>
