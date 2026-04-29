@@ -236,3 +236,37 @@ Added GameBiz-only selector display support for Arknights, localized Arknights l
 ### Next Steps
 
 - None - task complete
+
+
+## Session 8: Complete Arknights MVP workstream
+
+**Date**: 2026-04-30
+**Task**: Complete Arknights MVP workstream
+**Branch**: `main`
+
+### Summary
+
+Completed Arknights research, backend identity, launcher flow, and UI selector workstream with safe GameBiz-only support, non-HoYoPlay gating, localized selector exposure, and passing Starward project builds.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `525ab77` | (see git log) |
+| `c93262f` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

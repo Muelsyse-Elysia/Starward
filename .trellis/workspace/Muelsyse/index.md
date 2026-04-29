@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 7
+- **Total Sessions**: 8
 - **Last Active**: 2026-04-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~238 | Active |
+| `journal-1.md` | ~272 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 8 | 2026-04-30 | Complete Arknights MVP workstream | `525ab77`, `c93262f` | `main` |
 | 7 | 2026-04-30 | Expose Arknights in game selector | `c93262f` | `main` |
 | 6 | 2026-04-29 | Add safe Arknights launcher flow | `525ab77` | `main` |
 | 5 | 2026-04-29 | Arknights launcher research | `c6e9e33` | `main` |
