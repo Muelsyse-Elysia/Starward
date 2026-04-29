@@ -51,7 +51,11 @@ public abstract partial class PageBase : Page
         else if (e.Parameter is GameBiz biz)
         {
             CurrentGameBiz = biz;
-            CurrentGameId = GameId.FromGameBiz(biz)!;
+            CurrentGameId = default!;
+            if (GameId.FromGameBiz(biz) is GameId gameId)
+            {
+                CurrentGameId = gameId;
+            }
         }
     }
 

@@ -65,6 +65,55 @@ When using messenger:
 - prefer unregistering in unload/dispose paths if the recipient lifetime is shorter than the app;
 - keep message payload types explicit.
 
+## Game Identity Navigation Contract
+
+### 1. Scope / Trigger
+- Trigger: selector, shell, or page navigation needs to represent a supported game that may not have HoYoPlay metadata.
+- `GameBiz` is the cross-feature business identity. `GameId?` is an optional HoYoPlay bridge, not the definition of a supported game.
+
+### 2. Signatures
+```csharp
+public event EventHandler<(GameBiz GameBiz, GameId? GameId, bool DoubleTapped)>? CurrentGameChanged;
+public GameBiz CurrentGameBiz { get; private set; }
+public GameId? CurrentGameId { get; private set; }
+public static GameFeatureConfig FromGameBiz(GameBiz gameBiz);
+```
+
+### 3. Contracts
+- `GameBiz`: required for selector state, persisted selection, shell navigation, and feature gating.
+- `GameId?`: present only when the selected game is backed by HoYoPlay metadata.
+- Navigation payloads may be `GameId` for HoYoPlay pages or `GameBiz` for supported non-HoYoPlay games.
+- Feature gating must use `GameFeatureConfig.FromGameBiz(...)` when a selection can lack `GameId`.
+
+### 4. Validation & Error Matrix
+| Condition | Behavior |
+| --- | --- |
+| Known HoYoPlay `GameBiz` with `GameId` | Preserve existing HoYoPlay page/navigation behavior |
+| Known non-HoYoPlay `GameBiz` with `GameId == null` | Keep selection valid; do not call HoYoPlay-only APIs |
+| Unknown `GameBiz` | Fall back to blank/no feature state |
+| HoYoPlay service call requested with `GameId == null` | Guard before call; skip or show unsupported state |
+
+### 5. Good/Base/Bad Cases
+- Good: selector emits `(gameBiz, nullableGameId, doubleTapped)` and shell stores both `CurrentGameBiz` and `CurrentGameId`.
+- Base: existing HoYoverse games continue to navigate with non-null `GameId`.
+- Bad: deriving support from `GameId.FromGameBiz(biz)!` or `_cn` suffixes.
+
+### 6. Tests Required
+- Assert existing HoYoverse selections still produce non-null `GameId` and the same feature pages.
+- Assert a supported non-HoYoPlay `GameBiz` can be selected with `GameId == null` without invoking HoYoPlay services.
+- Assert feature gating for a supported non-HoYoPlay game returns no HoYoPlay-only pages until launcher support is explicitly implemented.
+
+### 7. Wrong vs Correct
+#### Wrong
+```csharp
+CurrentGameChanged?.Invoke(this, (GameId.FromGameBiz(gameBiz)!, false));
+```
+
+#### Correct
+```csharp
+CurrentGameChanged?.Invoke(this, (gameBiz, GameId.FromGameBiz(gameBiz), false));
+```
+
 ## Commands
 
 Use `[RelayCommand]` where existing code uses toolkit-generated commands. This keeps command state and async command wiring consistent with the rest of the app.

@@ -45,6 +45,7 @@ public abstract class LauncherId
             GameBiz.hk4e_bilibili => BilibiliGenshin,
             GameBiz.hkrpg_bilibili => BilibiliStarRail,
             GameBiz.nap_bilibili => BilibiliZZZ,
+            GameBiz.arknights_cn => null,
             string value when value.EndsWith("_cn") => ChinaOfficial,
             string value when value.EndsWith("_global") => GlobalOfficial,
             _ => null,

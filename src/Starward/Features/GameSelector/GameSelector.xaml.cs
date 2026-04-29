@@ -37,7 +37,7 @@ public sealed partial class GameSelector : UserControl
 {
 
 
-    public event EventHandler<(GameId, bool DoubleTapped)>? CurrentGameChanged;
+    public event EventHandler<(GameBiz GameBiz, GameId? GameId, bool DoubleTapped)>? CurrentGameChanged;
 
 
     private readonly HoYoPlayService _hoyoplayService = AppConfig.GetService<HoYoPlayService>();
@@ -220,9 +220,9 @@ public sealed partial class GameSelector : UserControl
             }
 
             CurrentGameId = CurrentGameBizIcon?.GameId;
-            if (CurrentGameId is not null)
+            if (CurrentGameBizIcon is not null)
             {
-                CurrentGameChanged?.Invoke(this, (CurrentGameId, false));
+                CurrentGameChanged?.Invoke(this, (CurrentGameBizIcon.GameBiz, CurrentGameId, false));
             }
 
             if (AppConfig.IsGameBizSelectorPinned)
@@ -356,7 +356,7 @@ public sealed partial class GameSelector : UserControl
             CurrentGameId = icon.GameId;
             icon.IsSelected = true;
 
-            CurrentGameChanged?.Invoke(this, (icon.GameId, false));
+            CurrentGameChanged?.Invoke(this, (icon.GameBiz, icon.GameId, false));
             AppConfig.CurrentGameBiz = icon.GameBiz;
         }
     }
@@ -383,7 +383,7 @@ public sealed partial class GameSelector : UserControl
             icon.IsSelected = true;
             HideFullBackground();
 
-            CurrentGameChanged?.Invoke(this, (icon.GameId, true));
+            CurrentGameChanged?.Invoke(this, (icon.GameBiz, icon.GameId, true));
             AppConfig.CurrentGameBiz = icon.GameBiz;
         }
     }
@@ -641,7 +641,7 @@ public sealed partial class GameSelector : UserControl
                 {
                     icon.UpdateInfo();
                 }
-                else
+                else if (icon.GameId is not null)
                 {
                     GameInfo info = await _hoyoplayService.GetGameInfoAsync(icon.GameId);
                     icon.UpdateInfo(info);
@@ -715,7 +715,7 @@ public sealed partial class GameSelector : UserControl
                     CurrentGameBizIcon.IsSelected = false;
                 }
 
-                if (GameBizIcons.FirstOrDefault(x => x.GameId == server.GameId) is GameBizIcon icon)
+                if (GameBizIcons.FirstOrDefault(x => x.GameBiz == server.GameBiz) is GameBizIcon icon)
                 {
                     CurrentGameBizIcon = icon;
                     CurrentGameBiz = icon.GameBiz;
@@ -725,10 +725,12 @@ public sealed partial class GameSelector : UserControl
                 else
                 {
                     CurrentGameBizIcon = server;
+                    CurrentGameBiz = server.GameBiz;
+                    CurrentGameId = server.GameId;
                     server.IsSelected = true;
                 }
 
-                CurrentGameChanged?.Invoke(this, (server.GameId, false));
+                CurrentGameChanged?.Invoke(this, (server.GameBiz, server.GameId, false));
                 // 关闭弹出的服务器选择菜单
                 if (VisualTreeHelper.GetOpenPopupsForXamlRoot(this.XamlRoot).FirstOrDefault() is Popup popup)
                 {
@@ -824,7 +826,7 @@ public sealed partial class GameSelector : UserControl
                 int serverCount = 0;
                 foreach (GameBizIcon server in display.Servers)
                 {
-                    string? installPath = GameLauncherService.GetGameInstallPath(server.GameId);
+                    string? installPath = GameLauncherService.GetGameInstallPath(server.GameBiz);
                     if (Directory.Exists(installPath))
                     {
                         server.InstallPath = installPath;

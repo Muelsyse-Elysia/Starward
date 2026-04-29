@@ -59,11 +59,17 @@ internal partial class GameFeatureConfig
 
     public static GameFeatureConfig FromGameId(GameId? gameId)
     {
-        if (gameId is null)
+        return FromGameBiz(gameId?.GameBiz);
+    }
+
+
+    public static GameFeatureConfig FromGameBiz(GameBiz? gameBiz)
+    {
+        if (gameBiz is null)
         {
             return None;
         }
-        GameFeatureConfig config = gameId.GameBiz.Value switch
+        GameFeatureConfig config = gameBiz.Value.Value switch
         {
             GameBiz.bh3_cn => bh3_cn,
             GameBiz.bh3_global => bh3_global,
@@ -76,7 +82,8 @@ internal partial class GameFeatureConfig
             GameBiz.nap_cn => nap_cn,
             GameBiz.nap_global => nap_global,
             GameBiz.nap_bilibili => nap_bilibili,
-            _ => Default,
+            GameBiz.arknights_cn => None,
+            _ => gameBiz.Value.IsKnown() ? Default : None,
         };
         return config;
     }

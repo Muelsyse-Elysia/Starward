@@ -36,6 +36,9 @@ public sealed partial class MainView : UserControl
     public GameId? CurrentGameId { get; private set => SetProperty(ref field, value); }
 
 
+    public GameBiz CurrentGameBiz { get; private set => SetProperty(ref field, value); }
+
+
     private GameFeatureConfig CurrentGameFeatureConfig { get; set; }
 
 
@@ -61,7 +64,8 @@ public sealed partial class MainView : UserControl
             }
         }
         CurrentGameId = gameId;
-        CurrentGameFeatureConfig = GameFeatureConfig.FromGameId(CurrentGameId);
+        CurrentGameBiz = GameSelector.CurrentGameBiz;
+        CurrentGameFeatureConfig = GameFeatureConfig.FromGameBiz(CurrentGameBiz);
         UpdateNavigationView();
         WeakReferenceMessenger.Default.Register<MainViewNavigateMessage>(this, OnMainViewNavigateMessageReceived);
         WeakReferenceMessenger.Default.Register<BH3GlobalGameServerChangedMessage>(this, OnBH3GlobalGameServerChanged);
@@ -86,19 +90,20 @@ public sealed partial class MainView : UserControl
 
 
 
-    private void GameSelector_CurrentGameChanged(object? sender, (GameId, bool DoubleTapped) e)
+    private void GameSelector_CurrentGameChanged(object? sender, (GameBiz GameBiz, GameId? GameId, bool DoubleTapped) e)
     {
-        if (e.Item1.GameBiz == GameBiz.bh3_global)
+        if (e.GameId?.GameBiz == GameBiz.bh3_global)
         {
             // 崩坏3国际服区服
             string? id = AppConfig.LastGameIdOfBH3Global;
             if (!string.IsNullOrWhiteSpace(id))
             {
-                e.Item1.Id = id;
+                e.GameId.Id = id;
             }
         }
-        CurrentGameId = e.Item1;
-        CurrentGameFeatureConfig = GameFeatureConfig.FromGameId(CurrentGameId);
+        CurrentGameBiz = e.GameBiz;
+        CurrentGameId = e.GameId;
+        CurrentGameFeatureConfig = GameFeatureConfig.FromGameBiz(CurrentGameBiz);
         UpdateNavigationView();
     }
 
@@ -134,7 +139,7 @@ public sealed partial class MainView : UserControl
         NavigationViewItem_GenshinBeyondGacha.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(GenshinBeyondGachaPage)).ToVisibility();
 
         // 抽卡记录名称
-        string gachalogText = CurrentGameId?.GameBiz.Game switch
+        string gachalogText = CurrentGameBiz.Game switch
         {
             GameBiz.hk4e => Lang.GachaLogService_WishRecords,
             GameBiz.hkrpg => Lang.GachaLogService_WarpRecords,
@@ -142,18 +147,18 @@ public sealed partial class MainView : UserControl
             _ => "",
         };
 
-        if (CurrentGameId?.GameBiz.IsChinaServer() ?? false)
+        if (CurrentGameBiz.IsChinaServer())
         {
             ToolTipService.SetToolTip(NavigationViewItem_HoyolabToolbox, Lang.HyperionToolbox);
             TextBlock_HoyolabToolbox.Text = Lang.HyperionToolbox;
         }
-        if (CurrentGameId?.GameBiz.IsGlobalServer() ?? false)
+        if (CurrentGameBiz.IsGlobalServer())
         {
             ToolTipService.SetToolTip(NavigationViewItem_HoyolabToolbox, Lang.HoYoLABToolbox);
             TextBlock_HoyolabToolbox.Text = Lang.HoYoLABToolbox;
         }
 
-        if (CurrentGameId is null)
+        if (!CurrentGameBiz.IsKnown())
         {
             NavigateTo(typeof(BlankPage));
         }
@@ -203,20 +208,28 @@ public sealed partial class MainView : UserControl
 
     private void NavigateTo(Type? page, object? param = null, NavigationTransitionInfo? infoOverride = null)
     {
-        page ??= typeof(GameLauncherPage);
-        if (page.Name is nameof(BlankPage) && CurrentGameId is null)
+        Type fallbackPage = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(GameLauncherPage))
+            ? typeof(GameLauncherPage)
+            : typeof(BlankPage);
+        page ??= fallbackPage;
+        if (page.Name is nameof(BlankPage) && !CurrentGameBiz.IsKnown())
         {
 
         }
         else if (page.Name is not nameof(SettingPage) && !CurrentGameFeatureConfig.SupportedPages.Contains(page.Name))
         {
-            page = typeof(GameLauncherPage);
+            page = fallbackPage;
         }
         if (page.Name is nameof(GameLauncherPage))
         {
             MainView_NavigationView.SelectedItem = NavigationViewItem_Launcher;
         }
-        MainView_Frame.Navigate(page, param ?? CurrentGameId, infoOverride);
+        else if (page.Name is nameof(BlankPage))
+        {
+            MainView_NavigationView.SelectedItem = null;
+        }
+        object? navigationParameter = param ?? (object?)CurrentGameId ?? CurrentGameBiz;
+        MainView_Frame.Navigate(page, navigationParameter, infoOverride);
         if (page.Name is nameof(BlankPage) or nameof(GameLauncherPage))
         {
             Border_OverlayMask.Opacity = 0;

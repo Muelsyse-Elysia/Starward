@@ -13,7 +13,7 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
     private const double GB = 1 << 30;
 
 
-    public GameId GameId { get; set; }
+    public GameId? GameId { get; set; }
 
     public GameBiz GameBiz { get; set; }
 
@@ -52,7 +52,7 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
     public GameBizIcon(GameBiz gameBiz)
     {
         GameBiz = gameBiz;
-        GameId = GameId.FromGameBiz(gameBiz)!;
+        GameId = GameId.FromGameBiz(gameBiz);
         GameIcon = GameBizToIcon(gameBiz);
         ServerIcon = GameBizToServerIcon(gameBiz);
         GameName = gameBiz.ToGameName();

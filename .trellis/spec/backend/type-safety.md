@@ -2,6 +2,54 @@
 
 > Starward backend type safety means C#/.NET nullability, explicit service contracts, Dapper models, and source-generator-aware code. It is not TypeScript or schema-library guidance.
 
+## Game Identity and HoYoPlay Boundaries
+
+### 1. Scope / Trigger
+- Trigger: backend/core code maps `GameBiz` into HoYoPlay identifiers, launcher IDs, install paths, or feature metadata.
+- `GameBiz.IsKnown()` means Starward recognizes the business identity; it does not imply HoYoPlay support.
+
+### 2. Signatures
+```csharp
+public static GameId? GameId.FromGameBiz(GameBiz gameBiz);
+public static string? LauncherId.FromGameBiz(GameBiz biz);
+public bool GameBiz.IsKnown();
+```
+
+### 3. Contracts
+- `GameId.FromGameBiz(...)` returns a non-null value only for HoYoPlay-backed games.
+- `LauncherId.FromGameBiz(...)` must not infer non-HoYoPlay games from suffixes such as `_cn` or `_global`.
+- Supported non-HoYoPlay games may be known `GameBiz` values while both HoYoPlay `GameId` and `LauncherId` are `null`.
+
+### 4. Validation & Error Matrix
+| Condition | Behavior |
+| --- | --- |
+| HoYoPlay-backed `GameBiz` | Return existing `GameId` / launcher ID mapping |
+| Known non-HoYoPlay `GameBiz` | Return `null` for HoYoPlay IDs; keep `IsKnown()` true |
+| Unknown `GameBiz` | Return `null` and keep unsupported/default behavior |
+| Caller needs HoYoPlay metadata | Require non-null `GameId` before service call |
+
+### 5. Good/Base/Bad Cases
+- Good: `arknights_cn` is known but `GameId.FromGameBiz(arknights_cn)` and `LauncherId.FromGameBiz(arknights_cn)` return `null`.
+- Base: existing HoYoverse values keep their persisted strings and mappings.
+- Bad: `value.EndsWith("_cn") => ChinaOfficial` catching a known non-HoYoPlay game.
+
+### 6. Tests Required
+- Assert all existing HoYoverse `GameBiz` values map to the same `GameId` and launcher IDs as before.
+- Assert known non-HoYoPlay `GameBiz` values return `null` for HoYoPlay IDs.
+- Assert callers skip HoYoPlay metadata paths when `GameId` is `null`.
+
+### 7. Wrong vs Correct
+#### Wrong
+```csharp
+string value when value.EndsWith("_cn") => LauncherId.ChinaOfficial,
+```
+
+#### Correct
+```csharp
+GameBiz.arknights_cn => null,
+string value when value.EndsWith("_cn") => LauncherId.ChinaOfficial,
+```
+
 ## C# Nullability
 
 - Respect nullable annotations on models, services, and API contracts.
