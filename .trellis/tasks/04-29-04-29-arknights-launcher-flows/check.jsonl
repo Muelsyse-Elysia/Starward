@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/shared/index.md", "reason": "Check repository-wide C#/.NET quality expectations for launcher capability changes"}
+{"file": ".trellis/spec/backend/quality.md", "reason": "Validate service-side launch gating, logging, and configuration behavior"}
+{"file": ".trellis/spec/frontend/quality.md", "reason": "Validate launcher page/settings UI behavior for unsupported actions"}
+{"file": ".trellis/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Review parent-task boundaries so launcher work stays within the agreed MVP"}
+{"file": ".trellis/tasks/04-29-04-29-arknights-research/research/arknights-pc-notes.md", "reason": "Confirm launcher changes do not assume unverified executable or install facts"}
+{"file": ".trellis/tasks/04-29-04-29-arknights-launcher-flows/info.md", "reason": "Check the implemented launcher behavior against the Arknights MVP design"}

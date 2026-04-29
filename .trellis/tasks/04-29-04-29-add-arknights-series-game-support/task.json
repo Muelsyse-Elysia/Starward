@@ -1,0 +1,30 @@
+{
+  "id": "04-29-add-arknights-series-game-support",
+  "name": "04-29-add-arknights-series-game-support",
+  "title": "brainstorm: add Arknights series game support",
+  "description": "Plan and prepare Arknights-series game support for Starward. Prepare by researching Arknights PC launcher metadata, install detection, executable/process names, update/package boundaries, UI assets/localization, and regression risks for existing HoYoverse flows.",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "Muelsyse",
+  "assignee": "Muelsyse",
+  "createdAt": "2026-04-29",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "04-29-04-29-arknights-research",
+    "04-29-04-29-arknights-launcher-flows",
+    "04-29-04-29-arknights-ui-selector"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

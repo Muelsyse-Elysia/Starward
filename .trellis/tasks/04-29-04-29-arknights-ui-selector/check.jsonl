@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/shared/index.md", "reason": "Check repository-wide C#/.NET quality expectations for selector and settings changes"}
+{"file": ".trellis/spec/backend/quality.md", "reason": "Validate cross-layer behavior where UI changes depend on launcher and identity services"}
+{"file": ".trellis/spec/frontend/quality.md", "reason": "Validate WinUI selector, navigation, and settings behavior for Arknights exposure"}
+{"file": ".trellis/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Review parent-task boundaries and current HoYoPlay coupling constraints"}
+{"file": ".trellis/tasks/04-29-04-29-arknights-ui-selector/info.md", "reason": "Check the implemented selector/settings behavior against the UI design"}
