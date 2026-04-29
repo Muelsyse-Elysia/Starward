@@ -170,3 +170,36 @@ Completed Arknights PC launcher research notes with verified official Windows la
 ### Next Steps
 
 - None - task complete
+
+
+## Session 6: Add safe Arknights launcher flow
+
+**Date**: 2026-04-29
+**Task**: Add safe Arknights launcher flow
+**Branch**: `main`
+
+### Summary
+
+Implemented Arknights launcher MVP with non-HoYoPlay capability gating, manual path/custom executable launch, nullable UI guards, and code-spec updates.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `525ab77` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
