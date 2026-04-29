@@ -119,6 +119,29 @@ if (isiOS) {
   - That absence is only evidence of **not found in current public page HTML**, not proof that no launcher exists.
   - Confidence: **Medium**
 
+### Install detection inputs and confidence
+
+| Input candidate | What was verified | Confidence | MVP use decision |
+|---|---|---|---|
+| Official Windows launcher download route | `https://ak.hypergryph.com/download` redirects Windows clients to `https://launcher.hypergryph.com/launcher/get_latest_launcher?...&ta=arknights&channel=1`. | **High** | Safe as evidence that an official Windows launcher exists. Not sufficient for local install detection. |
+| Launcher installer filename pattern | Redirect target filename contained `HypergryphLauncher_v1.3.0.1301_1_1_arknights.exe` on 2026-04-29. | **High** for one observed installer; **Medium** for long-term stability | Useful as launcher-distribution evidence only, not as an installed-game detector. |
+| Installed game executable name | Not verified from authoritative/public sources. | **Low / Unknown** | Must not be hard-coded for production detection yet. |
+| Install directory layout | Not verified from authoritative/public sources. | **Low / Unknown** | Auto-detection should remain out of MVP. |
+| Registry/config detection keys | Not verified from authoritative/public sources. | **Low / Unknown** | Do not add registry-based detection for Arknights in MVP. |
+| Bilibili vs official CN install identity | No authoritative local install evidence found. | **Low / Unknown** | Treat as follow-up research only. |
+
+### Launch behavior and constraints
+
+- **Verified launcher behavior**: official Windows users are routed to a Hypergryph launcher installer endpoint, not directly to a publicly documented game executable.
+- **What is safe to claim**: Starward can safely plan around manual install-path persistence first, because repository code already supports per-`GameBiz` path storage.
+- **What is not safe to claim yet**:
+  - the installed game binary name;
+  - whether launch must go through a launcher bootstrap executable;
+  - whether launch arguments are required;
+  - what process name should be tracked at runtime.
+- **Constraint for implementation**: until a local install or authoritative vendor documentation confirms the launch target, MVP should not promise one-click direct launch from a guessed executable path.
+- **Research safety boundary**: this task intentionally stays within public/vendor-visible evidence and repository inspection only; it does not rely on reverse engineering, protocol emulation, anti-cheat interference, or unsupported launcher modification guidance.
+
 ### MVP support boundary justified by evidence
 
 #### Safe MVP behavior
