@@ -203,3 +203,36 @@ Implemented Arknights launcher MVP with non-HoYoPlay capability gating, manual p
 ### Next Steps
 
 - None - task complete
+
+
+## Session 7: Expose Arknights in game selector
+
+**Date**: 2026-04-30
+**Task**: Expose Arknights in game selector
+**Branch**: `main`
+
+### Summary
+
+Added GameBiz-only selector display support for Arknights, localized Arknights labels and unsupported launcher messaging, updated frontend type-safety spec, and verified Starward project build.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c93262f` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
