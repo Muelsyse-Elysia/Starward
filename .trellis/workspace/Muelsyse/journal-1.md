@@ -137,3 +137,36 @@ Added Arknights as a known GameBiz without HoYoPlay identifiers, updated selecto
 ### Next Steps
 
 - None - task complete
+
+
+## Session 5: Arknights launcher research
+
+**Date**: 2026-04-29
+**Task**: Arknights launcher research
+**Branch**: `main`
+
+### Summary
+
+Completed Arknights PC launcher research notes with verified official Windows launcher evidence, install detection confidence levels, launch constraints, and non-MVP unknowns.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c6e9e33` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
