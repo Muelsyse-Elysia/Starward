@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 3
-- **Last Active**: 2026-04-28
+- **Total Sessions**: 4
+- **Last Active**: 2026-04-29
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~106 | Active |
+| `journal-1.md` | ~139 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 4 | 2026-04-29 | Arknights backend identity support | `e147172` | `main` |
 | 3 | 2026-04-28 | Clean legacy Trellis template specs | `ace01f4` | `main` |
 | 2 | 2026-04-28 | Audit Trellis v0.5.0-beta.14 migration | `9bd79d9` | `main` |
 | 1 | 2026-04-28 | Bootstrap Trellis project workflow | `ae24fe8` | `main` |

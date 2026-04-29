@@ -104,3 +104,36 @@ Rewrote or retired legacy Electron, React, TypeScript, Drizzle, Tailwind, and pn
 ### Next Steps
 
 - None - task complete
+
+
+## Session 4: Arknights backend identity support
+
+**Date**: 2026-04-29
+**Task**: Arknights backend identity support
+**Branch**: `main`
+
+### Summary
+
+Added Arknights as a known GameBiz without HoYoPlay identifiers, updated selector/navigation identity flow to use GameBiz with optional GameId, documented the contract, and verified Core plus x64 design-time UI builds.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e147172` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
