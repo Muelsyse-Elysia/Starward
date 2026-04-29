@@ -577,7 +577,7 @@ public sealed partial class GameSelector : UserControl
                 {
                     if (info.GameBiz.IsChinaServer() && !info.IsBilibiliServer())
                     {
-                        list.Add(new GameBizDisplay { GameInfo = info });
+                        list.Add(new GameBizDisplay { GameBiz = info.GameBiz, GameInfo = info });
                     }
                 }
             }
@@ -588,15 +588,17 @@ public sealed partial class GameSelector : UserControl
                 {
                     if (info.GameBiz.IsGlobalServer())
                     {
-                        list.Add(new GameBizDisplay { GameInfo = info });
+                        list.Add(new GameBizDisplay { GameBiz = info.GameBiz, GameInfo = info });
                     }
                 }
             }
 
+            list.Add(new GameBizDisplay { GameBiz = GameBiz.arknights_cn });
+
             // 分类每个游戏的服务器信息
             foreach (var item in list)
             {
-                string game = item.GameInfo.GameBiz.Game;
+                string game = item.GameBiz.Game;
                 foreach (string suffix in (string[])["_cn", "_global", "_bilibili"])
                 {
                     GameBiz biz = game + suffix;

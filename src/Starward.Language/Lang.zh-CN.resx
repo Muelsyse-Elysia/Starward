@@ -1663,6 +1663,9 @@
   <data name="StartGameButton_Waiting" xml:space="preserve">
     <value>等待中</value>
   </data>
+  <data name="GameLauncher_ArknightsUnsupportedFeatures" xml:space="preserve">
+    <value>明日方舟当前仅支持手动设置安装路径和自定义启动程序，暂不支持下载、更新、预下载、修复和游戏包体信息。</value>
+  </data>
   <data name="GameLauncherPage_Relocate" xml:space="preserve">
     <value>重新定位</value>
   </data>

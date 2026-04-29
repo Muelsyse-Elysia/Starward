@@ -83,7 +83,7 @@ internal partial class GameLauncherService
 
     public static string? GetUnsupportedGameFeatureMessage(GameBiz gameBiz)
     {
-        return IsArknights(gameBiz) ? "明日方舟当前仅支持手动设置安装路径和自定义启动程序，暂不支持下载、更新、预下载、修复和游戏包体信息。" : null;
+        return IsArknights(gameBiz) ? Lang.GameLauncher_ArknightsUnsupportedFeatures : null;
     }
 
 

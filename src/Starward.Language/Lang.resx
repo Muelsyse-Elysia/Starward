@@ -1663,6 +1663,9 @@ Do you accept the risk and continue to use it?</value>
   <data name="StartGameButton_Waiting" xml:space="preserve">
     <value>Waiting</value>
   </data>
+  <data name="GameLauncher_ArknightsUnsupportedFeatures" xml:space="preserve">
+    <value>Arknights currently only supports manually setting the install path and a custom launcher executable. Downloading, updating, pre-download, repair, and game package information are not available yet.</value>
+  </data>
   <data name="GameLauncherPage_Relocate" xml:space="preserve">
     <value>Relocate</value>
   </data>

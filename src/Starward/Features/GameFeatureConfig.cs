@@ -82,7 +82,7 @@ internal partial class GameFeatureConfig
             GameBiz.nap_cn => nap_cn,
             GameBiz.nap_global => nap_global,
             GameBiz.nap_bilibili => nap_bilibili,
-            GameBiz.arknights_cn => None,
+            GameBiz.arknights_cn => Default,
             _ => gameBiz.Value.IsKnown() ? Default : None,
         };
         return config;

@@ -11,7 +11,7 @@ public abstract partial class PageBase : Page
 {
 
 
-    public GameId CurrentGameId { get; protected set => SetProperty(ref field, value); }
+    public GameId? CurrentGameId { get; protected set => SetProperty(ref field, value); }
 
 
     public GameBiz CurrentGameBiz { get; protected set => SetProperty(ref field, value); }
@@ -51,11 +51,7 @@ public abstract partial class PageBase : Page
         else if (e.Parameter is GameBiz biz)
         {
             CurrentGameBiz = biz;
-            CurrentGameId = default!;
-            if (GameId.FromGameBiz(biz) is GameId gameId)
-            {
-                CurrentGameId = gameId;
-            }
+            CurrentGameId = GameId.FromGameBiz(biz);
         }
     }
 

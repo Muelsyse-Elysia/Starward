@@ -134,7 +134,7 @@ public record struct GameBiz
         hk4e => CoreLang.Game_GenshinImpact,
         hkrpg => CoreLang.Game_HonkaiStarRail,
         nap => CoreLang.Game_ZZZ,
-        arknights => "明日方舟",
+        arknights => CoreLang.Game_Arknights,
         _ => "",
     };
 

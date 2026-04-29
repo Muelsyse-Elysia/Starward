@@ -2511,6 +2511,15 @@ namespace Starward.Language {
         }
         
         /// <summary>
+        ///   查找类似 Arknights currently only supports manually setting the install path and a custom launcher executable. Downloading, updating, pre-download, repair, and game package information are not available yet. 的本地化字符串。
+        /// </summary>
+        public static string GameLauncher_ArknightsUnsupportedFeatures {
+            get {
+                return ResourceManager.GetString("GameLauncher_ArknightsUnsupportedFeatures", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   查找类似 Relocate 的本地化字符串。
         /// </summary>
         public static string GameLauncherPage_Relocate {

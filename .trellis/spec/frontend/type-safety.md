@@ -81,6 +81,66 @@ await new GameLauncherSettingDialog
 }.ShowAsync();
 ```
 
+## GameBiz-Only Selector Display Models
+
+### 1. Scope / Trigger
+- Trigger: selector or game-switching UI displays a known game whose metadata does not come from HoYoPlay `GameInfo`.
+
+### 2. Signatures
+```csharp
+public sealed class GameBizIcon
+{
+    public GameBiz GameBiz { get; set; }
+    public GameId? GameId { get; set; }
+}
+
+public sealed class GameBizDisplay
+{
+    public GameBiz GameBiz { get; set; }
+    public GameInfo? GameInfo { get; set; }
+    public string ThumbnailUrl { get; }
+    public string LogoUrl { get; }
+    public string IconUrl { get; }
+    public string GameName { get; }
+}
+```
+
+### 3. Contracts
+- `GameBiz` is the durable selector identity and is required for every selector entry.
+- `GameId?` and `GameInfo?` are HoYoPlay metadata bridges and may be `null` for known non-HoYoPlay games.
+- XAML data templates must bind through safe display properties instead of directly dereferencing `GameInfo.Display.*`.
+- Placeholder images are acceptable for MVP entries when no verified artwork exists.
+
+### 4. Validation & Error Matrix
+| Condition | Behavior |
+| --- | --- |
+| HoYoPlay `GameInfo` exists | Use remote thumbnail, logo, icon, and localized display name |
+| Known non-HoYoPlay `GameBiz` has no `GameInfo` | Display fallback name and placeholder images without throwing |
+| User selects a GameBiz-only entry | Persist and emit `GameBiz` with `GameId` set to `null` |
+| HoYoPlay selector entry | Preserve existing `GameId` emission and pinned behavior |
+
+### 5. Good/Base/Bad Cases
+- Good: Arknights selector display stores `GameBiz.arknights_cn`, exposes `GameId = null`, and binds `ThumbnailUrl` / `LogoUrl` / `IconUrl`.
+- Base: HoYoPlay entries still hydrate from `GameInfo.Display.*` through the display model.
+- Bad: `Source="{x:Bind GameInfo.Display.Icon.Url}"` in a template that can receive a GameBiz-only display item.
+
+### 6. Tests Required
+- Assert Arknights appears in the selector when `GameBiz.arknights_cn` is known.
+- Assert selecting Arknights emits/persists `GameBiz.arknights_cn` and does not require `GameId`.
+- Assert HoYoPlay selector entries keep existing grouping, pinned state, and display metadata.
+- Assert selector XAML initialization does not crash when `GameInfo` is absent.
+
+### 7. Wrong vs Correct
+#### Wrong
+```xml
+<sc:CachedImage Source="{x:Bind GameInfo.Display.Icon.Url}" />
+```
+
+#### Correct
+```xml
+<sc:CachedImage Source="{x:Bind IconUrl}" />
+```
+
 
 
 For page properties bound from XAML, prefer observable properties or `SetProperty` patterns already used by `PageBase` and feature pages.
