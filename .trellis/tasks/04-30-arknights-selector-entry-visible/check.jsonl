@@ -1,0 +1,2 @@
+{"file":".trellis/spec/frontend/type-safety.md","reason":"Validate GameBiz-only selector display remains safe and visible without HoYoPlay GameInfo"}
+{"file":".trellis/tasks/04-30-arknights-selector-entry-visible/info.md","reason":"Check fix against Arknights visible-entry acceptance criteria"}

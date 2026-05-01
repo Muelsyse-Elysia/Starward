@@ -30,6 +30,9 @@ public class GameBizDisplay
     public string GameName => GameInfo?.Display?.Name ?? GameBiz.ToGameName();
 
 
+    public bool ShowNameFallback => string.IsNullOrWhiteSpace(GameInfo?.Display?.Logo?.Url);
+
+
     public List<GameBizIcon> Servers { get; set; } = new();
 
 }

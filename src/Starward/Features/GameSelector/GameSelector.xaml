@@ -136,6 +136,17 @@
                                                     Background="#60000000"
                                                     Source="{x:Bind LogoUrl}"
                                                     Style="{StaticResource NoAnimationImageExStyle}" />
+                                    <TextBlock Width="160"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               FontSize="18"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                               IsTextScaleFactorEnabled="False"
+                                               Text="{x:Bind GameName}"
+                                               TextAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               Visibility="{x:Bind ShowNameFallback, Converter={StaticResource BoolToVisibilityConverter}}" />
                                     <!--  鼠标移入时 Icon & 选择服务器  -->
                                     <Grid Name="Grid_GameBizDisplay_IconAndName"
                                           Background="#D0000000"

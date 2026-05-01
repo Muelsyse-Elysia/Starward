@@ -109,18 +109,18 @@ public sealed class GameBizDisplay
 - `GameBiz` is the durable selector identity and is required for every selector entry.
 - `GameId?` and `GameInfo?` are HoYoPlay metadata bridges and may be `null` for known non-HoYoPlay games.
 - XAML data templates must bind through safe display properties instead of directly dereferencing `GameInfo.Display.*`.
-- Placeholder images are acceptable for MVP entries when no verified artwork exists.
+- Placeholder images may be used only as non-authoritative image sources when no verified artwork exists; the selector card must still render a visible text fallback from `GameName`.
 
 ### 4. Validation & Error Matrix
 | Condition | Behavior |
 | --- | --- |
 | HoYoPlay `GameInfo` exists | Use remote thumbnail, logo, icon, and localized display name |
-| Known non-HoYoPlay `GameBiz` has no `GameInfo` | Display fallback name and placeholder images without throwing |
+| Known non-HoYoPlay `GameBiz` has no `GameInfo` | Display fallback name visibly and use placeholder images only as non-authoritative sources without throwing |
 | User selects a GameBiz-only entry | Persist and emit `GameBiz` with `GameId` set to `null` |
 | HoYoPlay selector entry | Preserve existing `GameId` emission and pinned behavior |
 
 ### 5. Good/Base/Bad Cases
-- Good: Arknights selector display stores `GameBiz.arknights_cn`, exposes `GameId = null`, and binds `ThumbnailUrl` / `LogoUrl` / `IconUrl`.
+- Good: Arknights selector display stores `GameBiz.arknights_cn`, exposes `GameId = null`, binds `ThumbnailUrl` / `LogoUrl` / `IconUrl`, and overlays `GameName` when image metadata is missing.
 - Base: HoYoPlay entries still hydrate from `GameInfo.Display.*` through the display model.
 - Bad: `Source="{x:Bind GameInfo.Display.Icon.Url}"` in a template that can receive a GameBiz-only display item.
 
