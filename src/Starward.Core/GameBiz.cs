@@ -1,3 +1,5 @@
+// 文件说明：GameBiz 源文件，属于 Starward.Core 项目的一部分。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using System.Collections.ObjectModel;
 
 namespace Starward.Core;
@@ -55,6 +57,14 @@ public record struct GameBiz
 
     public const string arknights = "arknights";
     public const string arknights_cn = "arknights_cn";
+    public const string arknights_global = "arknights_global";
+    public const string arknights_bilibili = "arknights_bilibili";
+
+
+    public const string endfield = "endfield";
+    public const string endfield_cn = "endfield_cn";
+    public const string endfield_global = "endfield_global";
+    public const string endfield_bilibili = "endfield_bilibili";
 
 
     public const string None = "";
@@ -83,6 +93,11 @@ public record struct GameBiz
         nap_global,
         nap_bilibili,
         arknights_cn,
+        arknights_global,
+        arknights_bilibili,
+        endfield_cn,
+        endfield_global,
+        endfield_bilibili,
     }.AsReadOnly();
 
 
@@ -110,7 +125,8 @@ public record struct GameBiz
         //clgm_cn or clgm_global => true,
         hkrpg_cn or hkrpg_global or hkrpg_bilibili => true,
         nap_cn or nap_global or nap_bilibili => true,
-        arknights_cn => true,
+        arknights_cn or arknights_global or arknights_bilibili => true,
+        endfield_cn or endfield_global or endfield_bilibili => true,
         _ => false,
     };
 
@@ -135,6 +151,7 @@ public record struct GameBiz
         hkrpg => CoreLang.Game_HonkaiStarRail,
         nap => CoreLang.Game_ZZZ,
         arknights => CoreLang.Game_Arknights,
+        endfield => CoreLang.Game_Endfield,
         _ => "",
     };
 
@@ -171,5 +188,4 @@ public record struct GameBiz
 
 
 }
-
 

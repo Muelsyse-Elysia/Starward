@@ -1,3 +1,5 @@
+// 文件说明：DeleteGachaLogDialog 对话框的代码后置，负责弹窗数据绑定、确认/取消和校验逻辑。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -76,6 +78,10 @@ public sealed partial class DeleteGachaLogDialog : ContentDialog
             if (CurrentGameBiz.Game is GameBiz.nap)
             {
                 _gachaLogService = AppConfig.GetService<ZZZGachaService>();
+            }
+            if (CurrentGameBiz.Value is GameBiz.arknights_cn)
+            {
+                _gachaLogService = AppConfig.GetService<ArknightsGachaService>();
             }
 
             if (_gachaLogService is not null)

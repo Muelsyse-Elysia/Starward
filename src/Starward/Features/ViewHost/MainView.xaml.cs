@@ -1,3 +1,5 @@
+// 文件说明：MainView XAML 控件的代码后置，负责交互事件和绑定状态。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
@@ -139,13 +141,9 @@ public sealed partial class MainView : UserControl
         NavigationViewItem_GenshinBeyondGacha.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(GenshinBeyondGachaPage)).ToVisibility();
 
         // 抽卡记录名称
-        string gachalogText = CurrentGameBiz.Game switch
-        {
-            GameBiz.hk4e => Lang.GachaLogService_WishRecords,
-            GameBiz.hkrpg => Lang.GachaLogService_WarpRecords,
-            GameBiz.nap => Lang.GachaLogService_SignalSearchRecords,
-            _ => "",
-        };
+        string gachalogText = GachaLogService.GetGachaLogText(CurrentGameBiz);
+        ToolTipService.SetToolTip(NavigationViewItem_GachaLog, gachalogText);
+        TextBlock_GachaLog.Text = gachalogText;
 
         if (CurrentGameBiz.IsChinaServer())
         {

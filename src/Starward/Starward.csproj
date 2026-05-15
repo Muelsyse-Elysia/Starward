@@ -1,83 +1,156 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+﻿<!-- 文件说明：定义 Starward 项目的目标框架、依赖引用、资源复制和构建发布行为。 -->
+<!-- 注意：此注释仅用于帮助理解配置/界面，不改变程序行为。 -->
+<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
+		<!-- 生成 Windows GUI 程序，不显示控制台窗口。 -->
 		<OutputType>WinExe</OutputType>
+		<!-- 目标框架：.NET 10，并绑定 Windows 10.0.26100.0 SDK API。 -->
 		<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+		<!-- 最低支持的 Windows 版本：Windows 10 1809 (10.0.17763.0)。 -->
 		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+		<!-- 使用 C# 预览语言版本，以便启用项目中使用的新语法。 -->
 		<LangVersion>preview</LangVersion>
+		<!-- 默认根命名空间，未显式声明 namespace 的类型会归入 Starward。 -->
 		<RootNamespace>Starward</RootNamespace>
+		<!-- 启用可空引用类型分析，帮助发现 null 相关风险。 -->
 		<Nullable>enable</Nullable>
+		<!-- 允许 unsafe 代码块，供底层/原生互操作或高性能场景使用。 -->
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<!-- 指定 Windows 应用清单文件，用于声明权限、兼容性和应用行为。 -->
 		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<!-- 声明项目支持的构建平台。 -->
 		<Platforms>x86;x64;ARM64</Platforms>
+		<!-- 声明发布时可使用的 Windows 运行时标识符。 -->
 		<RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+		<!-- 根据当前 Platform 自动选择对应的发布配置文件。 -->
 		<PublishProfile>win-$(Platform).pubxml</PublishProfile>
+		<!-- 启用 WinUI 项目支持，允许编译 XAML 和 Windows App SDK 资源。 -->
 		<UseWinUI>true</UseWinUI>
+		<!-- 启用 MSIX 工具链相关能力，供打包工具识别项目类型。 -->
 		<EnableMsixTooling>true</EnableMsixTooling>
+		<!-- 不生成 MSIX 包，当前项目按非打包/便携方式发布。 -->
 		<WindowsPackageType>None</WindowsPackageType>
+		<!-- 发布时携带 Windows App SDK 运行时，减少目标机器运行时依赖。 -->
 		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+		<!-- 禁用 XAML 生成的默认 Main，改用 Program.cs 中的自定义入口。 -->
 		<DefineConstants>DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+		<!-- 启用内置 COM 互操作支持，供 WinUI/Windows 原生 API 调用使用。 -->
 		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+		<!-- 指定应用图标。 -->
 		<ApplicationIcon>logo.ico</ApplicationIcon>
+		<!-- 不把源码修订号写入 InformationalVersion，保持版本字符串可控。 -->
 		<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+		<!-- 允许 System.Text.Json 默认使用反射序列化，兼容未做源生成的类型。 -->
 		<JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+		<!-- Debug 下关闭 CsWinRT AOT 优化，提升调试构建速度和可调试性。 -->
 		<CsWinRTAotOptimizerEnabled Condition="'$(Configuration)' == 'Debug'">false</CsWinRTAotOptimizerEnabled>
+		<!-- 非 Debug 构建启用 CsWinRT AOT 优化，改善发布产物性能/体积表现。 -->
 		<CsWinRTAotOptimizerEnabled Condition="'$(Configuration)' != 'Debug'">true</CsWinRTAotOptimizerEnabled>
+		<!-- 关闭 CET 兼容标记，避免与当前发布/原生依赖组合产生兼容问题。 -->
 		<CETCompat>false</CETCompat>
 	</PropertyGroup>
 	
 	<ItemGroup>
+		<!-- CommunityToolkit MVVM：提供 ObservableObject、RelayCommand、Messenger 等 MVVM 基础设施。 -->
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+		<!-- CommunityToolkit WinUI 动画库：提供 WinUI 动画辅助能力。 -->
 		<PackageReference Include="CommunityToolkit.WinUI.Animations" Version="8.2.251219" />
+		<!-- CommunityToolkit WinUI Behaviors：提供 XAML 行为/交互扩展。 -->
 		<PackageReference Include="CommunityToolkit.WinUI.Behaviors" Version="8.2.251219" />
+		<!-- CommunityToolkit WinUI 控件基础组件：提供部分控件原语。 -->
 		<PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.2.251219" />
 		<!--  DO NOT Update Segmented https://github.com/CommunityToolkit/Windows/pull/699  -->
+		<!-- CommunityToolkit Segmented 控件：版本被固定，避免上方链接中的兼容问题。 -->
 		<PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.2.250402" />
+		<!-- CommunityToolkit WinUI Helpers：提供 WinUI 常用帮助类。 -->
 		<PackageReference Include="CommunityToolkit.WinUI.Helpers" Version="8.2.251219" />
+		<!-- ComputeSharp D2D1 WinUI：用于 GPU/D2D 图像效果和 shader 集成。 -->
 		<PackageReference Include="ComputeSharp.D2D1.WinUI" Version="3.2.0" />
+		<!-- Dapper：轻量 ORM，用于 SQLite 数据访问。 -->
 		<PackageReference Include="Dapper" Version="2.1.66" />
+		<!-- H.InputSimulator：模拟键盘/鼠标输入，用于手柄映射等场景。 -->
 		<PackageReference Include="H.InputSimulator" Version="1.5.0" />
+		<!-- H.NotifyIcon.WinUI：提供 WinUI 系统托盘图标能力。 -->
 		<PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
+		<!-- Microsoft.Data.Sqlite：SQLite ADO.NET provider。 -->
 		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.3" />
+		<!-- 内存缓存：供服务缓存接口结果或运行时数据。 -->
 		<PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.3" />
+		<!-- 配置绑定：把配置源绑定到强类型对象。 -->
 		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.3" />
+		<!-- 命令行配置源：用于解析 Program.cs 接收的命令行参数。 -->
 		<PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.3" />
+		<!-- INI 配置源：用于读取 INI 格式配置。 -->
 		<PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="10.0.3" />
+		<!-- Win2D 官方包占位引用；ExcludeAssets=all 表示不直接引入其资产，实际使用定制包。 -->
 		<PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" ExcludeAssets="all" />
+		<!-- CsWinRT：C# 与 WinRT/Windows API 互操作支持。 -->
 		<PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.2.0" />
+		<!-- Windows App SDK：WinUI 3 和现代 Windows 桌面应用基础运行库。 -->
 		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260209005" />
+		<!-- Windows SDK BuildTools：提供构建 Windows 目标所需工具和 SDK 组件。 -->
 		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7705" />
+		<!-- MiniExcel：读写 Excel/表格文件，用于导入导出类功能。 -->
 		<PackageReference Include="MiniExcel" Version="1.42.0" />
+		<!-- NuGet.Versioning：解析和比较 NuGet/语义化版本号。 -->
 		<PackageReference Include="NuGet.Versioning" Version="7.3.0" />
+		<!-- Scighost.WinUI：项目作者维护的 WinUI 辅助库。 -->
 		<PackageReference Include="Scighost.WinUI" Version="0.1.0" />
+		<!-- Serilog 与 Microsoft.Extensions.Logging 集成。 -->
 		<PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+		<!-- Serilog 文件日志 sink，用于写入本地日志文件。 -->
 		<PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+		<!-- Starward.Assets：Starward 公共资源包。 -->
 		<PackageReference Include="Starward.Assets" Version="0.5.10" />
+		<!-- Starward.Codec：Starward 图像/媒体编解码相关能力。 -->
 		<PackageReference Include="Starward.Codec" Version="0.5.0" />
+		<!-- Starward.GameInput：游戏输入/手柄相关封装。 -->
 		<PackageReference Include="Starward.GameInput" Version="0.3.1" />
+		<!-- Starward.NativeLib：Starward 原生库封装。 -->
 		<PackageReference Include="Starward.NativeLib" Version="0.3.1" />
+		<!-- Starward.Win2D：项目使用的 Win2D 适配包。 -->
 		<PackageReference Include="Starward.Win2D" Version="1.3.2-release.1" />
+		<!-- System.IO.Hashing：提供高性能哈希算法，用于文件校验等场景。 -->
 		<PackageReference Include="System.IO.Hashing" Version="10.0.3" />
+		<!-- Vanara DwmApi：P/Invoke 调用 DWM 窗口效果相关 API。 -->
 		<PackageReference Include="Vanara.PInvoke.DwmApi" Version="5.0.0" />
+		<!-- Vanara Ole：P/Invoke 调用 OLE/COM 相关 API。 -->
 		<PackageReference Include="Vanara.PInvoke.Ole" Version="5.0.0" />
+		<!-- Vanara Shell32：P/Invoke 调用 Shell 文件对话框、快捷方式等 API。 -->
 		<PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.0" />
+		<!-- 把应用清单纳入构建输入，值来自上方 ApplicationManifest。 -->
 		<Manifest Include="$(ApplicationManifest)" />
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- 引用共享核心库：游戏标识、API 客户端、DTO、JSON 转换器等。 -->
 		<ProjectReference Include="..\Starward.Core\Starward.Core.csproj" />
+		<!-- 引用 UI 本地化资源库。 -->
 		<ProjectReference Include="..\Starward.Language\Starward.Language.csproj" />
+		<!-- 引用 RPC 协议和客户端工厂，用于连接管理员侧车服务。 -->
 		<ProjectReference Include="..\Starward.RPC\Starward.RPC.csproj" />
+		<!-- 引用更新/发布共享模型和 ReleaseClient。 -->
 		<ProjectReference Include="..\Starward.Setup.Core\Starward.Setup.Core.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- 把 Assets 目录下所有资源作为内容文件加入项目。 -->
+		<Content Include="Assets\**">
+			<!-- 每次构建/发布都复制资源到输出目录，确保运行时能找到图片等资产。 -->
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</Content>
+		<!-- 对已被 SDK 或其它规则包含的 Assets 内容统一更新复制策略。 -->
 		<Content Update="Assets\**">
+			<!-- 保证所有 Assets 内容始终复制到输出目录。 -->
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 		</Content>
 	</ItemGroup>
 
+	<!-- 发布完成后执行的清理目标，用于删除不需要随包分发的 DLL。 -->
 	<Target Name="RemoveDlls" AfterTargets="Publish">
+		<!-- 删除 DirectML.dll，避免发布包携带当前项目不需要的 DirectML 运行库。 -->
 		<Delete Files="$(PublishDir)DirectML.dll" />
+		<!-- 删除 onnxruntime.dll，避免发布包携带当前项目不需要的 ONNX Runtime。 -->
 		<Delete Files="$(PublishDir)onnxruntime.dll" />
 	</Target>
 

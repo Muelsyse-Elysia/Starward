@@ -1,5 +1,8 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿// 文件说明：GameBizIcon 属于 Features 功能模块，承担该模块的界面、模型或业务辅助职责。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using CommunityToolkit.Mvvm.ComponentModel;
 using Starward.Core;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using System;
 
@@ -112,6 +115,7 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
             GameBiz.hk4e => "ms-appx:///Assets/Image/icon_ys.jpg",
             GameBiz.hkrpg => "ms-appx:///Assets/Image/icon_sr.jpg",
             GameBiz.nap => "ms-appx:///Assets/Image/icon_zzz.jpg",
+            GameBiz.arknights => "ms-appx:///Assets/Image/icon_arknights.jpg",
             _ => "ms-appx:///Assets/Image/Transparent.png",
         };
     }
@@ -119,6 +123,10 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
     private static string GameBizToServerIcon(GameBiz gameBiz)
     {
+        if (HypergryphGameId.IsKnownGameBiz(gameBiz))
+        {
+            return "ms-appx:///Assets/Image/Transparent.png";
+        }
         return gameBiz.Server switch
         {
             "cn" => "ms-appx:///Assets/Image/gameicon_hyperion.png",

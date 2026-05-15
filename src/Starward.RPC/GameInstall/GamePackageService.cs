@@ -1,5 +1,8 @@
+// 文件说明：GamePackageService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Extensions.Logging;
 using Starward.Core;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using System;
 using System.Collections.Generic;
@@ -25,14 +28,17 @@ internal partial class GamePackageService
 
     private readonly HoYoPlayClient _hoyoplayClient;
 
+    private readonly HypergryphClient _hypergryphClient;
+
     private readonly HttpClient _httpClient;
 
 
-    public GamePackageService(ILogger<GamePackageService> logger, HoYoPlayClient hoYoPlayClient, HttpClient httpClient)
+    public GamePackageService(ILogger<GamePackageService> logger, HoYoPlayClient hoYoPlayClient, HypergryphClient hypergryphClient, HttpClient httpClient)
     {
         _logger = logger;
         _httpClient = httpClient;
         _hoyoplayClient = hoYoPlayClient;
+        _hypergryphClient = hypergryphClient;
     }
 
 
@@ -110,6 +116,12 @@ internal partial class GamePackageService
     {
         try
         {
+            if (HypergryphGameId.FromGameBiz(context.GameId.GameBiz) is not null)
+            {
+                await PrepareArknightsGamePackageAsync(context, cancellationToken);
+                return;
+            }
+
             context.GameConfig = await GetGameConfigAsync(context.GameId, cancellationToken);
             if (context.GameConfig is null)
             {
@@ -182,6 +194,48 @@ internal partial class GamePackageService
             _logger.LogError(ex, "Prepare game package ({GameBiz})", context.GameId.GameBiz);
             throw;
         }
+    }
+
+
+    private async Task PrepareArknightsGamePackageAsync(GameInstallContext context, CancellationToken cancellationToken = default)
+    {
+        HypergryphGameId gameId = HypergryphGameId.FromGameBiz(context.GameId.GameBiz)
+            ?? throw new NotSupportedException($"Hypergryph package metadata is not verified for {context.GameId.GameBiz}.");
+        if (context.Operation is GameInstallOperation.Predownload && !gameId.HasVerifiedPredownloadContract)
+        {
+            throw new NotSupportedException($"{context.GameId.GameBiz} predownload is not supported.");
+        }
+        if (context.Operation is GameInstallOperation.Repair && !gameId.HasVerifiedRepairContract)
+        {
+            throw new NotSupportedException($"{context.GameId.GameBiz} repair is not supported.");
+        }
+        if (!gameId.HasVerifiedPackageContract)
+        {
+            throw new NotSupportedException($"{context.GameId.GameBiz} package install/update is not supported.");
+        }
+
+        HypergryphLatestGameInfo latest = await _hypergryphClient.GetLatestGameAsync(gameId, cancellationToken: cancellationToken);
+        context.GamePackage = HypergryphGamePackageConverter.ToGamePackage(latest, context.GameId);
+        context.LatestGameVersion = latest.Version;
+        context.PredownloadVersion = null;
+        context.DownloadMode = GameInstallDownloadMode.CompressedPackage;
+        context.TaskFiles =
+        [
+            GameInstallFile.FromGamePackageResource(context.GamePackage.Main.Major!, context.InstallPath),
+        ];
+
+        _logger.LogInformation("""
+            Prepare Hypergryph game package ({GameBiz}) finished:
+            Operation: {Operation}
+            LatestGameVersion: {LatestGameVersion}
+            PackageCount: {PackageCount}
+            DownloadMode: {DownloadMode}
+            """,
+            context.GameId.GameBiz,
+            context.Operation,
+            context.LatestGameVersion,
+            context.GamePackage.Main.Major?.GamePackages.Count,
+            context.DownloadMode);
     }
 
 

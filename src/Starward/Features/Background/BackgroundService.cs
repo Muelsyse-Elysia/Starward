@@ -1,5 +1,8 @@
+// 文件说明：BackgroundService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.HoYoPlay;
 using Starward.Helpers;
@@ -19,6 +22,10 @@ namespace Starward.Features.Background;
 
 public class BackgroundService
 {
+
+    private const string DefaultFallbackBackgroundImage = "UI_CutScene_1130320101A.png";
+
+    private const string ArknightsFallbackBackgroundImage = "bg_arknights.png";
 
     private readonly ILogger<BackgroundService> _logger;
 
@@ -57,14 +64,27 @@ public class BackgroundService
     /// <returns></returns>
     public static bool TryGetCustomBgFilePath(GameId gameId, [NotNullWhen(true)] out string? path)
     {
-        path = null;
         if (gameId is null)
         {
+            path = null;
             return false;
         }
-        if (AppConfig.GetEnableCustomBg(gameId.GameBiz))
+        return TryGetCustomBgFilePath(gameId.GameBiz, out path);
+    }
+
+
+    /// <summary>
+    /// 获取自定义背景图文件路径
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <param name="path"></param>
+    /// <returns></returns>
+    public static bool TryGetCustomBgFilePath(GameBiz gameBiz, [NotNullWhen(true)] out string? path)
+    {
+        path = null;
+        if (AppConfig.GetEnableCustomBg(gameBiz))
         {
-            path = GetBgFilePath(AppConfig.GetCustomBg(gameId.GameBiz));
+            path = GetBgFilePath(AppConfig.GetCustomBg(gameBiz));
             if (File.Exists(path))
             {
                 return true;
@@ -100,11 +120,22 @@ public class BackgroundService
         {
             return null;
         }
-        if (TryGetCustomBgFilePath(gameId, out string? path))
+        return GetCachedBackgroundFile(gameId.GameBiz);
+    }
+
+
+    /// <summary>
+    /// 获取已缓存的背景图文件路径
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <returns></returns>
+    public static string? GetCachedBackgroundFile(GameBiz gameBiz)
+    {
+        if (TryGetCustomBgFilePath(gameBiz, out string? path))
         {
             return path;
         }
-        path = GetBgFilePath(AppConfig.GetBg(gameId.GameBiz));
+        path = GetBgFilePath(AppConfig.GetBg(gameBiz));
         return File.Exists(path) ? path : null;
     }
 
@@ -187,14 +218,46 @@ public class BackgroundService
     /// <returns></returns>
     public static string? GetFallbackBackgroundImage(GameId gameId)
     {
-        string? bg = GetBgFilePath(AppConfig.GetBg(gameId.GameBiz));
+        return GetFallbackBackgroundImage(gameId.GameBiz);
+    }
+
+
+    /// <summary>
+    /// 获取默认的背景图文件路径
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <returns></returns>
+    public static string? GetFallbackBackgroundImage(GameBiz gameBiz)
+    {
+        string? bg = GetBgFilePath(AppConfig.GetBg(gameBiz));
         if (!File.Exists(bg))
         {
-            string baseFolder = AppContext.BaseDirectory;
-            string path = Path.Combine(baseFolder, @"Assets\Image\UI_CutScene_1130320101A.png");
-            bg = File.Exists(path) ? path : null;
+            bg = GetBundledFallbackBackgroundImage(gameBiz);
         }
         return bg;
+    }
+
+
+    public static Uri GetFallbackBackgroundImageUri(GameBiz gameBiz)
+    {
+        return new Uri($"ms-appx:///Assets/Image/{GetFallbackBackgroundImageFileName(gameBiz)}");
+    }
+
+
+    private static string? GetBundledFallbackBackgroundImage(GameBiz gameBiz)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "Image", GetFallbackBackgroundImageFileName(gameBiz));
+        return File.Exists(path) ? path : null;
+    }
+
+
+    private static string GetFallbackBackgroundImageFileName(GameBiz gameBiz)
+    {
+        return gameBiz.Game switch
+        {
+            GameBiz.arknights => ArknightsFallbackBackgroundImage,
+            _ => DefaultFallbackBackgroundImage,
+        };
     }
 
 

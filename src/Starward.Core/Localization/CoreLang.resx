@@ -165,6 +165,9 @@
   <data name="Game_Arknights" xml:space="preserve">
     <value>Arknights</value>
   </data>
+  <data name="Game_Endfield" xml:space="preserve">
+    <value>Arknights: Endfield</value>
+  </data>
   <data name="Game_HonkaiStarRail" xml:space="preserve">
     <value>Honkai: Star Rail</value>
   </data>

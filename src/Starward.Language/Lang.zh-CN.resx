@@ -359,6 +359,37 @@
     <value>无法找到 UID {0} 已保存的抽卡记录。</value>
     <comment>{0} = {uid}</comment>
   </data>
+  <data name="GachaLogPage_ArknightsCredentialsDescription" xml:space="preserve">
+    <value>需要鹰角个人中心当前账号与角色 token。token 仅用于本次同步，不会保存到本地配置。官方寻访记录仅提供 90 日内数据，结果可能延迟约 30 分钟。</value>
+  </data>
+  <data name="GachaLogPage_ArknightsTokensRequired" xml:space="preserve">
+    <value>请输入 x-account-token 与 x-role-token。</value>
+  </data>
+  <data name="GachaLogPage_InvalidArknightsUid" xml:space="preserve">
+    <value>请输入有效的明日方舟 UID。</value>
+  </data>
+  <data name="GachaLogPage_InputAllArknightsCredentials" xml:space="preserve">
+    <value>手动输入 Token 同步全部</value>
+  </data>
+  <data name="GachaLogPage_InputArknightsCredentials" xml:space="preserve">
+    <value>手动输入 Token 同步</value>
+  </data>
+  <data name="GachaLogPage_SyncAllFromArknights" xml:space="preserve">
+    <value>从鹰角个人中心同步全部</value>
+  </data>
+  <data name="GachaLogPage_SyncArknightsGachaRecords" xml:space="preserve">
+    <value>同步明日方舟寻访记录</value>
+  </data>
+  <data name="GachaLogPage_SyncFromArknights" xml:space="preserve">
+    <value>从鹰角个人中心同步</value>
+  </data>
+  <data name="ArknightsGachaCredentialWindow_CapturedUid" xml:space="preserve">
+    <value>已捕获 UID {0} 的同步凭据。</value>
+    <comment>{0} = {uid}</comment>
+  </data>
+  <data name="ArknightsGachaCredentialWindow_OpenHeadhuntingRecords" xml:space="preserve">
+    <value>登录鹰角个人中心并打开寻访记录。</value>
+  </data>
   <data name="GachaLogPage_GameNotInstalled" xml:space="preserve">
     <value>游戏未安装</value>
   </data>
@@ -409,6 +440,9 @@
   <data name="GachaLogService_WarpRecords" xml:space="preserve">
     <value>跃迁记录</value>
   </data>
+  <data name="GachaLogService_HeadhuntingRecords" xml:space="preserve">
+    <value>寻访记录</value>
+  </data>
   <data name="GachaLogService_GettingUid" xml:space="preserve">
     <value>正在获取 UID</value>
   </data>
@@ -424,6 +458,9 @@
   </data>
   <data name="StarRailGachaService_ImportWarpRecordsSuccessfully" xml:space="preserve">
     <value>成功导入跃迁记录 {0} 条</value>
+  </data>
+  <data name="ArknightsGachaService_ImportHeadhuntingRecordsSuccessfully" xml:space="preserve">
+    <value>成功导入寻访记录 {0} 条</value>
   </data>
   <data name="DownloadGameService_AlreadyTheLatestVersion" xml:space="preserve">
     <value>已是最新版本</value>
@@ -1665,6 +1702,9 @@
   </data>
   <data name="GameLauncher_ArknightsUnsupportedFeatures" xml:space="preserve">
     <value>明日方舟当前仅支持手动设置安装路径和自定义启动程序，暂不支持下载、更新、预下载、修复和游戏包体信息。</value>
+  </data>
+  <data name="GameLauncher_HypergryphUnsupportedFeatures" xml:space="preserve">
+    <value>当前渠道的安装更新暂未支持，可配置自定义启动程序。</value>
   </data>
   <data name="GameLauncherPage_Relocate" xml:space="preserve">
     <value>重新定位</value>

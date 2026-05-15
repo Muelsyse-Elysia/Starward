@@ -1,0 +1,51 @@
+// 文件说明：HypergryphClient 客户端，封装外部 HTTP/API/gRPC 调用和响应解析。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using System.Net;
+using System.Net.Http.Json;
+
+namespace Starward.Core.Hypergryph;
+
+public class HypergryphClient
+{
+
+    public const string ArknightsGameId = "arknights";
+
+    public const string ArknightsAppCode = "GzD1CpaWgmSq1wew";
+
+    public const string HypergryphLauncherAppCode = "abYeZZ16BPluCFyT";
+
+    private readonly HttpClient _httpClient;
+
+
+    public HypergryphClient(HttpClient? httpClient = null)
+    {
+        _httpClient = httpClient ?? new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }) { DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrHigher };
+    }
+
+
+    public async Task<HypergryphLatestGameInfo> GetLatestArknightsGameAsync(string? version = null, CancellationToken cancellationToken = default)
+    {
+        HypergryphGameId gameId = HypergryphGameId.FromGameBiz(GameBiz.arknights_cn)!;
+        return await GetLatestGameAsync(gameId, version, cancellationToken);
+    }
+
+
+    public async Task<HypergryphLatestGameInfo> GetLatestGameAsync(HypergryphGameId gameId, string? version = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(gameId);
+        if (!gameId.HasVerifiedPackageContract)
+        {
+            throw new NotSupportedException($"Hypergryph package metadata is not verified for {gameId.GameBiz}.");
+        }
+        string url = $"https://launcher.hypergryph.com/api/game/get_latest?version={Uri.EscapeDataString(version ?? "")}&appcode={gameId.AppCode}&channel={gameId.Channel}&sub_channel={gameId.SubChannel}&device_id=&hg_appcode={gameId.LauncherAppCode}&hg_sub_channel={gameId.LauncherSubChannel}&is_sdd=true";
+        var response = await _httpClient.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var data = await response.Content.ReadFromJsonAsync(typeof(HypergryphLatestGameInfo), HypergryphJsonContext.Default, cancellationToken) as HypergryphLatestGameInfo;
+        if (data?.Package?.Packs is null || data.Package.Packs.Count == 0 || string.IsNullOrWhiteSpace(data.Version))
+        {
+            throw new InvalidDataException("Can not parse Hypergryph latest game package.");
+        }
+        return data;
+    }
+
+}

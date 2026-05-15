@@ -1,3 +1,5 @@
+// 文件说明：GameFeatureConfig 配置模型，描述当前功能或外部服务的配置项。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Gacha;
@@ -82,7 +84,7 @@ internal partial class GameFeatureConfig
             GameBiz.nap_cn => nap_cn,
             GameBiz.nap_global => nap_global,
             GameBiz.nap_bilibili => nap_bilibili,
-            GameBiz.arknights_cn => Default,
+            GameBiz.arknights_cn => arknights_cn,
             _ => gameBiz.Value.IsKnown() ? Default : None,
         };
         return config;
@@ -98,6 +100,17 @@ internal partial class GameFeatureConfig
     private static readonly GameFeatureConfig Default = new()
     {
         SupportedPages = [nameof(GameLauncherPage)]
+    };
+
+
+    private static readonly GameFeatureConfig arknights_cn = new()
+    {
+        SupportedPages =
+        [
+            nameof(GameLauncherPage),
+            nameof(GameSettingPage),
+            nameof(GachaLogPage),
+        ],
     };
 
 

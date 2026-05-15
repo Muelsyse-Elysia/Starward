@@ -1,4 +1,6 @@
-﻿namespace Starward.Core.HoYoPlay;
+﻿// 文件说明：LauncherId HoYoPlay 元数据模型或客户端逻辑，描述游戏、资源、包体或启动器内容。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+namespace Starward.Core.HoYoPlay;
 
 
 /// <summary>
@@ -45,7 +47,8 @@ public abstract class LauncherId
             GameBiz.hk4e_bilibili => BilibiliGenshin,
             GameBiz.hkrpg_bilibili => BilibiliStarRail,
             GameBiz.nap_bilibili => BilibiliZZZ,
-            GameBiz.arknights_cn => null,
+            GameBiz.arknights_cn or GameBiz.arknights_global or GameBiz.arknights_bilibili => null,
+            GameBiz.endfield_cn or GameBiz.endfield_global or GameBiz.endfield_bilibili => null,
             string value when value.EndsWith("_cn") => ChinaOfficial,
             string value when value.EndsWith("_global") => GlobalOfficial,
             _ => null,
@@ -66,4 +69,3 @@ public abstract class LauncherId
         };
     }
 }
-

@@ -1,3 +1,5 @@
+// 文件说明：应用配置的一部分，负责运行环境、持久化设置、服务注册或共享静态配置。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Dapper;
 using Starward.Core;
 using Starward.Features.Database;
@@ -491,6 +493,28 @@ public static partial class AppConfig
     }
 
 
+    public static bool GetEnableCustomLaunch(GameBiz biz)
+    {
+        return GetValue(GetEnableThirdPartyTool(biz), $"enable_custom_launch_{biz}");
+    }
+
+    public static void SetEnableCustomLaunch(GameBiz biz, bool value)
+    {
+        SetValue(value, $"enable_custom_launch_{biz}");
+    }
+
+
+    public static string? GetCustomLaunchExecutablePath(GameBiz biz)
+    {
+        return GetValue(GetThirdPartyToolPath(biz), $"custom_launch_executable_path_{biz}");
+    }
+
+    public static void SetCustomLaunchExecutablePath(GameBiz biz, string? value)
+    {
+        SetValue(value, $"custom_launch_executable_path_{biz}");
+    }
+
+
     public static string? GetStartArgument(GameBiz biz)
     {
         return GetValue<string>(default, $"start_argument_{biz}");
@@ -557,6 +581,16 @@ public static partial class AppConfig
         SetValue(value, $"display_gacha_banners_{biz}");
     }
 
+
+    public static long GetArknightsGachaUid()
+    {
+        return GetValue<long>(default, "arknights_gacha_uid");
+    }
+
+    public static void SetArknightsGachaUid(long value)
+    {
+        SetValue(value, "arknights_gacha_uid");
+    }
 
     /// <summary>
     /// 外部截图文件夹

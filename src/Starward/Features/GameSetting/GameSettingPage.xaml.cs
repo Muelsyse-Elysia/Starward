@@ -1,3 +1,5 @@
+// 文件说明：GameSettingPage 页面的代码后置，负责数据加载、事件处理和界面状态同步。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
@@ -47,6 +49,7 @@ public sealed partial class GameSettingPage : PageBase
             GameBiz.hk4e => new BitmapImage(AppConfig.EmojiPaimon),
             GameBiz.hkrpg => new BitmapImage(AppConfig.EmojiPom),
             GameBiz.nap => new BitmapImage(AppConfig.EmojiBangboo),
+            GameBiz.arknights => new BitmapImage(new Uri("ms-appx:///Assets/Image/icon_arknights.jpg")),
             _ => null,
         };
         if (CurrentGameId is { } currentGameId && currentGameId.GameBiz == GameBiz.bh3_global)
@@ -82,6 +85,8 @@ public sealed partial class GameSettingPage : PageBase
 
 
     public bool IsBaseSettingEnable { get; set => SetProperty(ref field, value); }
+
+    public bool IsResolutionSettingEnable { get; set => SetProperty(ref field, value); }
 
     public bool IsLanguageSettingEnable { get; set => SetProperty(ref field, value); }
 
@@ -213,12 +218,14 @@ public sealed partial class GameSettingPage : PageBase
         try
         {
             var localVersion = await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameBiz);
-            if (localVersion is null)
+            var thirdPartyTool = GameLauncherService.GetThirdPartyToolPath(CurrentGameBiz);
+            if (localVersion is null && string.IsNullOrWhiteSpace(thirdPartyTool))
             {
                 StackPanel_Emoji.Visibility = Visibility.Visible;
                 return;
             }
             IsBaseSettingEnable = true;
+            IsResolutionSettingEnable = CurrentGameBiz.Game is GameBiz.bh3 or GameBiz.hk4e or GameBiz.hkrpg or GameBiz.nap;
             if (CurrentGameBiz.ToGame().Value is GameBiz.hk4e or GameBiz.hkrpg)
             {
                 IsLanguageSettingEnable = true;
@@ -240,24 +247,27 @@ public sealed partial class GameSettingPage : PageBase
             }
             StartArgument = AppConfig.GetStartArgument(CurrentGameBiz);
             UsePopupWindow = AppConfig.GetUsePopupWindow(CurrentGameBiz);
-            var resolutionSetting = GameSettingService.GetGameResolutionSetting(CurrentGameBiz);
-            if (resolutionSetting != null)
+            if (IsResolutionSettingEnable)
             {
-                EnableFullScreen = resolutionSetting.IsFullScreen;
-                if (resolutionSetting.Width * resolutionSetting.Height > 0)
+                var resolutionSetting = GameSettingService.GetGameResolutionSetting(CurrentGameBiz);
+                if (resolutionSetting != null)
                 {
-                    ResolutionWidth = resolutionSetting.Width;
-                    ResolutionHeight = resolutionSetting.Height;
-                    EnableCustomResolution = !UpdateResolutionComboBoxSelection(ResolutionWidth, ResolutionHeight);
+                    EnableFullScreen = resolutionSetting.IsFullScreen;
+                    if (resolutionSetting.Width * resolutionSetting.Height > 0)
+                    {
+                        ResolutionWidth = resolutionSetting.Width;
+                        ResolutionHeight = resolutionSetting.Height;
+                        EnableCustomResolution = !UpdateResolutionComboBoxSelection(ResolutionWidth, ResolutionHeight);
+                    }
+                    else
+                    {
+                        ComboBox_Resolution.SelectedIndex = 0;
+                    }
                 }
                 else
                 {
                     ComboBox_Resolution.SelectedIndex = 0;
                 }
-            }
-            else
-            {
-                ComboBox_Resolution.SelectedIndex = 0;
             }
             if (IsLanguageSettingEnable)
             {
@@ -405,19 +415,22 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (IsBaseSettingEnable)
             {
-                if (ResolutionWidth <= 0 || ResolutionHeight <= 0)
+                if (IsResolutionSettingEnable)
                 {
-                    // 分辨率必须大于0
-                    ErrorMessage = Lang.GameSettingPage_ResolutionMustBeGreaterThan0;
-                    return;
+                    if (ResolutionWidth <= 0 || ResolutionHeight <= 0)
+                    {
+                        // 分辨率必须大于0
+                        ErrorMessage = Lang.GameSettingPage_ResolutionMustBeGreaterThan0;
+                        return;
+                    }
+                    var model = new GraphicsSettings_PCResolution_h431323223
+                    {
+                        IsFullScreen = EnableFullScreen,
+                        Width = ResolutionWidth,
+                        Height = ResolutionHeight,
+                    };
+                    GameSettingService.SetGameResolutionSetting(CurrentGameBiz, model);
                 }
-                var model = new GraphicsSettings_PCResolution_h431323223
-                {
-                    IsFullScreen = EnableFullScreen,
-                    Width = ResolutionWidth,
-                    Height = ResolutionHeight,
-                };
-                GameSettingService.SetGameResolutionSetting(CurrentGameBiz, model);
                 AppConfig.SetUsePopupWindow(CurrentGameBiz, UsePopupWindow);
             }
             if (IsLanguageSettingEnable)

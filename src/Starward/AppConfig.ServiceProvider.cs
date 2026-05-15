@@ -1,12 +1,16 @@
+// 文件说明：应用配置的一部分，负责运行环境、持久化设置、服务注册或共享静态配置。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using Starward.Core.Gacha.Arknights;
 using Starward.Core.Gacha.Genshin;
 using Starward.Core.Gacha.StarRail;
 using Starward.Core.Gacha.ZZZ;
 using Starward.Core.GameNotice;
 using Starward.Core.GameRecord;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using Starward.Core.SelfQuery;
 using Starward.Features.Background;
@@ -54,6 +58,7 @@ public static partial class AppConfig
             sc.AddLogging(c => c.AddSerilog(Log.Logger));
             sc.AddHttpClient().ConfigureHttpClientDefaults(ConfigDefaultHttpClient);
 
+            sc.AddSingleton<HypergryphClient>();
             sc.AddSingleton<HoYoPlayClient>();
             sc.AddSingleton<GameNoticeClient>();
             sc.AddSingleton<HoYoPlayService>();
@@ -65,9 +70,11 @@ public static partial class AppConfig
             sc.AddSingleton<SetupService>();
 
             sc.AddSingleton<GenshinGachaClient>();
+            sc.AddSingleton<ArknightsGachaClient>();
             sc.AddSingleton<StarRailGachaClient>();
             sc.AddSingleton<ZZZGachaClient>();
             sc.AddSingleton<GenshinGachaService>();
+            sc.AddSingleton<ArknightsGachaService>();
             sc.AddSingleton<StarRailGachaService>();
             sc.AddSingleton<ZZZGachaService>();
             sc.AddSingleton<UIGFGachaService>();

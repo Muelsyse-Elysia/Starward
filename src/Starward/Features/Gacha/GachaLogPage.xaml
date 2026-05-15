@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
+<!-- 文件说明：GachaLogPage 页面的 WinUI XAML 布局，定义该功能界面的控件树和绑定。 -->
+<!-- 注意：此注释仅用于帮助理解配置/界面，不改变程序行为。 -->
 <sf:PageBase x:Class="Starward.Features.Gacha.GachaLogPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -32,9 +34,11 @@
                    Text="{x:Bind GachaTypeText}" />
 
 
-        <StackPanel HorizontalAlignment="Right"
+        <StackPanel x:Name="StackPanel_Toolbar"
+                    HorizontalAlignment="Right"
                     Orientation="Horizontal"
-                    Spacing="16">
+                    Spacing="16"
+                    Visibility="{x:Bind IsGachaLogSupported}">
             <!--  Uid List  -->
             <ComboBox Name="ComboBox_Uid"
                       MinWidth="140"
@@ -80,8 +84,28 @@
                                         CommandParameter="all"
                                         Text="{x:Bind lang:Lang.GachaLogPage_SyncAllFromHoYoLAB}"
                                         Visibility="Collapsed" />
+                        <MenuFlyoutItem x:Name="MenuFlyoutItem_SyncFromArknightsWeb"
+                                        Command="{x:Bind SyncFromArknightsWebCommand}"
+                                        Text="{x:Bind lang:Lang.GachaLogPage_SyncFromArknights}"
+                                        Visibility="Collapsed" />
+                        <MenuFlyoutItem x:Name="MenuFlyoutItem_SyncFromArknightsWebAll"
+                                        Command="{x:Bind SyncFromArknightsWebCommand}"
+                                        CommandParameter="all"
+                                        Text="{x:Bind lang:Lang.GachaLogPage_SyncAllFromArknights}"
+                                        Visibility="Collapsed" />
+                        <MenuFlyoutItem x:Name="MenuFlyoutItem_SyncFromArknights"
+                                        Command="{x:Bind SyncFromArknightsCommand}"
+                                        Text="{x:Bind lang:Lang.GachaLogPage_InputArknightsCredentials}"
+                                        Visibility="Collapsed" />
+                        <MenuFlyoutItem x:Name="MenuFlyoutItem_SyncFromArknightsAll"
+                                        Command="{x:Bind SyncFromArknightsCommand}"
+                                        CommandParameter="all"
+                                        Text="{x:Bind lang:Lang.GachaLogPage_InputAllArknightsCredentials}"
+                                        Visibility="Collapsed" />
                         <!--  输入 URL  -->
-                        <MenuFlyoutItem Command="{x:Bind InputUrlCommand}" Text="{x:Bind lang:Lang.GachaLogPage_InputURL}" />
+                        <MenuFlyoutItem x:Name="MenuFlyoutItem_InputUrl"
+                                        Command="{x:Bind InputUrlCommand}"
+                                        Text="{x:Bind lang:Lang.GachaLogPage_InputURL}" />
                         <MenuFlyoutItem x:Name="MenuFlyoutItem_CloudGame"
                                         Command="{x:Bind OpenCloudGameWindowCommand}"
                                         Text="{x:Bind lang:Lang.GachaLogPage_ViaCloudGame}" />
@@ -294,7 +318,7 @@
             <TextBlock HorizontalAlignment="Center"
                        FontSize="16"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       Text="{x:Bind lang:Lang.GachaLogPage_NoGachaRecords}" />
+                       Text="{x:Bind EmptyMessage}" />
         </StackPanel>
 
 
@@ -305,7 +329,8 @@
                    DisplayMode="Overlay"
                    OpenPaneLength="508"
                    PaneBackground="{ThemeResource CustomOverlayAcrylicBrush}"
-                   PanePlacement="Right">
+                   PanePlacement="Right"
+                   Visibility="{x:Bind IsGachaLogSupported}">
 
 
             <ScrollViewer x:Name="ScrollViewer_GachaStats"
@@ -452,6 +477,45 @@
                                         <Run Text="{x:Bind ItemCount}" />
                                         <Run Text="{x:Bind lang:Lang.SpiralAbyssPage_Times}" />
                                     </TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                    <GridView Name="GridView_GachaItemStats_Arknights"
+                              Padding="24,12,24,12"
+                              x:Load="{x:Bind EnableArknightsGachaItemStats}"
+                              ItemsSource="{x:Bind GachaItemStats}"
+                              SelectionMode="None">
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="local:GachaLogItemEx">
+                                <Grid Width="112"
+                                      Height="64"
+                                      Margin="4,2,4,2"
+                                      Padding="8"
+                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                      CornerRadius="8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock FontSize="13"
+                                               Text="{x:Bind Name}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Row="1"
+                                                Orientation="Horizontal"
+                                                Spacing="6">
+                                        <TextBlock FontSize="12"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Text="{x:Bind RankType}" />
+                                        <TextBlock FontSize="12"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Text="★" />
+                                        <TextBlock FontSize="12"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                            <Run Text="{x:Bind ItemCount}" />
+                                            <Run Text="{x:Bind lang:Lang.SpiralAbyssPage_Times}" />
+                                        </TextBlock>
+                                    </StackPanel>
                                 </Grid>
                             </DataTemplate>
                         </GridView.ItemTemplate>

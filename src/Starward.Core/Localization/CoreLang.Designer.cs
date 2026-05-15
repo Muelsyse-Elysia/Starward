@@ -277,6 +277,15 @@ namespace Starward.Core.Localization {
         }
 
         /// <summary>
+        ///   查找类似 Arknights: Endfield 的本地化字符串。
+        /// </summary>
+        public static string Game_Endfield {
+            get {
+                return ResourceManager.GetString("Game_Endfield", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   查找类似 Honkai Impact 3rd 的本地化字符串。
         /// </summary>
         public static string Game_HonkaiImpact3rd {

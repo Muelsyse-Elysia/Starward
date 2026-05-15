@@ -1,6 +1,9 @@
+// 文件说明：GachaPityProgressBackgroundBrushConverter 转换器，用于 JSON 序列化或 XAML 绑定中的类型/显示值转换。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.UI;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
+using Starward.Core.Gacha.Arknights;
 using Starward.Core.Gacha.Genshin;
 using Starward.Core.Gacha.StarRail;
 using Starward.Core.Gacha.ZZZ;
@@ -28,6 +31,11 @@ internal partial class GachaPityProgressBackgroundBrushConverter : IValueConvert
             {
                 point = 63;
                 guarantee = 80;
+            }
+            else if (item.GachaType is ArknightsGachaType.LimitedHeadhunting or ArknightsGachaType.StandardHeadhunting or ArknightsGachaType.KernelHeadhunting)
+            {
+                point = 50;
+                guarantee = 99;
             }
             double offset = pity / guarantee;
             if (pity < point)

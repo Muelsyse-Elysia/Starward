@@ -1,3 +1,5 @@
+// 文件说明：DatabaseService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Dapper;
 using Microsoft.Data.Sqlite;
 using SharpSevenZip;
@@ -255,7 +257,8 @@ internal static class DatabaseService
         Sql_v15,
         Sql_v16,
         Sql_v17,
-        Sql_v18
+        Sql_v18,
+        Sql_v19
     ];
 
 
@@ -1008,6 +1011,44 @@ internal static class DatabaseService
         );
 
         PRAGMA USER_VERSION = 18;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v19 = """
+        BEGIN TRANSACTION;
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaCategory
+        (
+            Id   INTEGER NOT NULL PRIMARY KEY,
+            Name TEXT    NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaItem
+        (
+            Uid       INTEGER NOT NULL,
+            Id        INTEGER NOT NULL,
+            Name      TEXT    NOT NULL,
+            Time      TEXT    NOT NULL,
+            ItemId    INTEGER NOT NULL,
+            ItemType  TEXT    NOT NULL,
+            RankType  INTEGER NOT NULL,
+            GachaType INTEGER NOT NULL,
+            Count     INTEGER NOT NULL,
+            Lang      TEXT,
+            PoolName  TEXT,
+            Position  INTEGER NOT NULL,
+            GachaTs   INTEGER NOT NULL,
+            IsNew     INTEGER NOT NULL,
+            PRIMARY KEY (Uid, GachaType, Position, GachaTs)
+        );
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Id ON ArknightsGachaItem (Id);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_RankType ON ArknightsGachaItem (RankType);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_GachaType ON ArknightsGachaItem (GachaType);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Name ON ArknightsGachaItem (Name);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Uid_GachaType_Cursor ON ArknightsGachaItem (Uid, GachaType, GachaTs, Position);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Uid_Cursor ON ArknightsGachaItem (Uid, GachaTs, Position, Id);
+
+        PRAGMA USER_VERSION = 19;
         COMMIT TRANSACTION;
         """;
 

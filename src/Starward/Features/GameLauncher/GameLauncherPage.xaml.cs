@@ -1,3 +1,5 @@
+// 文件说明：GameLauncherPage 页面的代码后置，负责数据加载、事件处理和界面状态同步。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -276,6 +278,12 @@ public sealed partial class GameLauncherPage : PageBase
             IsInstallPathRemovableTipEnabled = false;
             if (GameInstallPath is null)
             {
+                if (!IsHoYoPlayGame && GameLauncherService.CanDirectLaunchGame(CurrentGameBiz))
+                {
+                    GameState = GameState.StartGame;
+                    IsPredownloadButtonEnabled = false;
+                    return;
+                }
                 GameState = GameState.InstallGame;
                 IsPredownloadButtonEnabled = false;
                 return;
@@ -283,6 +291,37 @@ public sealed partial class GameLauncherPage : PageBase
             if (!IsHoYoPlayGame)
             {
                 IsPredownloadButtonEnabled = false;
+                if (GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
+                {
+                    GameInstallPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz, out bool arknightsStorageRemoved);
+                    IsInstallPathRemovableTipEnabled = arknightsStorageRemoved;
+                    if (GameInstallPath is null || arknightsStorageRemoved)
+                    {
+                        GameState = GameState.InstallGame;
+                        return;
+                    }
+                    isGameExeExists = await _gameLauncherService.IsGameExeExistsAsync(CurrentGameBiz);
+                    localGameVersion = await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameBiz);
+                    if (isGameExeExists)
+                    {
+                        GameState = GameState.StartGame;
+                    }
+                    else
+                    {
+                        GameState = GameState.ResumeDownload;
+                        return;
+                    }
+                    await CheckGameRunningAsync();
+                    if (localGameVersion is not null)
+                    {
+                        (latestGameVersion, predownloadGameVersion) = await _gameLauncherService.GetLatestGameVersionAsync(CurrentGameBiz);
+                        if (latestGameVersion > localGameVersion)
+                        {
+                            GameState = GameState.UpdateGame;
+                        }
+                    }
+                    return;
+                }
                 if (GameLauncherService.CanDirectLaunchGame(CurrentGameBiz))
                 {
                     GameState = GameState.StartGame;
@@ -292,6 +331,11 @@ public sealed partial class GameLauncherPage : PageBase
                     GameState = GameState.InstallGame;
                     ShowUnsupportedFeatureMessage();
                 }
+                return;
+            }
+            if (CurrentGameId is null)
+            {
+                GameState = GameState.InstallGame;
                 return;
             }
             GameInstallPath = GameLauncherService.GetGameInstallPath(CurrentGameId, out bool storageRemoved);
@@ -357,6 +401,10 @@ public sealed partial class GameLauncherPage : PageBase
                         GameLauncherService.ChangeGameInstallPath(CurrentGameBiz, folder);
                         CheckGameVersion();
                         WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
+                        return;
+                    }
+                    if (CurrentGameId is null)
+                    {
                         return;
                     }
                     GameLauncherService.ChangeGameInstallPath(CurrentGameId, folder);
@@ -469,11 +517,13 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            if (CurrentGameId is null)
+            if (CurrentGameId is null && !GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
             {
                 return false;
             }
-            GameProcess = await _gameLauncherService.GetGameProcessAsync(CurrentGameId);
+            GameProcess = CurrentGameId is not null
+                ? await _gameLauncherService.GetGameProcessAsync(CurrentGameId)
+                : await _gameLauncherService.GetGameProcessAsync(CurrentGameBiz);
             if (GameProcess != null)
             {
                 GameState = GameState.GameIsRunning;
@@ -523,6 +573,10 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 return;
             }
+            if (CurrentGameId is null)
+            {
+                return;
+            }
             var process = await _gameLauncherService.StartGameAsync(CurrentGameId);
             if (process is not null)
             {
@@ -558,7 +612,7 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            if (!IsHoYoPlayGame)
+            if (!GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
             {
                 ShowUnsupportedFeatureMessage();
                 await LocateGameAsync();
@@ -566,7 +620,7 @@ public sealed partial class GameLauncherPage : PageBase
             }
             if (_gameInstallTask is null)
             {
-                await new InstallGameDialog { CurrentGameId = CurrentGameId, XamlRoot = this.XamlRoot, }.ShowAsync();
+                await new InstallGameDialog { CurrentGameBiz = CurrentGameBiz, CurrentGameId = CurrentGameId, XamlRoot = this.XamlRoot, }.ShowAsync();
             }
             else
             {
@@ -585,7 +639,7 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            if (!IsHoYoPlayGame)
+            if (!GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
             {
                 ShowUnsupportedFeatureMessage();
                 CheckGameVersion();
@@ -596,8 +650,16 @@ public sealed partial class GameLauncherPage : PageBase
                 CheckGameVersion();
                 return;
             }
-            AudioLanguage audio = await _gamePackageService.GetAudioLanguageAsync(CurrentGameId, GameInstallPath);
-            var task = await _gameInstallService.StartInstallAsync(CurrentGameId, GameInstallPath, audio);
+            GameInstallContext? task;
+            if (CurrentGameId is not null)
+            {
+                AudioLanguage audio = await _gamePackageService.GetAudioLanguageAsync(CurrentGameId, GameInstallPath);
+                task = await _gameInstallService.StartInstallAsync(CurrentGameId, GameInstallPath, audio);
+            }
+            else
+            {
+                task = await _gameInstallService.StartInstallAsync(CurrentGameBiz, GameInstallPath, AudioLanguage.None);
+            }
             if (task is not null)
             {
                 _gameInstallTask = task;
@@ -637,6 +699,10 @@ public sealed partial class GameLauncherPage : PageBase
             }
             if (_gameInstallTask is null)
             {
+                if (CurrentGameId is null)
+                {
+                    return;
+                }
                 await new PreDownloadDialog { CurrentGameId = this.CurrentGameId, XamlRoot = this.XamlRoot }.ShowAsync();
             }
             else if (_gameInstallTask.Operation is GameInstallOperation.Predownload)
@@ -685,7 +751,7 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            if (!IsHoYoPlayGame)
+            if (!GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
             {
                 ShowUnsupportedFeatureMessage();
                 CheckGameVersion();
@@ -693,8 +759,16 @@ public sealed partial class GameLauncherPage : PageBase
             }
             if (localGameVersion is not null && latestGameVersion > localGameVersion)
             {
-                AudioLanguage audio = await _gamePackageService.GetAudioLanguageAsync(CurrentGameId, GameInstallPath);
-                GameInstallContext? task = await _gameInstallService.StartUpdateAsync(CurrentGameId, GameInstallPath!, audio);
+                GameInstallContext? task;
+                if (CurrentGameId is not null)
+                {
+                    AudioLanguage audio = await _gamePackageService.GetAudioLanguageAsync(CurrentGameId, GameInstallPath);
+                    task = await _gameInstallService.StartUpdateAsync(CurrentGameId, GameInstallPath!, audio);
+                }
+                else
+                {
+                    task = await _gameInstallService.StartUpdateAsync(CurrentGameBiz, GameInstallPath!, AudioLanguage.None);
+                }
                 if (task is not null)
                 {
                     _gameInstallTask = task;
@@ -766,7 +840,7 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            _gameInstallTask ??= IsHoYoPlayGame && CurrentGameId is not null ? _gameInstallService.GetGameInstallTask(CurrentGameId) : null;
+            _gameInstallTask ??= _gameInstallService.GetGameInstallTask(CurrentGameBiz);
             if (_gameInstallTask is not null)
             {
                 if (_gameInstallTask.Operation is GameInstallOperation.Predownload)
@@ -783,7 +857,7 @@ public sealed partial class GameLauncherPage : PageBase
 
     private void OnGameInstallTaskStarted(object _, GameInstallTaskStartedMessage message)
     {
-        if (CurrentGameId is not null && message.InstallTask.GameId == CurrentGameId)
+        if ((CurrentGameId is not null && message.InstallTask.GameId == CurrentGameId) || (CurrentGameId is null && message.InstallTask.GameId.GameBiz == CurrentGameBiz))
         {
             _gameInstallTask = message.InstallTask;
             _dispatchTimer.Start();

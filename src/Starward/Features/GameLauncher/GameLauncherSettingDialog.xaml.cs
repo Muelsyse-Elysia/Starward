@@ -1,3 +1,5 @@
+// 文件说明：GameLauncherSettingDialog 对话框的代码后置，负责弹窗数据绑定、确认/取消和校验逻辑。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -7,7 +9,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Starward.Core;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
+using Starward.Features;
 using Starward.Features.Background;
 using Starward.Features.GameInstall;
 using Starward.Features.GameSelector;
@@ -48,6 +52,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     private readonly GamePackageService _gamePackageService = AppConfig.GetService<GamePackageService>();
 
     private readonly GameInstallService _gameInstallService = AppConfig.GetService<GameInstallService>();
+
+    private readonly HypergryphClient _hypergryphClient = AppConfig.GetService<HypergryphClient>();
 
 
     private readonly BackgroundService _backgroundService = AppConfig.GetService<BackgroundService>();
@@ -145,6 +151,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     private async void GameLauncherSettingDialog_Loaded(object sender, RoutedEventArgs e)
     {
         CurrentGameBiz = CurrentGameId?.GameBiz ?? CurrentGameBiz;
+        GameAnnouncementSettingVisibility = GameFeatureConfig.FromGameBiz(CurrentGameBiz).InGameNoticesWindow ? Visibility.Visible : Visibility.Collapsed;
         CheckCanRepairGame();
         await InitializeBasicInfoAsync();
         InitializeStartArgument();
@@ -204,9 +211,14 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     public string? GameSize { get; set => SetProperty(ref field, value); }
 
     /// <summary>
-    /// 是否可以卸载和修复
+    /// 是否可以卸载
     /// </summary>
-    public bool UninstallAndRepairEnabled { get; set => SetProperty(ref field, value); }
+    public Visibility UninstallEnabled { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    /// <summary>
+    /// 是否可以修复
+    /// </summary>
+    public Visibility RepairEnabled { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
 
     /// <summary>
     /// 是否启用公告
@@ -258,6 +270,9 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     } = AppConfig.StartGameWithCMD;
 
 
+    public Visibility GameAnnouncementSettingVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+
 
 
     private async Task InitializeBasicInfoAsync()
@@ -268,15 +283,18 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
             InstallPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
             GameSize = GetSize(InstallPath);
             bool storageRemoved = AppConfig.GetGameInstallPathRemovable(CurrentGameBiz) && !Directory.Exists(InstallPath);
-            if (CurrentGameId is not null && await _gameLauncherService.GetGameProcessAsync(CurrentGameId) is null)
+            if (GameLauncherService.CanInstallGamePackage(CurrentGameBiz)
+                && InstallPath != null
+                && !storageRemoved
+                && await GetGameProcessAsync() is null)
             {
-                UninstallAndRepairEnabled = InstallPath != null && !storageRemoved;
+                UninstallEnabled = Visibility.Visible;
             }
             else
             {
-                UninstallAndRepairEnabled = false;
+                UninstallEnabled = Visibility.Collapsed;
             }
-            UninstallAndRepairEnabled = GameLauncherService.CanRepairGame(CurrentGameBiz) && UninstallAndRepairEnabled;
+            RepairEnabled = GameLauncherService.CanRepairGame(CurrentGameBiz) ? UninstallEnabled : Visibility.Collapsed;
             await InitializeAudioLanguageAsync();
         }
         catch (Exception ex)
@@ -578,13 +596,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            if (CurrentGameId is null)
-            {
-                ShowUnsupportedFeatureMessage();
-                return;
-            }
             UninstallError = null;
-            if (await _gameLauncherService.GetGameProcessAsync(CurrentGameId) is not null)
+            if (await GetGameProcessAsync() is not null)
             {
                 UninstallError = Lang.LauncherPage_GameIsRunning;
                 await InitializeBasicInfoAsync();
@@ -592,13 +605,13 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
             }
             if (Directory.Exists(InstallPath))
             {
-                if (await _gameInstallService.StartUninstallAsync(CurrentGameId, InstallPath))
+                if (await _gameInstallService.StartUninstallAsync(CurrentGameBiz, InstallPath))
                 {
                     _logger.LogInformation("""
                         Uninstall game finished:
-                        GameId: {gameId} {gameBiz}
+                        GameBiz: {gameBiz}
                         InstallPath: {installPath}
-                        """, CurrentGameId.Id, CurrentGameId.GameBiz, InstallPath);
+                        """, CurrentGameBiz, InstallPath);
                     Grid_UninstallWarning.Visibility = Visibility.Collapsed;
                     WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
                     CheckCanRepairGame();
@@ -640,11 +653,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            if (CurrentGameId is null)
-            {
-                return;
-            }
-            if (_gameInstallService.GetGameInstallTask(CurrentGameId) is GameInstallContext task)
+            if (_gameInstallService.GetGameInstallTask(CurrentGameBiz) is GameInstallContext task)
             {
                 if (task.State is not GameInstallState.Stop or GameInstallState.Finish)
                 {
@@ -658,6 +667,14 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
         {
             _logger.LogError(ex, "Try stop game install task {GameBiz}", CurrentGameBiz);
         }
+    }
+
+
+    private async Task<System.Diagnostics.Process?> GetGameProcessAsync()
+    {
+        return CurrentGameId is not null
+            ? await _gameLauncherService.GetGameProcessAsync(CurrentGameId)
+            : await _gameLauncherService.GetGameProcessAsync(CurrentGameBiz);
     }
 
 
@@ -705,7 +722,14 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     public bool _EnableThirdPartyTool;
     partial void OnEnableThirdPartyToolChanged(bool value)
     {
-        AppConfig.SetEnableThirdPartyTool(CurrentGameBiz, value);
+        if (GameLauncherService.IsHypergryphGame(CurrentGameBiz))
+        {
+            AppConfig.SetEnableCustomLaunch(CurrentGameBiz, value);
+        }
+        else
+        {
+            AppConfig.SetEnableThirdPartyTool(CurrentGameBiz, value);
+        }
     }
 
 
@@ -728,7 +752,9 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     private void InitializeStartArgument()
     {
         _StartGameArgument = AppConfig.GetStartArgument(CurrentGameBiz);
-        _EnableThirdPartyTool = AppConfig.GetEnableThirdPartyTool(CurrentGameBiz);
+        _EnableThirdPartyTool = GameLauncherService.IsHypergryphGame(CurrentGameBiz)
+            ? AppConfig.GetEnableCustomLaunch(CurrentGameBiz)
+            : AppConfig.GetEnableThirdPartyTool(CurrentGameBiz);
         _ThirdPartyToolPath = GameLauncherService.GetThirdPartyToolPath(CurrentGameBiz);
         OnPropertyChanged(nameof(StartGameArgument));
         OnPropertyChanged(nameof(EnableThirdPartyTool));
@@ -1051,7 +1077,19 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            if (CurrentGameId is null || !GameLauncherService.CanCheckGamePackage(CurrentGameBiz))
+            if (!GameLauncherService.CanCheckGamePackage(CurrentGameBiz))
+            {
+                return;
+            }
+            if (HypergryphGameId.FromGameBiz(CurrentGameBiz) is HypergryphGameId hypergryphGameId)
+            {
+                HypergryphLatestGameInfo latest = await _hypergryphClient.GetLatestGameAsync(hypergryphGameId);
+                var hypergryphPackage = HypergryphGamePackageConverter.ToGamePackage(latest, HypergryphGamePackageConverter.CreateGameId(hypergryphGameId));
+                LatestVersion = hypergryphPackage.Main.Major!.Version;
+                LatestPackageGroups = GetGameResourcePackageGroups(hypergryphPackage.Main);
+                return;
+            }
+            if (CurrentGameId is null)
             {
                 return;
             }

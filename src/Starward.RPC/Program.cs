@@ -1,3 +1,5 @@
+// 文件说明：当前项目的进程入口，负责解析启动参数、注册命令或启动主运行流程。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -6,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Extensions.Http;
 using Serilog;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using Starward.RPC.Env;
 using Starward.RPC.GameInstall;
@@ -102,6 +105,7 @@ public static class RpcRunner
             });
             config.ConfigurePrimaryHttpMessageHandler(GetDefaultSocketsHttpHandler);
         });
+        builder.Services.AddHttpClient<HypergryphClient>().AddPolicyHandler(GetHttpRetryPolicy());
         builder.Services.AddHttpClient<HoYoPlayClient>().AddPolicyHandler(GetHttpRetryPolicy());
 
 
@@ -149,4 +153,3 @@ public static class RpcRunner
 
 
 }
-

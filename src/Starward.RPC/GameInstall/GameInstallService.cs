@@ -1,9 +1,12 @@
+// 文件说明：GameInstallService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Retry;
 using Starward.Core;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using Starward.RPC.Env;
 using System;
@@ -809,7 +812,12 @@ internal class GameInstallService
         {
             config["game_version"] = context.LatestGameVersion;
         }
-        if (context.GameId.GameBiz.Server is "cn")
+        if (HypergryphGameId.FromGameBiz(context.GameId.GameBiz) is HypergryphGameId hypergryphGameId)
+        {
+            config["channel"] = hypergryphGameId.Channel.ToString();
+            config["sub_channel"] = hypergryphGameId.SubChannel.ToString();
+        }
+        else if (context.GameId.GameBiz.Server is "cn")
         {
             config["channel"] = "1";
             config["sub_channel"] = "1";
@@ -852,5 +860,3 @@ internal class GameInstallService
 
 
 }
-
-

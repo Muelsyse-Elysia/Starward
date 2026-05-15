@@ -1,3 +1,5 @@
+// 文件说明：AppBackground XAML 控件的代码后置，负责交互事件和绑定状态。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using CommunityToolkit.WinUI.Helpers;
@@ -7,6 +9,7 @@ using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Codec;
 using Starward.Features.ViewHost;
@@ -91,6 +94,20 @@ public sealed partial class AppBackground : UserControl
     }
 
 
+    public GameBiz CurrentGameBiz
+    {
+        get; set
+        {
+            field = value;
+            if (CurrentGameId is null)
+            {
+                InitializeBackgroundImage();
+                _ = UpdateBackgroundAsync();
+            }
+        }
+    }
+
+
     public ImageSource? PlacehoderImageSource { get; set => SetProperty(ref field, value); }
 
     public ImageSource? BackgroundImageSource
@@ -118,7 +135,7 @@ public sealed partial class AppBackground : UserControl
     {
         try
         {
-            var file = CurrentGameId is null ? null : BackgroundService.GetCachedBackgroundFile(CurrentGameId);
+            var file = CurrentGameId is null ? BackgroundService.GetCachedBackgroundFile(CurrentGameBiz) : BackgroundService.GetCachedBackgroundFile(CurrentGameId);
             if (file != null)
             {
                 if (!BackgroundService.FileIsSupportedVideo(file))
@@ -138,7 +155,7 @@ public sealed partial class AppBackground : UserControl
             }
             else
             {
-                BackgroundImageSource = new BitmapImage(new Uri("ms-appx:///Assets/Image/UI_CutScene_1130320101A.png"));
+                BackgroundImageSource = new BitmapImage(BackgroundService.GetFallbackBackgroundImageUri(CurrentGameBiz));
             }
         }
         catch (Exception ex)
@@ -167,7 +184,10 @@ public sealed partial class AppBackground : UserControl
             if (CurrentGameId is null)
             {
                 DisposeVideoResource();
-                BackgroundImageSource = new BitmapImage(new Uri("ms-appx:///Assets/Image/UI_CutScene_1130320101A.png"));
+                string? file = BackgroundService.GetCachedBackgroundFile(CurrentGameBiz);
+                BackgroundImageSource = file is null || BackgroundService.FileIsSupportedVideo(file)
+                    ? new BitmapImage(BackgroundService.GetFallbackBackgroundImageUri(CurrentGameBiz))
+                    : new BitmapImage(new Uri(file));
                 return;
             }
             GameId gameId = CurrentGameId;

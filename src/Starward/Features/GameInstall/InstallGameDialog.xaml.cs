@@ -1,3 +1,5 @@
+// 文件说明：InstallGameDialog 对话框的代码后置，负责弹窗数据绑定、确认/取消和校验逻辑。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -7,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Starward.Core;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using Starward.Features.GameLauncher;
 using Starward.Features.HoYoPlay;
@@ -33,6 +36,8 @@ public sealed partial class InstallGameDialog : ContentDialog
 
     private readonly HoYoPlayService _hoYoPlayService = AppConfig.GetService<HoYoPlayService>();
 
+    private readonly HypergryphClient _hypergryphClient = AppConfig.GetService<HypergryphClient>();
+
     private readonly GameInstallService _gameInstallService = AppConfig.GetService<GameInstallService>();
 
 
@@ -45,13 +50,17 @@ public sealed partial class InstallGameDialog : ContentDialog
 
 
 
-    public GameId CurrentGameId { get; set; }
+    public GameId? CurrentGameId { get; set; }
+
+    public GameBiz CurrentGameBiz { get; set; }
+
+    private GameBiz GameBiz => CurrentGameId?.GameBiz ?? CurrentGameBiz;
 
 
 
     private void InstallGameDialog_Loaded(object sender, RoutedEventArgs e)
     {
-        if (CurrentGameId is null)
+        if (CurrentGameId is null && !GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
         {
             _logger.LogWarning("CurrentGameId is null.");
             this.Hide();
@@ -78,7 +87,7 @@ public sealed partial class InstallGameDialog : ContentDialog
             string? defaultFolder = AppConfig.DefaultGameInstallationPath;
             if (Directory.Exists(defaultFolder))
             {
-                SetInstallationPath(Path.GetFullPath(Path.Combine(defaultFolder, CurrentGameId.GameBiz)));
+                SetInstallationPath(Path.GetFullPath(Path.Combine(defaultFolder, GameBiz)));
                 return;
             }
             string baseFolder = "";
@@ -105,7 +114,7 @@ public sealed partial class InstallGameDialog : ContentDialog
                     baseFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Starward/Games");
                 }
             }
-            string target = Path.Combine(baseFolder, CurrentGameId.GameBiz);
+            string target = Path.Combine(baseFolder, GameBiz);
             if (Path.IsPathFullyQualified(target))
             {
                 SetInstallationPath(Path.GetFullPath(target));
@@ -123,10 +132,27 @@ public sealed partial class InstallGameDialog : ContentDialog
     {
         try
         {
-            GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(CurrentGameId);
+            if (HypergryphGameId.FromGameBiz(GameBiz) is HypergryphGameId hypergryphGameId)
+            {
+                HypergryphLatestGameInfo latest = await _hypergryphClient.GetLatestGameAsync(hypergryphGameId);
+                _gamePackage = HypergryphGamePackageConverter.ToGamePackage(latest, HypergryphGamePackageConverter.CreateGameId(hypergryphGameId));
+                ComputePackageSize();
+                CheckCanStartInstallation();
+                return;
+            }
+
+            if (CurrentGameId is null)
+            {
+                _logger.LogWarning("CurrentGameId is null.");
+                this.Hide();
+                return;
+            }
+            GameId gameId = CurrentGameId;
+
+            GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId);
             if (config is null)
             {
-                _logger.LogWarning("GameConfig of ({GameBiz}) is null.", CurrentGameId.GameBiz);
+                _logger.LogWarning("GameConfig of ({GameBiz}) is null.", gameId.GameBiz);
                 this.Hide();
                 return;
             }
@@ -136,13 +162,13 @@ public sealed partial class InstallGameDialog : ContentDialog
                 Segmented_SelectLanguage.Visibility = Visibility.Visible;
                 SetDefaultAudioPackage();
             }
-            if (GameFeatureConfig.FromGameId(CurrentGameId).SupportHardLink)
+            if (GameFeatureConfig.FromGameId(gameId).SupportHardLink)
             {
                 StackPanel_HardLink.Visibility = Visibility.Visible;
             }
             if (config.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK)
             {
-                var branch = await _hoYoPlayService.GetGameBranchAsync(CurrentGameId);
+                var branch = await _hoYoPlayService.GetGameBranchAsync(gameId);
                 if (branch is not null)
                 {
                     _gameSophonChunkBuild = await _hoYoPlayService.GetGameSophonChunkBuildAsync(branch, branch.Main);
@@ -150,7 +176,7 @@ public sealed partial class InstallGameDialog : ContentDialog
             }
             if (_gameSophonChunkBuild is null)
             {
-                _gamePackage = await _hoYoPlayService.GetGamePackageAsync(CurrentGameId);
+                _gamePackage = await _hoYoPlayService.GetGamePackageAsync(gameId);
             }
             ComputePackageSize();
             CheckCanStartInstallation();
@@ -224,7 +250,7 @@ public sealed partial class InstallGameDialog : ContentDialog
         {
             if (value)
             {
-                SetInstallationPath(Path.Combine(_selectPath, CurrentGameId.GameBiz));
+                SetInstallationPath(Path.Combine(_selectPath, GameBiz));
             }
             else
             {
@@ -333,7 +359,7 @@ public sealed partial class InstallGameDialog : ContentDialog
                 _selectPath = path;
                 if (AutomaticallyCreateSubfolderForInstall)
                 {
-                    path = Path.Combine(path, CurrentGameId.GameBiz);
+                    path = Path.Combine(path, GameBiz);
                 }
                 SetInstallationPath(path);
             }
@@ -392,12 +418,14 @@ public sealed partial class InstallGameDialog : ContentDialog
     {
         try
         {
-            GameInstallContext? task = await _gameInstallService.StartInstallAsync(CurrentGameId, InstallationPath, _audioLanguage);
+            GameInstallContext? task = CurrentGameId is not null
+                ? await _gameInstallService.StartInstallAsync(CurrentGameId, InstallationPath, _audioLanguage)
+                : await _gameInstallService.StartInstallAsync(GameBiz, InstallationPath, _audioLanguage);
             if (task is not null && task.State is not GameInstallState.Stop and not GameInstallState.Error)
             {
-                GameLauncherService.ChangeGameInstallPath(CurrentGameId, InstallationPath);
+                GameLauncherService.ChangeGameInstallPath(GameBiz, InstallationPath);
                 WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
-                if (_selectPath is not null && InstallationPath.EndsWith(CurrentGameId.GameBiz))
+                if (_selectPath is not null && InstallationPath.EndsWith(GameBiz))
                 {
                     AppConfig.DefaultGameInstallationPath = _selectPath;
                 }

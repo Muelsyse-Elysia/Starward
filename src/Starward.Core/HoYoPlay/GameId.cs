@@ -1,3 +1,5 @@
+// 文件说明：GameId HoYoPlay 元数据模型或客户端逻辑，描述游戏、资源、包体或启动器内容。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Starward.Core.JsonConverter;
 using System.Text.Json.Serialization;
 
@@ -37,6 +39,8 @@ public class GameId : IEquatable<GameId>
             GameBiz.nap_cn => new GameId { Id = "x6znKlJ0xK", GameBiz = "nap_cn" },
             GameBiz.nap_global => new GameId { Id = "U5hbdsT9W7", GameBiz = "nap_global" },
             GameBiz.nap_bilibili => new GameId { Id = "HXAFlmYa17", GameBiz = "nap_bilibili" },
+            GameBiz.arknights_cn or GameBiz.arknights_global or GameBiz.arknights_bilibili => null,
+            GameBiz.endfield_cn or GameBiz.endfield_global or GameBiz.endfield_bilibili => null,
             _ => null,
         };
     }

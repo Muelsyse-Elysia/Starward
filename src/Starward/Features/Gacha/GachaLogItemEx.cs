@@ -1,6 +1,9 @@
+// 文件说明：GachaLogItemEx 属于 Features 功能模块，承担该模块的界面、模型或业务辅助职责。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using Starward.Core.Gacha;
+using Starward.Core.Gacha.Arknights;
 using Starward.Core.Gacha.Genshin;
 using Starward.Core.Gacha.StarRail;
 using Starward.Core.Gacha.ZZZ;
@@ -25,7 +28,25 @@ public partial class GachaLogItemEx : GachaLogItem
 
     public string Icon { get; set; }
 
-    public double Progress => (double)Pity / ((GachaType is GenshinGachaType.WeaponEventWish or StarRailGachaType.LightConeEventWarp or ZZZGachaType.WEngineChannel) ? 80 : 90) * 100;
+    public double Progress => (double)Pity / (GachaType switch
+    {
+        GenshinGachaType.WeaponEventWish or StarRailGachaType.LightConeEventWarp or ZZZGachaType.WEngineChannel => 80,
+        ArknightsGachaType.LimitedHeadhunting or ArknightsGachaType.StandardHeadhunting or ArknightsGachaType.KernelHeadhunting => 99,
+        _ => 90,
+    }) * 100;
+
+
+    public string? PoolName { get; set; }
+
+    public bool IsGroupHeader { get; set; }
+
+    public string? GroupHeaderText { get; set; }
+
+    public long Position { get; set; }
+
+    public long GachaTs { get; set; }
+
+    public bool IsNew { get; set; }
 
 
     public bool IsPointerIn { get; set => SetProperty(ref field, value); }

@@ -1,3 +1,5 @@
+// 文件说明：GachaLogService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Dapper;
 using Microsoft.Extensions.Logging;
 using MiniExcelLibs;
@@ -40,7 +42,7 @@ internal abstract class GachaLogService
 
     protected abstract List<GachaLogItemEx> GetGachaLogItemsByQueryType(IEnumerable<GachaLogItemEx> items, IGachaType type);
 
-    public IReadOnlyCollection<IGachaType> QueryGachaTypes => _client.QueryGachaTypes;
+    public virtual IReadOnlyCollection<IGachaType> QueryGachaTypes => _client.QueryGachaTypes;
 
 
 
@@ -51,6 +53,7 @@ internal abstract class GachaLogService
             GameBiz.hk4e => Lang.GachaLogService_WishRecords,
             GameBiz.hkrpg => Lang.GachaLogService_WarpRecords,
             GameBiz.nap => Lang.GachaLogService_SignalSearchRecords,
+            GameBiz.arknights => Lang.GachaLogService_HeadhuntingRecords,
             _ => ""
         };
     }

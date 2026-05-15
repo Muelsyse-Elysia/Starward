@@ -59,6 +59,24 @@ namespace Starward.Language {
                 resourceCulture = value;
             }
         }
+
+        /// <summary>
+        ///   查找类似 Captured credentials for UID {0}. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaCredentialWindow_CapturedUid {
+            get {
+                return ResourceManager.GetString("ArknightsGachaCredentialWindow_CapturedUid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Log in to Hypergryph Account Center and open headhunting records. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaCredentialWindow_OpenHeadhuntingRecords {
+            get {
+                return ResourceManager.GetString("ArknightsGachaCredentialWindow_OpenHeadhuntingRecords", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   查找类似 Updated to the latest version. 的本地化字符串。
@@ -120,6 +138,15 @@ namespace Starward.Language {
         public static string AboutSettingPage_VerifyFileIntegrity {
             get {
                 return ResourceManager.GetString("AboutSettingPage_VerifyFileIntegrity", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Import {0} headhunting record(s) successfully. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportHeadhuntingRecordsSuccessfully {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportHeadhuntingRecordsSuccessfully", resourceCulture);
             }
         }
         
@@ -2014,6 +2041,24 @@ namespace Starward.Language {
                 return ResourceManager.GetString("GachaLogPage_AuthkeyTimeoutAlwaysOccurs", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   查找类似 Requires the current account token and role token from Hypergryph Account Center. Tokens are only used for this sync and are not saved locally. Official headhunting records only include the last 90 days, and results may be delayed by about 30 minutes. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ArknightsCredentialsDescription {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ArknightsCredentialsDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Please enter x-account-token and x-role-token. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ArknightsTokensRequired {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ArknightsTokensRequired", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   查找类似 Cannot find saved URL of UID {0}. 的本地化字符串。
@@ -2158,6 +2203,33 @@ namespace Starward.Language {
                 return ResourceManager.GetString("GachaLogPage_InputURL", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   查找类似 Please enter a valid Arknights UID. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_InvalidArknightsUid {
+            get {
+                return ResourceManager.GetString("GachaLogPage_InvalidArknightsUid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Manual token sync all 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_InputAllArknightsCredentials {
+            get {
+                return ResourceManager.GetString("GachaLogPage_InputAllArknightsCredentials", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Manual token sync 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_InputArknightsCredentials {
+            get {
+                return ResourceManager.GetString("GachaLogPage_InputArknightsCredentials", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   查找类似 Language 的本地化字符串。
@@ -2284,6 +2356,33 @@ namespace Starward.Language {
                 return ResourceManager.GetString("GachaLogPage_SyncAllFromHoYoLAB", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   查找类似 Sync all from Hypergryph Account Center 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_SyncAllFromArknights {
+            get {
+                return ResourceManager.GetString("GachaLogPage_SyncAllFromArknights", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Sync Arknights headhunting records 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_SyncArknightsGachaRecords {
+            get {
+                return ResourceManager.GetString("GachaLogPage_SyncArknightsGachaRecords", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Sync from Hypergryph Account Center 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_SyncFromArknights {
+            get {
+                return ResourceManager.GetString("GachaLogPage_SyncFromArknights", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   查找类似 Sync from HoYoLAB (Experimental) 的本地化字符串。
@@ -2372,6 +2471,15 @@ namespace Starward.Language {
         public static string GachaLogService_GettingUid {
             get {
                 return ResourceManager.GetString("GachaLogService_GettingUid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Headhunting Records 的本地化字符串。
+        /// </summary>
+        public static string GachaLogService_HeadhuntingRecords {
+            get {
+                return ResourceManager.GetString("GachaLogService_HeadhuntingRecords", resourceCulture);
             }
         }
         
@@ -2516,6 +2624,15 @@ namespace Starward.Language {
         public static string GameLauncher_ArknightsUnsupportedFeatures {
             get {
                 return ResourceManager.GetString("GameLauncher_ArknightsUnsupportedFeatures", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Installation and updates for this channel are not supported yet. You can configure a custom launcher executable. 的本地化字符串。
+        /// </summary>
+        public static string GameLauncher_HypergryphUnsupportedFeatures {
+            get {
+                return ResourceManager.GetString("GameLauncher_HypergryphUnsupportedFeatures", resourceCulture);
             }
         }
 

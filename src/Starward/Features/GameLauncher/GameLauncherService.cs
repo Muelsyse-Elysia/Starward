@@ -1,5 +1,8 @@
+// 文件说明：GameLauncherService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Extensions.Logging;
 using Starward.Core;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using Starward.Features.GameSetting;
 using Starward.Features.HoYoPlay;
@@ -24,15 +27,18 @@ internal partial class GameLauncherService
 
     private readonly HoYoPlayService _hoYoPlayService;
 
+    private readonly HypergryphClient _hypergryphClient;
+
     private readonly PlayTimeService _playTimeService;
 
     private readonly GameAuthLoginService _gameAuthLoginService;
 
 
-    public GameLauncherService(ILogger<GameLauncherService> logger, HoYoPlayService hoYoPlayService, PlayTimeService playTimeService, GameAuthLoginService gameAuthLoginService)
+    public GameLauncherService(ILogger<GameLauncherService> logger, HoYoPlayService hoYoPlayService, HypergryphClient hypergryphClient, PlayTimeService playTimeService, GameAuthLoginService gameAuthLoginService)
     {
         _logger = logger;
         _hoYoPlayService = hoYoPlayService;
+        _hypergryphClient = hypergryphClient;
         _playTimeService = playTimeService;
         _gameAuthLoginService = gameAuthLoginService;
     }
@@ -48,42 +54,60 @@ internal partial class GameLauncherService
 
     public static bool IsArknights(GameBiz gameBiz)
     {
-        return gameBiz.Value is GameBiz.arknights_cn;
+        return gameBiz.Game is GameBiz.arknights;
+    }
+
+
+    public static bool IsHypergryphGame(GameBiz gameBiz)
+    {
+        return HypergryphGameId.IsKnownGameBiz(gameBiz);
+    }
+
+
+    private static HypergryphGameId? GetHypergryphGameId(GameBiz gameBiz)
+    {
+        return HypergryphGameId.FromGameBiz(gameBiz);
     }
 
 
 
     public static bool CanCheckGamePackage(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz);
+        return IsHoYoPlayGame(gameBiz) || GetHypergryphGameId(gameBiz)?.HasVerifiedPackageViewContract is true;
+    }
+
+
+    public static bool CanInstallGamePackage(GameBiz gameBiz)
+    {
+        return IsHoYoPlayGame(gameBiz) || GetHypergryphGameId(gameBiz)?.HasVerifiedPackageContract is true;
     }
 
 
 
     public static bool CanRepairGame(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz);
+        return IsHoYoPlayGame(gameBiz) || GetHypergryphGameId(gameBiz)?.HasVerifiedRepairContract is true;
     }
 
 
 
     public static bool CanPreDownloadGame(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz);
+        return IsHoYoPlayGame(gameBiz) || GetHypergryphGameId(gameBiz)?.HasVerifiedPredownloadContract is true;
     }
 
 
 
     public static bool CanDirectLaunchGame(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz) || AppConfig.GetEnableThirdPartyTool(gameBiz);
+        return IsHoYoPlayGame(gameBiz) || (IsHypergryphGame(gameBiz) && AppConfig.GetEnableCustomLaunch(gameBiz));
     }
 
 
 
     public static string? GetUnsupportedGameFeatureMessage(GameBiz gameBiz)
     {
-        return IsArknights(gameBiz) ? Lang.GameLauncher_ArknightsUnsupportedFeatures : null;
+        return IsHypergryphGame(gameBiz) ? Lang.GameLauncher_HypergryphUnsupportedFeatures : null;
     }
 
 
@@ -139,8 +163,20 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetGameInstallPath(GameId gameId, out bool storageRemoved)
     {
+        return GetGameInstallPath(gameId.GameBiz, out storageRemoved);
+    }
+
+
+    /// <summary>
+    /// 游戏安装目录，为空时未找到
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <param name="storageRemoved">可移动存储设备已移除</param>
+    /// <returns></returns>
+    public static string? GetGameInstallPath(GameBiz gameBiz, out bool storageRemoved)
+    {
         storageRemoved = false;
-        var path = AppConfig.GetGameInstallPath(gameId.GameBiz);
+        var path = AppConfig.GetGameInstallPath(gameBiz);
         if (string.IsNullOrWhiteSpace(path))
         {
             return null;
@@ -150,14 +186,14 @@ internal partial class GameLauncherService
         {
             return path;
         }
-        else if (AppConfig.GetGameInstallPathRemovable(gameId.GameBiz))
+        else if (AppConfig.GetGameInstallPathRemovable(gameBiz))
         {
             storageRemoved = true;
             return path;
         }
         else
         {
-            ChangeGameInstallPath(gameId, null);
+            ChangeGameInstallPath(gameBiz, null);
             return null;
         }
     }
@@ -248,6 +284,27 @@ internal partial class GameLauncherService
     }
 
 
+    /// <summary>
+    /// 最新游戏版本
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <returns></returns>
+    public async Task<(Version? Latest, Version? Predownload)> GetLatestGameVersionAsync(GameBiz gameBiz)
+    {
+        if (GetHypergryphGameId(gameBiz) is HypergryphGameId hypergryphGameId)
+        {
+            HypergryphLatestGameInfo latest = await _hypergryphClient.GetLatestGameAsync(hypergryphGameId);
+            _ = Version.TryParse(latest.Version, out Version? latestVersion);
+            return (latestVersion, null);
+        }
+        if (GameId.FromGameBiz(gameBiz) is GameId gameId)
+        {
+            return await GetLatestGameVersionAsync(gameId);
+        }
+        throw new ArgumentOutOfRangeException(nameof(gameBiz), $"Unknown game ({gameBiz}).");
+    }
+
+
 
 
     /// <summary>
@@ -279,6 +336,7 @@ internal partial class GameLauncherService
         {
             GameBiz.hk4e_cn or GameBiz.hk4e_bilibili => "YuanShen.exe",
             GameBiz.hk4e_global => "GenshinImpact.exe",
+            GameBiz.arknights_cn => "Arknights.exe",
             _ => gameBiz.Game switch
             {
                 GameBiz.hkrpg => "StarRail.exe",
@@ -310,6 +368,25 @@ internal partial class GameLauncherService
     }
 
 
+    /// <summary>
+    /// 游戏进程文件是否存在
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <param name="installPath"></param>
+    /// <returns></returns>
+    public Task<bool> IsGameExeExistsAsync(GameBiz gameBiz, string? installPath = null)
+    {
+        installPath ??= GetGameInstallPath(gameBiz);
+        string? name = GetGameExeName(gameBiz);
+        if (!string.IsNullOrWhiteSpace(installPath) && !string.IsNullOrWhiteSpace(name))
+        {
+            var exe = Path.Join(installPath, name);
+            return Task.FromResult(File.Exists(exe));
+        }
+        return Task.FromResult(false);
+    }
+
+
 
     /// <summary>
     /// 获取游戏进程
@@ -321,6 +398,25 @@ internal partial class GameLauncherService
         int currentSessionId = Process.GetCurrentProcess().SessionId;
         var name = (await GetGameExeNameAsync(gameId)).Replace(".exe", "");
         return Process.GetProcessesByName(name).Where(x => x.SessionId == currentSessionId && !IsProcessPending(x)).FirstOrDefault();
+    }
+
+
+    /// <summary>
+    /// 获取游戏进程
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <returns></returns>
+    public Task<Process?> GetGameProcessAsync(GameBiz gameBiz)
+    {
+        string? exeName = GetGameExeName(gameBiz);
+        if (string.IsNullOrWhiteSpace(exeName))
+        {
+            return Task.FromResult<Process?>(null);
+        }
+        int currentSessionId = Process.GetCurrentProcess().SessionId;
+        string name = exeName.Replace(".exe", "");
+        Process? process = Process.GetProcessesByName(name).Where(x => x.SessionId == currentSessionId && !IsProcessPending(x)).FirstOrDefault();
+        return Task.FromResult(process);
     }
 
 
@@ -362,22 +458,53 @@ internal partial class GameLauncherService
         const int ERROR_CANCELLED = 0x000004C7;
         try
         {
-            string? exe = GetThirdPartyToolPath(gameBiz);
+            if (await GetGameProcessAsync(gameBiz) is Process existingProcess)
+            {
+                throw new Exception($"Game is running: {existingProcess.ProcessName}.exe ({existingProcess.Id}).");
+            }
+
+            string? exe = null, arg = null, verb = null;
+            string? installPath = GetGameInstallPath(gameBiz);
+            string? exeName = GetGameExeName(gameBiz);
+            bool thirdPartyTool = false;
+            if (!string.IsNullOrWhiteSpace(installPath) && !string.IsNullOrWhiteSpace(exeName))
+            {
+                string gameExe = Path.Join(installPath, exeName);
+                if (File.Exists(gameExe))
+                {
+                    exe = gameExe;
+                }
+            }
             if (string.IsNullOrWhiteSpace(exe))
             {
-                _logger.LogWarning("Third party tool not found for game: {GameBiz}", gameBiz);
-                throw new FileNotFoundException("Third party tool not found", gameBiz);
+                if (AppConfig.GetEnableCustomLaunch(gameBiz))
+                {
+                    exe = GetThirdPartyToolPath(gameBiz);
+                    if (!string.IsNullOrWhiteSpace(exe))
+                    {
+                        thirdPartyTool = true;
+                        verb = Path.GetExtension(exe) is ".exe" or ".bat" ? "runas" : "";
+                    }
+                }
             }
-            string? arg = AppConfig.GetStartArgument(gameBiz)?.Trim();
-            string? verb = Path.GetExtension(exe) is ".exe" or ".bat" ? "runas" : "";
-            if (AppConfig.StartGameWithCMD)
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                _logger.LogWarning("Game exe or third party tool not found for game: {GameBiz}", gameBiz);
+                throw new FileNotFoundException("Game exe or third party tool not found", gameBiz);
+            }
+            arg = AppConfig.GetStartArgument(gameBiz)?.Trim();
+            if (AppConfig.GetUsePopupWindow(gameBiz))
+            {
+                arg += " -popupwindow";
+            }
+            if (!thirdPartyTool && AppConfig.StartGameWithCMD)
             {
                 arg = $"""/c start "" /d "{Path.GetDirectoryName(exe)}" "{exe}" {arg}""";
                 exe = "cmd.exe";
                 verb = null;
             }
             _logger.LogInformation("Start game ({biz})\r\npath: {exe}\r\narg: {arg}", gameBiz, exe, arg);
-            return Process.Start(new ProcessStartInfo
+            Process? process = Process.Start(new ProcessStartInfo
             {
                 FileName = exe,
                 Arguments = arg,
@@ -385,6 +512,16 @@ internal partial class GameLauncherService
                 Verb = verb,
                 WorkingDirectory = Path.GetDirectoryName(exe),
             });
+            if (process is not null && GameId.FromGameBiz(gameBiz) is null)
+            {
+                GameId gameId = new() { Id = gameBiz.Value, GameBiz = gameBiz };
+                if (thirdPartyTool || AppConfig.StartGameWithCMD)
+                {
+                    return await _playTimeService.StartProcessToLogAsync(gameId);
+                }
+                await _playTimeService.StartProcessToLogAsync(gameId, process.Id);
+            }
+            return process;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == ERROR_CANCELLED)
         {
@@ -580,7 +717,7 @@ internal partial class GameLauncherService
 
     public static string? GetThirdPartyToolPath(GameBiz gameBiz)
     {
-        string? path = AppConfig.GetThirdPartyToolPath(gameBiz);
+        string? path = IsHypergryphGame(gameBiz) ? AppConfig.GetCustomLaunchExecutablePath(gameBiz) : AppConfig.GetThirdPartyToolPath(gameBiz);
         if (!string.IsNullOrWhiteSpace(path))
         {
             path = GetFullPathIfRelativePath(path);
@@ -591,7 +728,14 @@ internal partial class GameLauncherService
         }
         else
         {
-            AppConfig.SetThirdPartyToolPath(gameBiz, null);
+            if (IsHypergryphGame(gameBiz))
+            {
+                AppConfig.SetCustomLaunchExecutablePath(gameBiz, null);
+            }
+            else
+            {
+                AppConfig.SetThirdPartyToolPath(gameBiz, null);
+            }
             return null;
         }
     }
@@ -614,12 +758,26 @@ internal partial class GameLauncherService
         {
             path = Path.GetFullPath(path);
             string relativePath = GetRelativePathIfInRemovableStorage(path, out bool removable);
-            AppConfig.SetThirdPartyToolPath(gameBiz, relativePath);
+            if (IsHypergryphGame(gameBiz))
+            {
+                AppConfig.SetCustomLaunchExecutablePath(gameBiz, relativePath);
+            }
+            else
+            {
+                AppConfig.SetThirdPartyToolPath(gameBiz, relativePath);
+            }
         }
         else
         {
             path = null;
-            AppConfig.SetThirdPartyToolPath(gameBiz, null);
+            if (IsHypergryphGame(gameBiz))
+            {
+                AppConfig.SetCustomLaunchExecutablePath(gameBiz, null);
+            }
+            else
+            {
+                AppConfig.SetThirdPartyToolPath(gameBiz, null);
+            }
         }
         return path;
     }

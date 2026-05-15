@@ -1,6 +1,9 @@
+// 文件说明：GameInstallService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using Starward.Core;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using Starward.Features.GameLauncher;
 using Starward.Features.RPC;
@@ -51,6 +54,12 @@ internal class GameInstallService
     public GameInstallContext? GetGameInstallTask(GameId gameId)
     {
         return _tasks.GetValueOrDefault(gameId);
+    }
+
+
+    public GameInstallContext? GetGameInstallTask(GameBiz gameBiz)
+    {
+        return _tasks.GetValueOrDefault(GetInstallTaskGameId(gameBiz));
     }
 
 
@@ -214,6 +223,12 @@ internal class GameInstallService
     }
 
 
+    public async Task<GameInstallContext?> StartInstallAsync(GameBiz gameBiz, string installPath, AudioLanguage audioLanguage)
+    {
+        return await StartOrContinueTaskAsync(GameInstallOperation.Install, GetInstallTaskGameId(gameBiz), installPath, audioLanguage);
+    }
+
+
 
     public async Task<GameInstallContext?> StartPredownloadAsync(GameId gameId, string installPath, AudioLanguage audioLanguage)
     {
@@ -225,6 +240,12 @@ internal class GameInstallService
     public async Task<GameInstallContext?> StartUpdateAsync(GameId gameId, string installPath, AudioLanguage audioLanguage)
     {
         return await StartOrContinueTaskAsync(GameInstallOperation.Update, gameId, installPath, audioLanguage);
+    }
+
+
+    public async Task<GameInstallContext?> StartUpdateAsync(GameBiz gameBiz, string installPath, AudioLanguage audioLanguage)
+    {
+        return await StartOrContinueTaskAsync(GameInstallOperation.Update, GetInstallTaskGameId(gameBiz), installPath, audioLanguage);
     }
 
 
@@ -266,6 +287,20 @@ internal class GameInstallService
             _logger.LogInformation("RPC server is not running, can't start game install task ({GameBiz}, {Operation}).", gameId.GameBiz, operation);
             return null;
         }
+    }
+
+
+    private static GameId GetInstallTaskGameId(GameBiz gameBiz)
+    {
+        if (GameId.FromGameBiz(gameBiz) is GameId gameId)
+        {
+            return gameId;
+        }
+        if (HypergryphGameId.FromGameBiz(gameBiz) is HypergryphGameId hypergryphGameId)
+        {
+            return HypergryphGamePackageConverter.CreateGameId(hypergryphGameId);
+        }
+        throw new ArgumentOutOfRangeException(nameof(gameBiz), $"Unknown game ({gameBiz}).");
     }
 
 
@@ -329,21 +364,33 @@ internal class GameInstallService
 
     public async Task<bool> StartUninstallAsync(GameId gameId, string installPath)
     {
+        return await StartUninstallAsync(gameId.GameBiz, gameId.Id, installPath);
+    }
+
+
+    public async Task<bool> StartUninstallAsync(GameBiz gameBiz, string installPath)
+    {
+        return await StartUninstallAsync(gameBiz, GetInstallTaskGameId(gameBiz).Id, installPath);
+    }
+
+
+    private async Task<bool> StartUninstallAsync(GameBiz gameBiz, string gameId, string installPath)
+    {
         if (await _rpcService.EnsureRpcServerRunningAsync())
         {
             _logger.LogInformation("""
                 Start uninstall game:
                 GameId: {gameId} {gameBiz}
                 InstallPath: {installPath}
-                """, gameId.Id, gameId.GameBiz, installPath);
+                """, gameId, gameBiz, installPath);
             var request = new UninstallGameRequest
             {
-                GameBiz = gameId.GameBiz,
-                GameId = gameId.Id,
+                GameBiz = gameBiz,
+                GameId = gameId,
                 InstallPath = installPath,
                 UserDataFolder = AppConfig.UserDataFolder,
                 ScreenshotFolder = AppConfig.ScreenshotFolder,
-                GameExeName = GameLauncherService.GetGameExeName(gameId.GameBiz),
+                GameExeName = GameLauncherService.GetGameExeName(gameBiz),
             };
             var response = await _gameInstallerClient.UninstallGameAsync(request);
             if (response.Success)

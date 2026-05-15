@@ -1,3 +1,5 @@
+// 文件说明：GachaLogPage 页面的代码后置，负责数据加载、事件处理和界面状态同步。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -10,6 +12,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Core.Gacha;
+using Starward.Core.Gacha.Arknights;
 using Starward.Core.GameRecord;
 using Starward.Features.Gacha.UIGF;
 using Starward.Features.GameLauncher;
@@ -41,7 +44,7 @@ public sealed partial class GachaLogPage : PageBase
     private readonly GameRecordService _gameRecordService = AppConfig.GetService<GameRecordService>();
 
 
-    private GachaLogService _gachaLogService;
+    private GachaLogService _gachaLogService = null!;
 
 
 
@@ -86,6 +89,18 @@ public sealed partial class GachaLogPage : PageBase
                 MenuFlyoutItem_SyncFromHoYoLABAll.Visibility = Visibility.Visible;
             }
         }
+        if (CurrentGameBiz.Value == GameBiz.arknights_cn)
+        {
+            EnableArknightsGachaItemStats = true;
+            _gachaLogService = AppConfig.GetService<ArknightsGachaService>();
+            Image_Emoji.Source = new BitmapImage(new Uri("ms-appx:///Assets/Image/icon_arknights.jpg"));
+            MenuFlyoutItem_CloudGame.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_InputUrl.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_SyncFromArknightsWeb.Visibility = Visibility.Visible;
+            MenuFlyoutItem_SyncFromArknightsWebAll.Visibility = Visibility.Visible;
+            MenuFlyoutItem_SyncFromArknights.Visibility = Visibility.Visible;
+            MenuFlyoutItem_SyncFromArknightsAll.Visibility = Visibility.Visible;
+        }
         if (CurrentGameBiz.IsGlobalServer())
         {
             MenuFlyoutItem_CloudGame.Visibility = Visibility.Collapsed;
@@ -95,8 +110,12 @@ public sealed partial class GachaLogPage : PageBase
 
     public bool IsZZZGachaStatsCardVisible { get; set => SetProperty(ref field, value); }
 
+    public bool IsGachaLogSupported { get; set => SetProperty(ref field, value); } = true;
+
 
     public string GachaTypeText { get; set => SetProperty(ref field, value); }
+
+    public string EmptyMessage { get; set => SetProperty(ref field, value); } = Lang.GachaLogPage_NoGachaRecords;
 
 
     public ObservableCollection<long> UidList { get; set => SetProperty(ref field, value); }
@@ -116,6 +135,11 @@ public sealed partial class GachaLogPage : PageBase
     protected override async void OnLoaded()
     {
         await Task.Delay(16);
+        if (!IsGachaLogSupported)
+        {
+            StackPanel_Emoji.Visibility = Visibility.Visible;
+            return;
+        }
         WeakReferenceMessenger.Default.Register<UpdateGachaLogMessage>(this, (s, m) =>
         {
             if (m.GameBiz == CurrentGameBiz)
@@ -231,6 +255,8 @@ public sealed partial class GachaLogPage : PageBase
     public bool EnableStarRailGachaItemStats { get; set => SetProperty(ref field, value); }
 
     public bool EnableZZZGachaItemStats { get; set => SetProperty(ref field, value); }
+
+    public bool EnableArknightsGachaItemStats { get; set => SetProperty(ref field, value); }
 
     public List<GachaBanner> GachaBanners { get; set => SetProperty(ref field, value); }
 
@@ -435,6 +461,11 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
+            if (CurrentGameBiz.Value == GameBiz.arknights_cn)
+            {
+                await SyncFromArknightsWebAsync(param);
+                return;
+            }
             string? url = null;
             if (param is "cache")
             {
@@ -452,7 +483,7 @@ public sealed partial class GachaLogPage : PageBase
             }
             else
             {
-                var path = GameLauncherService.GetGameInstallPath(CurrentGameId);
+                var path = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
                 if (!Directory.Exists(path))
                 {
                     // 游戏未安装
@@ -739,6 +770,171 @@ public sealed partial class GachaLogPage : PageBase
     }
 
 
+    [RelayCommand]
+    private async Task SyncFromArknightsAsync(string? param = null)
+    {
+        try
+        {
+            if (_gachaLogService is not ArknightsGachaService arknightsGachaService)
+            {
+                throw new InvalidOperationException($"Current gacha service type is {_gachaLogService.GetType().Name}.");
+            }
+            var credentials = await InputArknightsCredentialsAsync();
+            if (credentials is null)
+            {
+                return;
+            }
+            await SyncFromArknightsAsync(arknightsGachaService, credentials, param is "all");
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("Sync Arknights gacha record canceled");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Sync Arknights gacha record");
+            InAppToast.MainWindow?.Error(ex);
+        }
+    }
+
+
+    [RelayCommand]
+    private async Task SyncFromArknightsWebAsync(string? param = null)
+    {
+        try
+        {
+            if (_gachaLogService is not ArknightsGachaService arknightsGachaService)
+            {
+                throw new InvalidOperationException($"Current gacha service type is {_gachaLogService.GetType().Name}.");
+            }
+            var credentials = await CaptureArknightsCredentialsFromWebAsync();
+            if (credentials is null)
+            {
+                return;
+            }
+            AppConfig.SetArknightsGachaUid(credentials.Uid);
+            await SyncFromArknightsAsync(arknightsGachaService, credentials, param is "all");
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("Sync Arknights gacha record canceled");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Sync Arknights gacha record from webview");
+            InAppToast.MainWindow?.Error(ex);
+        }
+    }
+
+
+    private async Task SyncFromArknightsAsync(ArknightsGachaService arknightsGachaService, ArknightsGachaCredentials credentials, bool all)
+    {
+        var cancelSource = new CancellationTokenSource();
+        var button = new Button
+        {
+            Content = Lang.Common_Cancel,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        var infoBar = new InfoBar
+        {
+            Severity = InfoBarSeverity.Informational,
+            Background = Application.Current.Resources["CustomAcrylicBrush"] as Brush,
+            ActionButton = button,
+        };
+        button.Click += (_, _) =>
+        {
+            cancelSource.Cancel();
+            infoBar.Message = Lang.GachaLogPage_OperationCanceled;
+            infoBar.ActionButton = null;
+        };
+        InAppToast.MainWindow?.Show(infoBar);
+        var progress = new Progress<string>((str) => infoBar.Message = str);
+        var uid = await arknightsGachaService.GetGachaLogByAccountCenterAsync(credentials, all, progress, cancelSource.Token);
+        infoBar.Title = $"Uid {uid}";
+        infoBar.Severity = InfoBarSeverity.Success;
+        infoBar.ActionButton = null;
+        Initialize();
+        SelectUid = uid;
+        UpdateGachaTypeStats(uid);
+    }
+
+
+    private static Task<ArknightsGachaCredentials?> CaptureArknightsCredentialsFromWebAsync()
+    {
+        var tcs = new TaskCompletionSource<ArknightsGachaCredentials?>();
+        var window = new ArknightsGachaCredentialWindow();
+        window.CredentialsCaptured += (_, credentials) => tcs.TrySetResult(credentials);
+        window.Closed += (_, _) => tcs.TrySetResult(null);
+        window.Activate();
+        return tcs.Task;
+    }
+
+
+    private async Task<ArknightsGachaCredentials?> InputArknightsCredentialsAsync()
+    {
+        var uidBox = new TextBox
+        {
+            Header = "UID",
+            Text = AppConfig.GetArknightsGachaUid() is long savedUid and > 0 ? savedUid.ToString() : "",
+        };
+        var accountTokenBox = new PasswordBox
+        {
+            Header = "x-account-token",
+            PasswordRevealMode = PasswordRevealMode.Peek,
+        };
+        var roleTokenBox = new PasswordBox
+        {
+            Header = "x-role-token",
+            PasswordRevealMode = PasswordRevealMode.Peek,
+        };
+        var panel = new StackPanel
+        {
+            MinWidth = 480,
+            Spacing = 8,
+        };
+        panel.Children.Add(new TextBlock
+        {
+            Text = Lang.GachaLogPage_ArknightsCredentialsDescription,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+        });
+        panel.Children.Add(uidBox);
+        panel.Children.Add(accountTokenBox);
+        panel.Children.Add(roleTokenBox);
+        var dialog = new ContentDialog
+        {
+            Title = Lang.GachaLogPage_SyncArknightsGachaRecords,
+            Content = panel,
+            PrimaryButtonText = Lang.Common_Confirm,
+            SecondaryButtonText = Lang.Common_Cancel,
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = this.XamlRoot,
+        };
+        if (await dialog.ShowAsync() is not ContentDialogResult.Primary)
+        {
+            return null;
+        }
+        if (!long.TryParse(uidBox.Text, out long uid) || uid <= 0)
+        {
+            InAppToast.MainWindow?.Warning(null, Lang.GachaLogPage_InvalidArknightsUid);
+            return null;
+        }
+        if (string.IsNullOrWhiteSpace(accountTokenBox.Password) || string.IsNullOrWhiteSpace(roleTokenBox.Password))
+        {
+            InAppToast.MainWindow?.Warning(null, Lang.GachaLogPage_ArknightsTokensRequired);
+            return null;
+        }
+
+        AppConfig.SetArknightsGachaUid(uid);
+        return new ArknightsGachaCredentials
+        {
+            Uid = uid,
+            AccountToken = accountTokenBox.Password,
+            RoleToken = roleTokenBox.Password,
+        };
+    }
+
+
 
     [RelayCommand]
     private async Task InputUrlAsync()
@@ -926,7 +1122,11 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
-            var installPath = GameLauncherService.GetGameInstallPath(CurrentGameId);
+            if (CurrentGameBiz.Value == GameBiz.arknights_cn)
+            {
+                return;
+            }
+            var installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
             if (Directory.Exists(installPath))
             {
                 var path = GachaLogClient.GetGachaCacheFilePath(CurrentGameBiz, installPath);
@@ -954,7 +1154,11 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
-            var installPath = GameLauncherService.GetGameInstallPath(CurrentGameId);
+            if (CurrentGameBiz.Value == GameBiz.arknights_cn)
+            {
+                return false;
+            }
+            var installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
             if (Directory.Exists(installPath))
             {
                 var path = GachaLogClient.GetGachaCacheFilePath(CurrentGameBiz, installPath);
