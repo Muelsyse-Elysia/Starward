@@ -37,7 +37,7 @@
 		<!-- 启用内置 COM 互操作支持，供 WinUI/Windows 原生 API 调用使用。 -->
 		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
 		<!-- 指定应用图标。 -->
-		<ApplicationIcon>logo.ico</ApplicationIcon>
+		<ApplicationIcon>../logo.ico</ApplicationIcon>
 		<!-- 不把源码修订号写入 InformationalVersion，保持版本字符串可控。 -->
 		<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 		<!-- 允许 System.Text.Json 默认使用反射序列化，兼容未做源生成的类型。 -->
@@ -49,10 +49,10 @@
 		<!-- 关闭 CET 兼容标记，避免与当前发布/原生依赖组合产生兼容问题。 -->
 		<CETCompat>false</CETCompat>
 	</PropertyGroup>
-	
+
 	<ItemGroup>
 		<!-- CommunityToolkit MVVM：提供 ObservableObject、RelayCommand、Messenger 等 MVVM 基础设施。 -->
-		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<!-- CommunityToolkit WinUI 动画库：提供 WinUI 动画辅助能力。 -->
 		<PackageReference Include="CommunityToolkit.WinUI.Animations" Version="8.2.251219" />
 		<!-- CommunityToolkit WinUI Behaviors：提供 XAML 行为/交互扩展。 -->
@@ -67,21 +67,21 @@
 		<!-- ComputeSharp D2D1 WinUI：用于 GPU/D2D 图像效果和 shader 集成。 -->
 		<PackageReference Include="ComputeSharp.D2D1.WinUI" Version="3.2.0" />
 		<!-- Dapper：轻量 ORM，用于 SQLite 数据访问。 -->
-		<PackageReference Include="Dapper" Version="2.1.66" />
+		<PackageReference Include="Dapper" Version="2.1.72" />
 		<!-- H.InputSimulator：模拟键盘/鼠标输入，用于手柄映射等场景。 -->
 		<PackageReference Include="H.InputSimulator" Version="1.5.0" />
 		<!-- H.NotifyIcon.WinUI：提供 WinUI 系统托盘图标能力。 -->
 		<PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
 		<!-- Microsoft.Data.Sqlite：SQLite ADO.NET provider。 -->
-		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.3" />
+		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.7" />
 		<!-- 内存缓存：供服务缓存接口结果或运行时数据。 -->
-		<PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.3" />
+		<PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.7" />
 		<!-- 配置绑定：把配置源绑定到强类型对象。 -->
-		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.3" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.7" />
 		<!-- 命令行配置源：用于解析 Program.cs 接收的命令行参数。 -->
-		<PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.3" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.7" />
 		<!-- INI 配置源：用于读取 INI 格式配置。 -->
-		<PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="10.0.3" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="10.0.7" />
 		<!-- Win2D 官方包占位引用；ExcludeAssets=all 表示不直接引入其资产，实际使用定制包。 -->
 		<PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" ExcludeAssets="all" />
 		<!-- CsWinRT：C# 与 WinRT/Windows API 互操作支持。 -->
@@ -91,9 +91,9 @@
 		<!-- Windows SDK BuildTools：提供构建 Windows 目标所需工具和 SDK 组件。 -->
 		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7705" />
 		<!-- MiniExcel：读写 Excel/表格文件，用于导入导出类功能。 -->
-		<PackageReference Include="MiniExcel" Version="1.42.0" />
+		<PackageReference Include="MiniExcel" Version="1.43.1" />
 		<!-- NuGet.Versioning：解析和比较 NuGet/语义化版本号。 -->
-		<PackageReference Include="NuGet.Versioning" Version="7.3.0" />
+		<PackageReference Include="NuGet.Versioning" Version="7.3.1" />
 		<!-- Scighost.WinUI：项目作者维护的 WinUI 辅助库。 -->
 		<PackageReference Include="Scighost.WinUI" Version="0.1.0" />
 		<!-- Serilog 与 Microsoft.Extensions.Logging 集成。 -->
@@ -101,9 +101,9 @@
 		<!-- Serilog 文件日志 sink，用于写入本地日志文件。 -->
 		<PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
 		<!-- Starward.Assets：Starward 公共资源包。 -->
-		<PackageReference Include="Starward.Assets" Version="0.5.10" />
+		<PackageReference Include="Starward.Assets" Version="0.6.1" />
 		<!-- Starward.Codec：Starward 图像/媒体编解码相关能力。 -->
-		<PackageReference Include="Starward.Codec" Version="0.5.0" />
+		<PackageReference Include="Starward.Codec" Version="0.5.2" />
 		<!-- Starward.GameInput：游戏输入/手柄相关封装。 -->
 		<PackageReference Include="Starward.GameInput" Version="0.3.1" />
 		<!-- Starward.NativeLib：Starward 原生库封装。 -->
@@ -111,13 +111,13 @@
 		<!-- Starward.Win2D：项目使用的 Win2D 适配包。 -->
 		<PackageReference Include="Starward.Win2D" Version="1.3.2-release.1" />
 		<!-- System.IO.Hashing：提供高性能哈希算法，用于文件校验等场景。 -->
-		<PackageReference Include="System.IO.Hashing" Version="10.0.3" />
+		<PackageReference Include="System.IO.Hashing" Version="10.0.7" />
 		<!-- Vanara DwmApi：P/Invoke 调用 DWM 窗口效果相关 API。 -->
-		<PackageReference Include="Vanara.PInvoke.DwmApi" Version="5.0.0" />
+		<PackageReference Include="Vanara.PInvoke.DwmApi" Version="5.0.4" />
 		<!-- Vanara Ole：P/Invoke 调用 OLE/COM 相关 API。 -->
-		<PackageReference Include="Vanara.PInvoke.Ole" Version="5.0.0" />
+		<PackageReference Include="Vanara.PInvoke.Ole" Version="5.0.4" />
 		<!-- Vanara Shell32：P/Invoke 调用 Shell 文件对话框、快捷方式等 API。 -->
-		<PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.0" />
+		<PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.4" />
 		<!-- 把应用清单纳入构建输入，值来自上方 ApplicationManifest。 -->
 		<Manifest Include="$(ApplicationManifest)" />
 	</ItemGroup>

@@ -22,6 +22,7 @@ using Starward.Features.Update;
 using Starward.Helpers;
 using System;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 
@@ -71,22 +72,25 @@ public sealed partial class MainView : UserControl
         UpdateNavigationView();
         WeakReferenceMessenger.Default.Register<MainViewNavigateMessage>(this, OnMainViewNavigateMessageReceived);
         WeakReferenceMessenger.Default.Register<BH3GlobalGameServerChangedMessage>(this, OnBH3GlobalGameServerChanged);
+        WeakReferenceMessenger.Default.Register<MainWindowStateChangedMessage>(this, (_, _) => _ = CheckUpdateOrShowRecentUpdateContentAsync());
     }
 
 
 
 
-    private void MainView_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    private async void MainView_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         CheckSystemProxy();
         HotkeyManager.InitializeHotkey(this.XamlRoot.GetWindowHandle());
         _ = CheckUpdateOrShowRecentUpdateContentAsync();
         AppConfig.GetService<RpcService>().TrySetEnviromentAsync();
+        LogUploadService.Start();
         if (AppConfig.EnableGamepadController)
         {
-            GamepadController.Initialize();
+            await Task.Delay(1000);
+            var queue = Content.DispatcherQueue;
+            _ = Task.Run(() => GamepadController.Initialize(queue));
         }
-        LogUploadService.Start();
     }
 
 
@@ -253,17 +257,31 @@ public sealed partial class MainView : UserControl
 
 
 
+    #region Update
+
+
+    private DateTimeOffset _lastCheckUpdateTime;
+
+    private DateTimeOffset _lastShowUpdateTime;
+
+    private SemaphoreSlim _updateLock = new(1, 1);
+
+
     private async Task CheckUpdateOrShowRecentUpdateContentAsync()
     {
-        try
-        {
-#if CI || DEBUG
-            return;
+#if DEBUG || DONOT_CHECK_UPDATE
+        return;
 #endif
 #pragma warning disable CS0162 // 检测到无法访问的代码
-            await Task.Delay(500);
+        if (!await _updateLock.WaitAsync(0))
+        {
+            return;
+        }
+        await Task.Delay(1000);
 #pragma warning restore CS0162 // 检测到无法访问的代码
-            if (NuGetVersion.TryParse(AppConfig.AppVersion, out var appVersion))
+        try
+        {
+            if (_lastCheckUpdateTime == default && NuGetVersion.TryParse(AppConfig.AppVersion, out var appVersion))
             {
                 _ = NuGetVersion.TryParse(AppConfig.LastAppVersion, out var lastVersion);
                 if (appVersion != lastVersion)
@@ -276,20 +294,34 @@ public sealed partial class MainView : UserControl
                     {
                         AppConfig.LastAppVersion = AppConfig.AppVersion;
                     }
+                    _lastCheckUpdateTime = DateTimeOffset.Now - TimeSpan.FromMinutes(55);
                     return;
                 }
             }
-            var release = await AppConfig.GetService<UpdateService>().CheckUpdateAsync(false);
-            if (release != null)
+            DateTimeOffset now = DateTimeOffset.Now;
+            if (now - _lastCheckUpdateTime > TimeSpan.FromHours(1))
             {
-                new UpdateWindow { NewVersion = release }.Activate();
+                var release = await AppConfig.GetService<UpdateService>().CheckUpdateAsync(false);
+                _lastCheckUpdateTime = now;
+                if (release != null && now - _lastShowUpdateTime > TimeSpan.FromHours(6) && now.Date != _lastShowUpdateTime.Date)
+                {
+                    new UpdateWindow { NewVersion = release }.Activate();
+                    _lastShowUpdateTime = now;
+                }
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Check update");
         }
+        finally
+        {
+            _updateLock.Release();
+        }
     }
+
+
+    #endregion
 
 
 
@@ -307,9 +339,6 @@ public sealed partial class MainView : UserControl
         }
         catch { }
     }
-
-
-
 
 
 }
