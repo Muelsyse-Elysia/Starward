@@ -1,6 +1,0 @@
-{"file": ".trellis/spec/shared/index.md", "reason": "Check repository-wide C#/.NET quality expectations for cross-layer identity changes"}
-{"file": ".trellis/spec/backend/quality.md", "reason": "Validate backend identity changes and nullability-safe service behavior"}
-{"file": ".trellis/spec/frontend/quality.md", "reason": "Validate selector/page identity changes that surface in WinUI flows"}
-{"file": ".trellis/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Review parent-task boundaries and current HoYoPlay coupling constraints"}
-{"file": ".trellis/tasks/04-29-04-29-arknights-backend-game-identity/info.md", "reason": "Check the intended neutral identity design against the implemented changes"}
-{"file": ".trellis/tasks/04-29-04-29-arknights-research/research/arknights-pc-notes.md", "reason": "Confirm identity behavior stays within the verified research boundary"}

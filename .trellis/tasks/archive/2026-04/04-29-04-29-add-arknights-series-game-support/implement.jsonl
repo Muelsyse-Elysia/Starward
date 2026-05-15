@@ -1,5 +1,0 @@
-{"file": ".trellis/spec/README.md", "reason": "Root Starward stack and active guidance index"}
-{"file": ".trellis/spec/shared/index.md", "reason": "Repository-wide C#/.NET guidance for cross-cutting game identity work"}
-{"file": ".trellis/spec/backend/index.md", "reason": "Backend/service guidance for game metadata, launch, settings, and Windows integration"}
-{"file": ".trellis/spec/frontend/index.md", "reason": "WinUI selector and settings guidance for UI exposure"}
-{"file": ".trellis/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Parent-task coordination notes and current codebase constraints for Arknights support"}

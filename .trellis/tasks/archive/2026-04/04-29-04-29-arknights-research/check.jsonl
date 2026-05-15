@@ -1,5 +1,0 @@
-{"file": ".trellis/spec/shared/index.md", "reason": "Check repository-wide C#/.NET quality expectations for research artifacts"}
-{"file": ".trellis/spec/backend/quality.md", "reason": "Validate Windows/backend-oriented research notes and Trellis context quality"}
-{"file": ".trellis/spec/backend/environment.md", "reason": "Check Windows install, registry, and local configuration constraints referenced by the research"}
-{"file": ".trellis/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Validate research scope against the parent task handoff and MVP boundaries"}
-{"file": ".trellis/tasks/04-29-04-29-arknights-research/research/arknights-pc-notes.md", "reason": "Review repository-backed research notes and explicit unknowns for Arknights PC support"}

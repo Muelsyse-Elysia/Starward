@@ -218,6 +218,11 @@ rcf/
 
 # Windows Store app package directories and files
 Assets/
+!src/Starward/Assets/
+!src/Starward/Assets/Image/
+!src/Starward/Assets/Image/bg_arknights.png
+!src/Starward/Assets/Image/icon_arknights.jpg
+!src/Starward/Assets/Image/thumbnail_arknights.jpg
 AppPackages/
 BundleArtifacts/
 Package.StoreAssociation.xml
@@ -400,3 +405,23 @@ FodyWeavers.xsd
 # JetBrains Rider
 *.sln.iml
 .idea/
+
+# AI assistant / Trellis local automation
+AGENTS.md
+.agents/
+.agent/
+.claude/
+.codex/
+.cursor/
+.gemini/
+.kiro/
+.kilocode/
+.opencode/
+.qoder/
+.serena/
+.windsurf/
+.codebuddy/
+.factory/
+.pi/
+.trellis/
+*.backup

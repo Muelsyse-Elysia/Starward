@@ -1,4 +1,0 @@
-{"file": ".trellis/spec/shared/index.md", "reason": "Check repository-wide C#/.NET quality expectations"}
-{"file": ".trellis/spec/backend/quality.md", "reason": "Check backend/service validation expectations"}
-{"file": ".trellis/spec/frontend/quality.md", "reason": "Check WinUI UI validation expectations"}
-{"file": ".trellis/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Validate parent task handoff and subtask boundaries against real code constraints"}
