@@ -1,3 +1,5 @@
+// 文件说明：当前项目的进程入口，负责解析启动参数、注册命令或启动主运行流程。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 global using Starward.Language;
 using System;
 using System.Collections;

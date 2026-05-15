@@ -1,4 +1,6 @@
-﻿using System;
+﻿// 文件说明：SystemUIHelper 辅助类，集中封装可复用的底层操作或格式处理。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using System;
 using Vanara.PInvoke;
 
 namespace Starward.Helpers;

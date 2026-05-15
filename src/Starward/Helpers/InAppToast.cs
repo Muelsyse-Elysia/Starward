@@ -1,4 +1,6 @@
-﻿using Microsoft.UI.Dispatching;
+﻿// 文件说明：InAppToast 源文件，属于 Starward 项目的一部分。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;

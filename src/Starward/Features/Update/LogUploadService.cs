@@ -1,4 +1,6 @@
-﻿using System;
+﻿// 文件说明：LogUploadService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using System;
 using System.Diagnostics;
 using System.Timers;
 

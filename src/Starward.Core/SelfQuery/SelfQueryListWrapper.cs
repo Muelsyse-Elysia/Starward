@@ -1,4 +1,6 @@
-﻿using System.Text.Json.Serialization;
+﻿// 文件说明：SelfQueryListWrapper 自助查询接口模型或客户端逻辑。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using System.Text.Json.Serialization;
 
 namespace Starward.Core.SelfQuery;
 

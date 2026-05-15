@@ -1,4 +1,6 @@
-﻿namespace Starward.Core.SelfQuery;
+﻿// 文件说明：SelfQueryTpyeEnumExtension 自助查询接口模型或客户端逻辑。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+namespace Starward.Core.SelfQuery;
 
 public static class SelfQueryTpyeEnumExtension
 {

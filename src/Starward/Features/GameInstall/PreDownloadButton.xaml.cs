@@ -1,3 +1,5 @@
+// 文件说明：PreDownloadButton XAML 控件的代码后置，负责交互事件和绑定状态。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;

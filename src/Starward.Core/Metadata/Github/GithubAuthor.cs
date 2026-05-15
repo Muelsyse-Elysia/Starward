@@ -1,4 +1,6 @@
-﻿using System.Text.Json.Serialization;
+﻿// 文件说明：GithubAuthor Starward 元数据或 GitHub 发布信息模型。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using System.Text.Json.Serialization;
 
 namespace Starward.Core.Metadata.Github;
 

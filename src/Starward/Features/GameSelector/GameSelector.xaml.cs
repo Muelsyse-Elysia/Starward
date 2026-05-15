@@ -1,3 +1,5 @@
+// 文件说明：GameSelector XAML 控件的代码后置，负责交互事件和绑定状态。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -594,6 +596,7 @@ public sealed partial class GameSelector : UserControl
             }
 
             list.Add(new GameBizDisplay { GameBiz = GameBiz.arknights_cn });
+            list.Add(new GameBizDisplay { GameBiz = GameBiz.endfield_cn });
 
             // 分类每个游戏的服务器信息
             foreach (var item in list)
@@ -975,5 +978,4 @@ public sealed partial class GameSelector : UserControl
 
 
 }
-
 

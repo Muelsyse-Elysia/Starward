@@ -1,4 +1,6 @@
-﻿// Read an INI file into easy-to-access name/value pairs.
+﻿// 文件说明：C/C++ 头文件，声明原生启动器使用的资源、类型或辅助函数。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+// Read an INI file into easy-to-access name/value pairs.
 
 // inih and INIReader are released under the New BSD license (see LICENSE.txt).
 // Go to the project home page for more info:

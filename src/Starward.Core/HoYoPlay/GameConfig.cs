@@ -1,3 +1,5 @@
+// 文件说明：GameConfig 配置模型，描述当前功能或外部服务的配置项。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using System.Text.Json.Serialization;
 
 namespace Starward.Core.HoYoPlay;

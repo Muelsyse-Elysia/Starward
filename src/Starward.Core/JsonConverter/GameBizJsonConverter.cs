@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿// 文件说明：GameBizJsonConverter 转换器，用于 JSON 序列化或 XAML 绑定中的类型/显示值转换。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Starward.Core.JsonConverter;

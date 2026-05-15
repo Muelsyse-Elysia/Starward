@@ -1,3 +1,5 @@
+// 文件说明：GamepadController gRPC/服务控制器，接收请求并委托具体服务执行。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Win32;
 using SharpGameInput.V0;
 using Starward.Features.Overlay;

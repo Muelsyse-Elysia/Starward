@@ -1,4 +1,6 @@
-﻿//{{NO_DEPENDENCIES}}
+﻿// 文件说明：C/C++ 头文件，声明原生启动器使用的资源、类型或辅助函数。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+//{{NO_DEPENDENCIES}}
 // Microsoft Visual C++ 生成的包含文件。
 // 供 Starward.Launcher.rc 使用
 //

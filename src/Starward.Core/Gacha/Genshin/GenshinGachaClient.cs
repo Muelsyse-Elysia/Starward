@@ -1,4 +1,6 @@
-﻿using System.Text.RegularExpressions;
+﻿// 文件说明：GenshinGachaClient 客户端，封装外部 HTTP/API/gRPC 调用和响应解析。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using System.Text.RegularExpressions;
 
 namespace Starward.Core.Gacha.Genshin;
 

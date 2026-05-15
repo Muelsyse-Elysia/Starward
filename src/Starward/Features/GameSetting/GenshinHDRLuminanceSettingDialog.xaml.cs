@@ -1,3 +1,5 @@
+// 文件说明：GenshinHDRLuminanceSettingDialog 对话框的代码后置，负责弹窗数据绑定、确认/取消和校验逻辑。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Graphics.Canvas;

@@ -1,3 +1,5 @@
+// 文件说明：GameUninstallService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Extensions.Logging;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
@@ -42,15 +44,18 @@ internal class GameUninstallService
             throw new InvalidOperationException("Game folder is the root of drive.");
         }
         _logger.LogInformation("Start to uninstall game ({gameBiz}): {installPath}", request.GameBiz, installPath);
-        GameId gameId = new GameId { GameBiz = request.GameBiz, Id = request.GameId };
         GameConfig? gameConfig = null;
-        try
+        if (LauncherId.FromGameBiz(request.GameBiz) is string launcherId)
         {
-            gameConfig = await _hoYoPlayClient.GetGameConfigAsync(LauncherId.FromGameId(gameId)!, "en-us", gameId, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to get game config.");
+            try
+            {
+                GameId gameId = new() { GameBiz = request.GameBiz, Id = request.GameId };
+                gameConfig = await _hoYoPlayClient.GetGameConfigAsync(launcherId, "en-us", gameId, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to get game config.");
+            }
         }
         string[] files = Directory.GetFiles(installPath, "*", SearchOption.AllDirectories);
         foreach (string file in files)

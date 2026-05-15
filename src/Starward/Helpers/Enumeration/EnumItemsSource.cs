@@ -1,4 +1,6 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿// 文件说明：EnumItemsSource 源文件，属于 Starward 项目的一部分。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using CommunityToolkit.Mvvm.ComponentModel;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

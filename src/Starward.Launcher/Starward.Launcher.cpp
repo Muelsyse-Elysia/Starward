@@ -1,4 +1,6 @@
-﻿#define _CRT_SECURE_NO_WARNINGS
+﻿// 文件说明：C++ 原生启动器实现，负责定位并启动实际 Starward 应用目录。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+#define _CRT_SECURE_NO_WARNINGS
 
 #include <iostream>
 #include <filesystem>

@@ -1,4 +1,6 @@
-﻿using Starward.Core.JsonConverter;
+﻿// 文件说明：SpiralAbyssInfo 信息模型，承载接口返回或界面展示所需的结构化数据。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using Starward.Core.JsonConverter;
 using System.Text.Json.Serialization;
 
 namespace Starward.Core.GameRecord.Genshin.SpiralAbyss;

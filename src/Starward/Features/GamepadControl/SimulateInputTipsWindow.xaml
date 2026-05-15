@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
+<!-- 文件说明：SimulateInputTipsWindow 窗口的 WinUI XAML 布局，定义独立窗口界面。 -->
+<!-- 注意：此注释仅用于帮助理解配置/界面，不改变程序行为。 -->
 <sf:WindowEx x:Class="Starward.Features.GamepadControl.SimulateInputTipsWindow"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"

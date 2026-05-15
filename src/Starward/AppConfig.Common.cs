@@ -1,3 +1,5 @@
+// 文件说明：应用配置的一部分，负责运行环境、持久化设置、服务注册或共享静态配置。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Win32;
 using System;
 using System.IO;

@@ -1,4 +1,6 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+﻿<!-- 文件说明：定义 Starward.Setup.Core 项目的目标框架、依赖引用、资源复制和构建发布行为。 -->
+<!-- 注意：此注释仅用于帮助理解配置/界面，不改变程序行为。 -->
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<TargetFrameworks>net10.0</TargetFrameworks>

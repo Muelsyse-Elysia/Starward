@@ -1,3 +1,5 @@
+// 文件说明：CachedImage 源文件，属于 Starward 项目的一部分。
+// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
