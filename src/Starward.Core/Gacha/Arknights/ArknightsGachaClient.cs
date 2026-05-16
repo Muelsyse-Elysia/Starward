@@ -1,5 +1,6 @@
 // 文件说明：ArknightsGachaClient 客户端，封装外部 HTTP/API/gRPC 调用和响应解析。
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -9,6 +10,8 @@ public class ArknightsGachaClient : GachaLogClient
 {
 
     private const string UserCenterOrigin = "https://ak.hypergryph.com";
+
+    private const string CharacterTableUrl = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/gamedata/excel/character_table.json";
 
 
     public override IReadOnlyCollection<IGachaType> QueryGachaTypes { get; init; } = new ArknightsGachaType[]
@@ -55,6 +58,13 @@ public class ArknightsGachaClient : GachaLogClient
         }
 
         return await SendGetAsync($"/user/api/inquiry/gacha/history?{string.Join('&', query)}", credentials, GachaLogJsonContext.Default.ArknightsGachaHistoryResult, cancellationToken);
+    }
+
+
+    public async Task<Dictionary<string, ArknightsCharacterInfo>> GetCharacterTableAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await _httpClient.GetFromJsonAsync(CharacterTableUrl, typeof(Dictionary<string, ArknightsCharacterInfo>), GachaLogJsonContext.Default, cancellationToken).ConfigureAwait(false) as Dictionary<string, ArknightsCharacterInfo>;
+        return result ?? throw new InvalidOperationException("Arknights character table response body is null.");
     }
 
 

@@ -22,6 +22,13 @@ namespace Starward.Features.Gacha;
 internal class ArknightsGachaService : GachaLogService
 {
 
+    private const string GachaInfoUpdatedAtKey = "arknights_gacha_info_updated_at";
+
+    private const string AvatarUrlPrefix = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
+
+    private static readonly TimeSpan GachaInfoRefreshInterval = TimeSpan.FromDays(7);
+
+
     protected override GameBiz CurrentGameBiz { get; } = GameBiz.arknights_cn;
 
     protected override string GachaTableName { get; } = "ArknightsGachaItem";
@@ -54,7 +61,18 @@ internal class ArknightsGachaService : GachaLogService
     public override List<GachaLogItemEx> GetGachaLogItemEx(long uid)
     {
         using var dapper = DatabaseService.CreateConnection();
-        var list = dapper.Query<GachaLogItemEx>($"SELECT * FROM {GachaTableName} WHERE Uid = @uid ORDER BY GachaTs, Position, Id;", new { uid }).ToList();
+        var list = dapper.Query<GachaLogItemEx>($"""
+            SELECT item.*, COALESCE((
+                SELECT info.Icon
+                FROM ArknightsGachaInfo info
+                WHERE info.Name = item.Name AND info.Rarity = item.RankType
+                ORDER BY info.Priority, info.CharId
+                LIMIT 1
+            ), '') AS Icon
+            FROM {GachaTableName} item
+            WHERE item.Uid = @uid
+            ORDER BY item.GachaTs, item.Position, item.Id;
+            """, new { uid }).ToList();
         var categoryNames = GetCategoryNames();
         foreach (IGachaType type in QueryGachaTypes)
         {
@@ -483,9 +501,92 @@ internal class ArknightsGachaService : GachaLogService
     }
 
 
-    public override Task<string> UpdateGachaInfoAsync(GameBiz gameBiz, string lang, CancellationToken cancellationToken = default)
+    public override async Task<string> UpdateGachaInfoAsync(GameBiz gameBiz, string lang, CancellationToken cancellationToken = default)
     {
-        return Task.FromResult("zh-cn");
+        if (!ShouldUpdateGachaInfo())
+        {
+            return "zh-cn";
+        }
+
+        var characterTable = await _client.GetCharacterTableAsync(cancellationToken);
+        var infos = characterTable.Select(x => CreateGachaInfo(x.Key, x.Value))
+                                  .Where(x => x is not null)
+                                  .Select(x => x!)
+                                  .ToList();
+        if (infos.Count == 0)
+        {
+            throw new InvalidOperationException("Arknights character table contains no valid gacha metadata.");
+        }
+
+        using var dapper = DatabaseService.CreateConnection();
+        using var t = dapper.BeginTransaction();
+        dapper.Execute("DELETE FROM ArknightsGachaInfo;", transaction: t);
+        dapper.Execute("""
+            INSERT OR REPLACE INTO ArknightsGachaInfo (CharId, Name, Icon, Rarity, Priority)
+            VALUES (@CharId, @Name, @Icon, @Rarity, @Priority);
+            """, infos, t);
+        dapper.Execute("""
+            INSERT OR REPLACE INTO KVT (Key, Value, Time)
+            VALUES (@Key, @Value, @Time);
+            """, new { Key = GachaInfoUpdatedAtKey, Value = "1", Time = DateTime.Now }, t);
+        t.Commit();
+        return "zh-cn";
+    }
+
+
+    private static bool ShouldUpdateGachaInfo()
+    {
+        using var dapper = DatabaseService.CreateConnection();
+        int count = dapper.QueryFirstOrDefault<int>("SELECT COUNT(*) FROM ArknightsGachaInfo;");
+        if (count == 0)
+        {
+            return true;
+        }
+        DatabaseService.GetValue<string>(GachaInfoUpdatedAtKey, out DateTime time);
+        return time == DateTime.MinValue || DateTime.Now - time >= GachaInfoRefreshInterval;
+    }
+
+
+    private static ArknightsGachaInfo? CreateGachaInfo(string charId, ArknightsCharacterInfo character)
+    {
+        if (string.IsNullOrWhiteSpace(charId) || string.IsNullOrWhiteSpace(character.Name) || character.Rarity is not >= 0)
+        {
+            return null;
+        }
+
+        return new ArknightsGachaInfo
+        {
+            CharId = charId,
+            Name = character.Name,
+            Icon = $"{AvatarUrlPrefix}{Uri.EscapeDataString(charId)}.png",
+            Rarity = character.Rarity.Value + 1,
+            Priority = GetGachaInfoPriority(charId, character),
+        };
+    }
+
+
+    private static int GetGachaInfoPriority(string charId, ArknightsCharacterInfo character)
+    {
+        if (charId.StartsWith("char_", StringComparison.Ordinal) && !IsTrapOrToken(character.Profession))
+        {
+            return character.IsNotObtainable ? 1 : 0;
+        }
+        if (charId.StartsWith("token_", StringComparison.Ordinal) || string.Equals(character.Profession, "TOKEN", StringComparison.OrdinalIgnoreCase))
+        {
+            return 2;
+        }
+        if (charId.StartsWith("trap_", StringComparison.Ordinal) || string.Equals(character.Profession, "TRAP", StringComparison.OrdinalIgnoreCase))
+        {
+            return 3;
+        }
+        return 9;
+    }
+
+
+    private static bool IsTrapOrToken(string? profession)
+    {
+        return string.Equals(profession, "TRAP", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(profession, "TOKEN", StringComparison.OrdinalIgnoreCase);
     }
 
 

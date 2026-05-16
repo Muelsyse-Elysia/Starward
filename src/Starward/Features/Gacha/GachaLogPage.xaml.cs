@@ -151,6 +151,10 @@ public sealed partial class GachaLogPage : PageBase
         Grid_GachaStats.PointerWheelChanged += Grid_GachaStats_PointerWheelChanged;
         Initialize();
         await UpdateWikiDataAsync();
+        if (CurrentGameBiz.Value == GameBiz.arknights_cn && SelectUid is not null)
+        {
+            UpdateGachaTypeStats(SelectUid);
+        }
     }
 
 

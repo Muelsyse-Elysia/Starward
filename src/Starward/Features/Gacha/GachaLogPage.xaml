@@ -489,19 +489,33 @@
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="local:GachaLogItemEx">
                                 <Grid Width="112"
-                                      Height="64"
+                                      Height="124"
                                       Margin="4,2,4,2"
                                       Padding="8"
                                       Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                       CornerRadius="8">
                                     <Grid.RowDefinitions>
-                                        <RowDefinition />
+                                        <RowDefinition Height="60" />
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock FontSize="13"
+                                    <sc:CachedImage Width="56"
+                                                    Height="56"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    CornerRadius="4"
+                                                    Source="{x:Bind Icon}"
+                                                    Stretch="UniformToFill" />
+                                    <TextBlock Grid.Row="1"
+                                               Width="96"
+                                               Margin="0,6,0,0"
+                                               HorizontalAlignment="Center"
+                                               FontSize="13"
+                                               HorizontalTextAlignment="Center"
                                                Text="{x:Bind Name}"
                                                TextTrimming="CharacterEllipsis" />
-                                    <StackPanel Grid.Row="1"
+                                    <StackPanel Grid.Row="2"
+                                                HorizontalAlignment="Center"
                                                 Orientation="Horizontal"
                                                 Spacing="6">
                                         <TextBlock FontSize="12"

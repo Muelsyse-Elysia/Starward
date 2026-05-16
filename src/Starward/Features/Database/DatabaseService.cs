@@ -258,7 +258,8 @@ internal static class DatabaseService
         Sql_v16,
         Sql_v17,
         Sql_v18,
-        Sql_v19
+        Sql_v19,
+        Sql_v20
     ];
 
 
@@ -1049,6 +1050,24 @@ internal static class DatabaseService
         CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Uid_Cursor ON ArknightsGachaItem (Uid, GachaTs, Position, Id);
 
         PRAGMA USER_VERSION = 19;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v20 = """
+        BEGIN TRANSACTION;
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaInfo
+        (
+            CharId   TEXT    NOT NULL PRIMARY KEY,
+            Name     TEXT    NOT NULL,
+            Icon     TEXT    NOT NULL,
+            Rarity   INTEGER NOT NULL,
+            Priority INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaInfo_Name_Rarity_Priority ON ArknightsGachaInfo (Name, Rarity, Priority);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaInfo_CharId ON ArknightsGachaInfo (CharId);
+
+        PRAGMA USER_VERSION = 20;
         COMMIT TRANSACTION;
         """;
 
