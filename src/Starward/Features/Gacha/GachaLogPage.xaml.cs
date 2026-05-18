@@ -1206,6 +1206,15 @@ public sealed partial class GachaLogPage : PageBase
             var file = await FileDialogHelper.OpenSaveFileDialogAsync(this.XamlRoot, suggestName, (ext, $".{ext}"));
             if (file is not null)
             {
+                if (_gachaLogService is ArknightsGachaService)
+                {
+                    string? mode = await SelectArknightsExportModeAsync();
+                    if (mode is null)
+                    {
+                        return;
+                    }
+                    format = $"{format}:{mode}";
+                }
                 await _gachaLogService.ExportGachaLogAsync(uid, file, format);
                 var storageFile = await StorageFile.GetFileFromPathAsync(file);
                 var options = new FolderLauncherOptions();
@@ -1223,6 +1232,60 @@ public sealed partial class GachaLogPage : PageBase
 
 
 
+    private async Task<string?> SelectArknightsExportModeAsync()
+    {
+        var modeBox = new ComboBox
+        {
+            MinWidth = 320,
+            ItemsSource = new[]
+            {
+                new ArknightsExportModeItem("official", "Official - 仅官方字段"),
+                new ArknightsExportModeItem("derived", "Derived - 官方字段 + Starward 派生字段"),
+            },
+            DisplayMemberPath = nameof(ArknightsExportModeItem.DisplayText),
+            SelectedIndex = 1,
+        };
+        var panel = new StackPanel
+        {
+            Spacing = 8,
+        };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "请选择明日方舟寻访记录导出模式。Official 只包含鹰角个人中心字段，Derived 会追加 gacha_type、gacha_pool_id、rank_type 与 time。",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(modeBox);
+        var dialog = new ContentDialog
+        {
+            Title = "明日方舟导出模式",
+            Content = panel,
+            PrimaryButtonText = Lang.Common_Confirm,
+            SecondaryButtonText = Lang.Common_Cancel,
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = this.XamlRoot,
+        };
+        if (await dialog.ShowAsync() is not ContentDialogResult.Primary)
+        {
+            return null;
+        }
+        return (modeBox.SelectedItem as ArknightsExportModeItem)?.Mode ?? "derived";
+    }
+
+
+    private sealed class ArknightsExportModeItem
+    {
+        public string Mode { get; }
+
+        public string DisplayText { get; }
+
+        public ArknightsExportModeItem(string mode, string displayText)
+        {
+            Mode = mode;
+            DisplayText = displayText;
+        }
+    }
+
+
     [RelayCommand]
     private async Task ImportGachaLogAsync()
     {
@@ -1231,7 +1294,28 @@ public sealed partial class GachaLogPage : PageBase
             var file = await FileDialogHelper.PickSingleFileAsync(this.XamlRoot, ("Json", ".json"));
             if (File.Exists(file))
             {
-                var uid = _gachaLogService.ImportGachaLog(file);
+                long uid;
+                if (_gachaLogService is ArknightsGachaService arknightsGachaService)
+                {
+                    long? importUid = null;
+                    if (arknightsGachaService.ImportNeedsCurrentUid(file))
+                    {
+                        importUid = await ConfirmImportArknightsToCurrentUidAsync();
+                        if (importUid is null)
+                        {
+                            return;
+                        }
+                    }
+                    uid = arknightsGachaService.ImportGachaLog(file, importUid);
+                }
+                else
+                {
+                    uid = _gachaLogService.ImportGachaLog(file);
+                }
+                if (uid <= 0)
+                {
+                    return;
+                }
                 if (uid == SelectUid)
                 {
                     UpdateGachaTypeStats(uid);
@@ -1254,6 +1338,26 @@ public sealed partial class GachaLogPage : PageBase
         }
     }
 
+
+
+    private async Task<long?> ConfirmImportArknightsToCurrentUidAsync()
+    {
+        if (SelectUid is not long uid || uid <= 0)
+        {
+            InAppToast.MainWindow?.Warning(null, "导入文件缺少 UID，请先选择或同步一个明日方舟 UID。");
+            return null;
+        }
+        var dialog = new ContentDialog
+        {
+            Title = "确认导入 UID",
+            Content = $"导入文件中存在缺少 UID 的明日方舟寻访记录。是否将这些记录导入到当前选中的 UID {uid}？",
+            PrimaryButtonText = Lang.Common_Confirm,
+            SecondaryButtonText = Lang.Common_Cancel,
+            DefaultButton = ContentDialogButton.Secondary,
+            XamlRoot = this.XamlRoot,
+        };
+        return await dialog.ShowAsync() is ContentDialogResult.Primary ? uid : null;
+    }
 
 
     [RelayCommand]

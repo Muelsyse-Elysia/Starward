@@ -31,7 +31,7 @@ public partial class GachaLogItemEx : GachaLogItem
     public double Progress => (double)Pity / (GachaType switch
     {
         GenshinGachaType.WeaponEventWish or StarRailGachaType.LightConeEventWarp or StarRailGachaType.LightConeCollaborationWarp or ZZZGachaType.WEngineChannel or ZZZGachaType.WEngineReverberation or ZZZGachaType.BangbooChannel => 80,
-        ArknightsGachaType.LimitedHeadhunting or ArknightsGachaType.StandardHeadhunting or ArknightsGachaType.KernelHeadhunting => 99,
+        ArknightsGachaType.StandardHeadhunting or ArknightsGachaType.LimitedHeadhunting or ArknightsGachaType.KernelHeadhunting or ArknightsGachaType.SpecialHeadhunting => 99,
         _ => 90,
     }) * 100;
 

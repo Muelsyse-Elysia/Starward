@@ -259,7 +259,8 @@ internal static class DatabaseService
         Sql_v17,
         Sql_v18,
         Sql_v19,
-        Sql_v20
+        Sql_v20,
+        Sql_v21
     ];
 
 
@@ -1068,6 +1069,46 @@ internal static class DatabaseService
         CREATE INDEX IF NOT EXISTS IX_ArknightsGachaInfo_CharId ON ArknightsGachaInfo (CharId);
 
         PRAGMA USER_VERSION = 20;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v21 = """
+        BEGIN TRANSACTION;
+
+        DROP TABLE IF EXISTS ArknightsGachaItem;
+        DROP TABLE IF EXISTS ArknightsGachaCategory;
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaRecord
+        (
+            Uid          INTEGER NOT NULL,
+            CategoryId   TEXT,
+            CategoryName TEXT,
+            PoolName     TEXT,
+            CharName     TEXT    NOT NULL,
+            Rarity       INTEGER NOT NULL,
+            IsNew        INTEGER,
+            Position     INTEGER NOT NULL,
+            GachaTs      INTEGER NOT NULL,
+            Lang         TEXT,
+            UNIQUE (Uid, Position, GachaTs, CharName)
+        );
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_Uid_Cursor ON ArknightsGachaRecord (Uid, GachaTs, Position, CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_CharName ON ArknightsGachaRecord (CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaPool
+        (
+            GachaPoolId   TEXT    NOT NULL PRIMARY KEY,
+            GachaPoolName TEXT    NOT NULL,
+            OpenTime      INTEGER NOT NULL,
+            EndTime       INTEGER NOT NULL,
+            GachaRuleType INTEGER,
+            GuaranteeName TEXT
+        );
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_Name_Time ON ArknightsGachaPool (GachaPoolName, OpenTime, EndTime);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_RuleType ON ArknightsGachaPool (GachaRuleType);
+
+        PRAGMA USER_VERSION = 21;
         COMMIT TRANSACTION;
         """;
 

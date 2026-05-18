@@ -8,31 +8,45 @@ public readonly record struct ArknightsGachaType(int Value, string? Name = null)
 {
 
     /// <summary>
-    /// 寻访记录
+    /// 未知/未分类寻访
     /// </summary>
-    [Description("寻访记录")]
-    public const int Headhunting = 0;
+    [Description("未知寻访")]
+    public const int UnknownHeadhunting = 0;
 
 
     /// <summary>
-    /// 限定寻访
+    /// 寻访记录
     /// </summary>
-    [Description("限定寻访")]
-    public const int LimitedHeadhunting = -101;
+    [Description("寻访记录")]
+    public const int Headhunting = UnknownHeadhunting;
 
 
     /// <summary>
     /// 标准寻访
     /// </summary>
     [Description("标准寻访")]
-    public const int StandardHeadhunting = -102;
+    public const int StandardHeadhunting = 1;
+
+
+    /// <summary>
+    /// 限定寻访
+    /// </summary>
+    [Description("限定寻访")]
+    public const int LimitedHeadhunting = 2;
 
 
     /// <summary>
     /// 中坚寻访
     /// </summary>
     [Description("中坚寻访")]
-    public const int KernelHeadhunting = -103;
+    public const int KernelHeadhunting = 3;
+
+
+    /// <summary>
+    /// 特殊寻访
+    /// </summary>
+    [Description("特殊寻访")]
+    public const int SpecialHeadhunting = 4;
 
 
     public string ToLocalization()
@@ -43,10 +57,11 @@ public readonly record struct ArknightsGachaType(int Value, string? Name = null)
         }
         return Value switch
         {
-            Headhunting => "寻访记录",
-            LimitedHeadhunting => "限定寻访",
+            UnknownHeadhunting => "未知寻访",
             StandardHeadhunting => "标准寻访",
+            LimitedHeadhunting => "限定寻访",
             KernelHeadhunting => "中坚寻访",
+            SpecialHeadhunting => "特殊寻访",
             _ => $"寻访 {Value}",
         };
     }

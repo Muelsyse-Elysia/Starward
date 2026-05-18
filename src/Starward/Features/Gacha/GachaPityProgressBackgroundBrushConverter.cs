@@ -32,7 +32,7 @@ internal partial class GachaPityProgressBackgroundBrushConverter : IValueConvert
                 point = 63;
                 guarantee = 80;
             }
-            else if (item.GachaType is ArknightsGachaType.LimitedHeadhunting or ArknightsGachaType.StandardHeadhunting or ArknightsGachaType.KernelHeadhunting)
+            else if (item.GachaType is ArknightsGachaType.StandardHeadhunting or ArknightsGachaType.LimitedHeadhunting or ArknightsGachaType.KernelHeadhunting or ArknightsGachaType.SpecialHeadhunting)
             {
                 point = 50;
                 guarantee = 99;

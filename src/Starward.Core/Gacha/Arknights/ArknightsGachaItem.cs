@@ -2,6 +2,7 @@
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 namespace Starward.Core.Gacha.Arknights;
 
+[Obsolete("Use ArknightsGachaRecord as the official Account Center source of truth.", true)]
 public class ArknightsGachaItem : GachaLogItem
 {
 

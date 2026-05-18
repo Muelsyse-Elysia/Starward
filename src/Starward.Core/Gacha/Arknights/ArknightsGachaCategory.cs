@@ -15,23 +15,4 @@ public class ArknightsGachaCategory
     public string Name { get; set; } = "";
 
 
-    [JsonIgnore]
-    public int Value => int.TryParse(Id, out int value) ? value : GetStableCategoryValue(Id);
-
-
-    private static int GetStableCategoryValue(string value)
-    {
-        unchecked
-        {
-            uint hash = 2166136261;
-            foreach (char ch in value)
-            {
-                hash ^= ch;
-                hash *= 16777619;
-            }
-            int result = (int)(hash & 0x7FFFFFFF);
-            return result == 0 ? 1 : result;
-        }
-    }
-
 }

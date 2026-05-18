@@ -20,6 +20,8 @@ namespace Starward.Core.Gacha;
 [JsonSerializable(typeof(ArknightsGachaHistoryResult))]
 [JsonSerializable(typeof(ArknightsRoleInfo))]
 [JsonSerializable(typeof(Dictionary<string, ArknightsCharacterInfo>))]
+[JsonSerializable(typeof(ArknightsGachaTable))]
+[JsonSerializable(typeof(List<ArknightsGachaPool>))]
 [JsonSerializable(typeof(miHoYoApiWrapper<GenshinBeyondGachaResult>))]
 [JsonSerializable(typeof(miHoYoApiWrapper<GenshinGachaWiki>))]
 [JsonSerializable(typeof(miHoYoApiWrapper<StarRailGachaWiki>))]

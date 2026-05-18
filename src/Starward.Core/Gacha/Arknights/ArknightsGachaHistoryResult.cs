@@ -42,21 +42,22 @@ public class ArknightsGachaHistoryItem
 
 
     [JsonPropertyName("rarity")]
-    public int Rarity { get; set; }
+    public int? Rarity { get; set; }
 
 
     [JsonPropertyName("isNew")]
-    public bool IsNew { get; set; }
+    [JsonConverter(typeof(ArknightsNullableBoolJsonConverter))]
+    public bool? IsNew { get; set; }
 
 
     [JsonPropertyName("pos")]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    public long Position { get; set; }
+    public long? Position { get; set; }
 
 
     [JsonPropertyName("gachaTs")]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    public long GachaTs { get; set; }
+    public long? GachaTs { get; set; }
 
 }
 

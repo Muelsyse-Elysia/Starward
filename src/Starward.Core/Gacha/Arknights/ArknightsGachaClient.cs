@@ -13,12 +13,15 @@ public class ArknightsGachaClient : GachaLogClient
 
     private const string CharacterTableUrl = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/gamedata/excel/character_table.json";
 
+    private const string GachaTableUrl = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/gamedata/excel/gacha_table.json";
+
 
     public override IReadOnlyCollection<IGachaType> QueryGachaTypes { get; init; } = new ArknightsGachaType[]
     {
-        new(ArknightsGachaType.LimitedHeadhunting),
         new(ArknightsGachaType.StandardHeadhunting),
+        new(ArknightsGachaType.LimitedHeadhunting),
         new(ArknightsGachaType.KernelHeadhunting),
+        new(ArknightsGachaType.SpecialHeadhunting),
     }.Cast<IGachaType>().ToList().AsReadOnly();
 
 
@@ -65,6 +68,13 @@ public class ArknightsGachaClient : GachaLogClient
     {
         var result = await _httpClient.GetFromJsonAsync(CharacterTableUrl, typeof(Dictionary<string, ArknightsCharacterInfo>), GachaLogJsonContext.Default, cancellationToken).ConfigureAwait(false) as Dictionary<string, ArknightsCharacterInfo>;
         return result ?? throw new InvalidOperationException("Arknights character table response body is null.");
+    }
+
+
+    public async Task<ArknightsGachaTable> GetGachaTableAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await _httpClient.GetFromJsonAsync(GachaTableUrl, typeof(ArknightsGachaTable), GachaLogJsonContext.Default, cancellationToken).ConfigureAwait(false) as ArknightsGachaTable;
+        return result ?? throw new InvalidOperationException("Arknights gacha table response body is null.");
     }
 
 
