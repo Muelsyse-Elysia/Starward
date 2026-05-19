@@ -85,18 +85,10 @@ internal partial class ArknightsGachaService : GachaLogService
 
         var icons = GetIcons(records);
         var list = records.Select(record => ToGachaLogItemEx(record, pools, icons)).ToList();
-        foreach (IGachaType type in QueryGachaTypes)
+        var queryGachaTypeValues = QueryGachaTypes.Select(x => x.Value).ToHashSet();
+        foreach (var group in list.Where(x => queryGachaTypeValues.Contains(x.GachaType)).GroupBy(GetSixStarPityScopeKey))
         {
-            var typedItems = GetGachaLogItemsByQueryType(list, type);
-            if (type.Value == ArknightsGachaType.LimitedHeadhunting)
-            {
-                foreach (var group in typedItems.GroupBy(GetLimitedPityGroupKey))
-                {
-                    SetSixStarPity(group);
-                }
-                continue;
-            }
-            SetSixStarPity(typedItems);
+            SetSixStarPity(group);
         }
         return list;
     }
@@ -586,27 +578,28 @@ internal partial class ArknightsGachaService : GachaLogService
 
                 bool isLimitedHeadhunting = type.Value == ArknightsGachaType.LimitedHeadhunting;
                 IReadOnlyDictionary<string, int>? limitedPoolTotalCounts = null;
-                var currentPityItems = list;
                 if (isLimitedHeadhunting)
                 {
                     limitedPoolTotalCounts = list.GroupBy(GetLimitedPityGroupKey)
                                                  .ToDictionary(x => x.Key, x => x.Count(), StringComparer.Ordinal);
-                    string recentPoolKey = GetLimitedPityGroupKey(list.Last());
-                    currentPityItems = list.Where(x => string.Equals(GetLimitedPityGroupKey(x), recentPoolKey, StringComparison.Ordinal)).ToList();
-                    foreach (var group in list.GroupBy(GetLimitedPityGroupKey))
-                    {
-                        SetFiveStarPity(group);
-                    }
-                }
-                else
-                {
-                    SetFiveStarPity(list);
                 }
 
-                stats.Pity_5 = GetCurrentPity(currentPityItems, 6);
+                string recentSixStarScopeKey = GetSixStarPityScopeKey(list.Last());
+                var queryGachaTypeValues = QueryGachaTypes.Select(x => x.Value).ToHashSet();
+                var currentSixStarPityItems = allItems.Where(x => queryGachaTypeValues.Contains(x.GachaType)
+                                                               && string.Equals(GetSixStarPityScopeKey(x), recentSixStarScopeKey, StringComparison.Ordinal))
+                                                      .ToList();
+                string recentPoolKey = GetConcretePoolGroupKey(list.Last());
+                var currentFiveStarPityItems = list.Where(x => string.Equals(GetConcretePoolGroupKey(x), recentPoolKey, StringComparison.Ordinal)).ToList();
+                foreach (var group in list.GroupBy(GetConcretePoolGroupKey))
+                {
+                    SetFiveStarPity(group);
+                }
+
+                stats.Pity_5 = GetCurrentPity(currentSixStarPityItems, 6);
                 stats.Average_5 = stats.Count_5 == 0 ? 0 : (double)(stats.Count - stats.Pity_5) / stats.Count_5;
-                stats.Pity_4 = GetCurrentPity(currentPityItems, 5);
-                stats.ArknightsFirstTenGuaranteeText = GetFirstTenGuaranteeText(list, isLimitedHeadhunting);
+                stats.Pity_4 = GetCurrentPity(currentFiveStarPityItems, 5);
+                stats.ArknightsFirstTenGuaranteeText = GetFirstTenGuaranteeText(list);
                 stats.List_5 = CreateRarityListWithPoolSeparators(list, 6, type.Value, limitedPoolTotalCounts);
                 stats.List_4 = CreateRarityListWithPoolSeparators(list, 5, type.Value, limitedPoolTotalCounts);
 
@@ -615,13 +608,6 @@ internal partial class ArknightsGachaService : GachaLogService
                     GachaType = type.Value,
                     Name = Lang.GachaStatsCard_Pity,
                     Pity = stats.Pity_5,
-                    Time = list.Last().Time,
-                });
-                stats.List_4.Insert(0, new GachaLogItemEx
-                {
-                    GachaType = type.Value,
-                    Name = Lang.GachaStatsCard_Pity,
-                    Pity = stats.Pity_4,
                     Time = list.Last().Time,
                 });
                 statsList.Add(stats);
@@ -716,10 +702,10 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
-    private static string GetFirstTenGuaranteeText(List<GachaLogItemEx> items, bool isLimitedHeadhunting)
+    private static string GetFirstTenGuaranteeText(List<GachaLogItemEx> items)
     {
-        string recentPoolKey = GetConcretePoolGroupKey(items.Last(), isLimitedHeadhunting);
-        bool used = items.Where(x => string.Equals(GetConcretePoolGroupKey(x, isLimitedHeadhunting), recentPoolKey, StringComparison.Ordinal))
+        string recentPoolKey = GetConcretePoolGroupKey(items.Last());
+        bool used = items.Where(x => string.Equals(GetConcretePoolGroupKey(x), recentPoolKey, StringComparison.Ordinal))
                          .Take(10)
                          .Any(x => x.RankType >= 5);
         return used ? FirstTenGuaranteeUsedText : FirstTenGuaranteeUnusedText;
@@ -732,9 +718,46 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
-    private static string GetConcretePoolGroupKey(GachaLogItemEx item, bool isLimitedHeadhunting)
+    private static string GetConcretePoolGroupKey(GachaLogItemEx item)
     {
-        return GetPoolGroupKey(item, isLimitedHeadhunting ? UnknownLimitedPoolKey : UnknownPoolName);
+        return GetPoolGroupKey(item, UnknownPoolName);
+    }
+
+
+    private static string GetSixStarPityScopeKey(GachaLogItemEx item)
+    {
+        if (ShouldUseConcreteSixStarPityScope(item))
+        {
+            return $"pool:{GetConcretePoolGroupKey(item)}";
+        }
+        return $"type:{item.GachaType}";
+    }
+
+
+    private static bool ShouldUseConcreteSixStarPityScope(GachaLogItemEx item)
+    {
+        string? gachaPoolId = item.GachaPoolId;
+        if (!string.IsNullOrWhiteSpace(gachaPoolId))
+        {
+            if (IsOfficialLimitedException(gachaPoolId)
+                || gachaPoolId.StartsWith("LIMITED", StringComparison.OrdinalIgnoreCase)
+                || gachaPoolId.StartsWith("LINKAGE", StringComparison.OrdinalIgnoreCase)
+                || gachaPoolId.StartsWith("CLASSIC_ATTAIN", StringComparison.OrdinalIgnoreCase)
+                || gachaPoolId.StartsWith("ATTAIN", StringComparison.OrdinalIgnoreCase)
+                || gachaPoolId.StartsWith("RETURN", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (gachaPoolId.StartsWith("SPECIAL", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+        if (ContainsAny(item.PoolName, "跨年欢庆"))
+        {
+            return true;
+        }
+        return item.GachaType is ArknightsGachaType.LimitedHeadhunting or ArknightsGachaType.SpecialHeadhunting;
     }
 
 
@@ -1038,6 +1061,11 @@ internal partial class ArknightsGachaService : GachaLogService
         {
             return type.Value;
         }
+        type = GetGachaTypeOverrideFromPoolName(record.PoolName);
+        if (type.HasValue)
+        {
+            return type.Value;
+        }
         type = GetGachaTypeFromText(record.CategoryName);
         if (type.HasValue)
         {
@@ -1057,6 +1085,14 @@ internal partial class ArknightsGachaService : GachaLogService
         if (!string.IsNullOrWhiteSpace(pool.GachaPoolId))
         {
             string id = pool.GachaPoolId;
+            if (IsOfficialLimitedException(id))
+            {
+                return ArknightsGachaType.LimitedHeadhunting;
+            }
+            if (id.StartsWith("SPECIAL", StringComparison.OrdinalIgnoreCase))
+            {
+                return ArknightsGachaType.StandardHeadhunting;
+            }
             if (id.StartsWith("CLASSIC_DOUBLE", StringComparison.OrdinalIgnoreCase)
                 || id.StartsWith("CLASSIC_ATTAIN", StringComparison.OrdinalIgnoreCase))
             {
@@ -1068,7 +1104,7 @@ internal partial class ArknightsGachaService : GachaLogService
                 "NORM" or "DOUBLE" or "SINGLE" => ArknightsGachaType.StandardHeadhunting,
                 "LIMITED" => ArknightsGachaType.LimitedHeadhunting,
                 "CLASSIC" or "FESCLASSIC" => ArknightsGachaType.KernelHeadhunting,
-                "LINKAGE" or "SPECIAL" or "ATTAIN" or "RETURN" => ArknightsGachaType.SpecialHeadhunting,
+                "LINKAGE" or "ATTAIN" or "RETURN" => ArknightsGachaType.SpecialHeadhunting,
                 _ => null,
             };
             if (type.HasValue)
@@ -1076,14 +1112,38 @@ internal partial class ArknightsGachaService : GachaLogService
                 return type.Value;
             }
         }
+        if (ContainsAny(pool.GachaPoolName, "定向甄选"))
+        {
+            return ArknightsGachaType.StandardHeadhunting;
+        }
         return pool.GachaRuleType switch
         {
-            0 or 5 or 9 => ArknightsGachaType.StandardHeadhunting,
+            0 or 5 or 8 or 9 => ArknightsGachaType.StandardHeadhunting,
             1 => ArknightsGachaType.LimitedHeadhunting,
             4 or 6 or 7 or 10 => ArknightsGachaType.KernelHeadhunting,
-            2 or 3 or 8 or 11 => ArknightsGachaType.SpecialHeadhunting,
+            2 or 3 or 11 => ArknightsGachaType.SpecialHeadhunting,
             _ => null,
         };
+    }
+
+
+    private static bool IsOfficialLimitedException(string? gachaPoolId)
+    {
+        return string.Equals(gachaPoolId?.Trim(), "NORM_6_0_4", StringComparison.OrdinalIgnoreCase);
+    }
+
+
+    private static int? GetGachaTypeOverrideFromPoolName(string? value)
+    {
+        if (ContainsAny(value, "地生五金"))
+        {
+            return ArknightsGachaType.LimitedHeadhunting;
+        }
+        if (ContainsAny(value, "定向甄选"))
+        {
+            return ArknightsGachaType.StandardHeadhunting;
+        }
+        return null;
     }
 
 
@@ -1101,13 +1161,17 @@ internal partial class ArknightsGachaService : GachaLogService
         {
             return ArknightsGachaType.LimitedHeadhunting;
         }
-        if (ContainsAny(value, "联动", "特殊", "联合行动", "定向寻访", "跨年欢庆", "复刻", "LINKAGE", "SPECIAL", "ATTAIN", "RETURN"))
+        if (ContainsAny(value, "地生五金"))
         {
-            return ArknightsGachaType.SpecialHeadhunting;
+            return ArknightsGachaType.LimitedHeadhunting;
         }
-        if (ContainsAny(value, "标准", "常驻标准", "标准选调", "NORM", "DOUBLE"))
+        if (ContainsAny(value, "标准", "常驻标准", "标准选调", "联合行动", "前路回响", "定向甄选", "NORM", "DOUBLE"))
         {
             return ArknightsGachaType.StandardHeadhunting;
+        }
+        if (ContainsAny(value, "联动", "特殊", "定向寻访", "跨年欢庆", "复刻", "归航", "LINKAGE", "SPECIAL", "ATTAIN", "RETURN"))
+        {
+            return ArknightsGachaType.SpecialHeadhunting;
         }
         return null;
     }
