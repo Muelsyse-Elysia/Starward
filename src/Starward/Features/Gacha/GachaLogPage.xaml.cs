@@ -1297,8 +1297,13 @@ public sealed partial class GachaLogPage : PageBase
                 long uid;
                 if (_gachaLogService is ArknightsGachaService arknightsGachaService)
                 {
+                    var source = await SelectArknightsImportSourceAsync(file);
+                    if (source is null)
+                    {
+                        return;
+                    }
                     long? importUid = null;
-                    if (arknightsGachaService.ImportNeedsCurrentUid(file))
+                    if (arknightsGachaService.ImportNeedsCurrentUid(file, source.Value))
                     {
                         importUid = await ConfirmImportArknightsToCurrentUidAsync();
                         if (importUid is null)
@@ -1306,7 +1311,7 @@ public sealed partial class GachaLogPage : PageBase
                             return;
                         }
                     }
-                    uid = arknightsGachaService.ImportGachaLog(file, importUid);
+                    uid = arknightsGachaService.ImportGachaLog(file, importUid, source.Value);
                 }
                 else
                 {
@@ -1338,6 +1343,61 @@ public sealed partial class GachaLogPage : PageBase
         }
     }
 
+
+
+    private async Task<ArknightsGachaImportSource?> SelectArknightsImportSourceAsync(string file)
+    {
+        ArknightsGachaImportSource hint = ArknightsGachaService.DetectImportSourceHint(file);
+        var sourceBox = new ComboBox
+        {
+            MinWidth = 320,
+            ItemsSource = new[]
+            {
+                new ArknightsImportSourceItem(ArknightsGachaImportSource.Official, "Starward / 官方格式"),
+                new ArknightsImportSourceItem(ArknightsGachaImportSource.Xiaoheihe, "小黑盒格式"),
+            },
+            DisplayMemberPath = nameof(ArknightsImportSourceItem.DisplayText),
+            SelectedIndex = hint is ArknightsGachaImportSource.Xiaoheihe ? 1 : 0,
+        };
+        var panel = new StackPanel
+        {
+            Spacing = 8,
+        };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "请选择明日方舟寻访记录 JSON 的来源。选择错误会按所选来源严格校验，不会自动转换或回退。",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(sourceBox);
+        var dialog = new ContentDialog
+        {
+            Title = "明日方舟导入来源",
+            Content = panel,
+            PrimaryButtonText = Lang.Common_Confirm,
+            SecondaryButtonText = Lang.Common_Cancel,
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = this.XamlRoot,
+        };
+        if (await dialog.ShowAsync() is not ContentDialogResult.Primary)
+        {
+            return null;
+        }
+        return (sourceBox.SelectedItem as ArknightsImportSourceItem)?.Source ?? ArknightsGachaImportSource.Official;
+    }
+
+
+    private sealed class ArknightsImportSourceItem
+    {
+        public ArknightsGachaImportSource Source { get; }
+
+        public string DisplayText { get; }
+
+        public ArknightsImportSourceItem(ArknightsGachaImportSource source, string displayText)
+        {
+            Source = source;
+            DisplayText = displayText;
+        }
+    }
 
 
     private async Task<long?> ConfirmImportArknightsToCurrentUidAsync()

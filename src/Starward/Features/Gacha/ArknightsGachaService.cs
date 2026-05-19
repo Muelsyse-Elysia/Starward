@@ -19,7 +19,7 @@ using System.Threading.Tasks;
 
 namespace Starward.Features.Gacha;
 
-internal class ArknightsGachaService : GachaLogService
+internal partial class ArknightsGachaService : GachaLogService
 {
 
     private const string GachaInfoUpdatedAtKey = "arknights_gacha_info_updated_at";
@@ -157,10 +157,15 @@ internal class ArknightsGachaService : GachaLogService
 
         using var dapper = DatabaseService.CreateConnection();
         int oldCount = dapper.QueryFirstOrDefault<int>($"SELECT COUNT(*) FROM {GachaTableName} WHERE Uid = @Uid;", new { Uid = credentials.Uid });
-        InsertGachaRecords(list, out int conflictCount);
-        if (conflictCount > 0)
+        var mergeSummary = new ArknightsGachaImportSummary { Source = ArknightsGachaImportSource.Official, Uid = credentials.Uid };
+        InsertGachaRecords(CreateOfficialMillisecondsRecords(list), mergeSummary);
+        if (mergeSummary.ConflictCount > 0)
         {
-            _logger.LogWarning("Arknights gacha sync kept existing values for {ConflictCount} conflicting records (Uid: {Uid}).", conflictCount, credentials.Uid);
+            _logger.LogWarning("Arknights gacha sync kept existing values for {ConflictCount} conflicting fields (Uid: {Uid}).", mergeSummary.ConflictCount, credentials.Uid);
+        }
+        if (mergeSummary.TimestampUpgradeCount > 0)
+        {
+            _logger.LogInformation("Arknights gacha sync upgraded {Count} second-level records to official millisecond timestamps (Uid: {Uid}).", mergeSummary.TimestampUpgradeCount, credentials.Uid);
         }
         int newCount = dapper.QueryFirstOrDefault<int>($"SELECT COUNT(*) FROM {GachaTableName} WHERE Uid = @Uid;", new { Uid = credentials.Uid });
         progress?.Report(string.Format(Lang.GachaLogService_GetGachaResult, list.Count, newCount - oldCount));
@@ -217,37 +222,45 @@ internal class ArknightsGachaService : GachaLogService
     }
 
 
-    private static int InsertGachaRecords(List<ArknightsGachaRecord> records, out int conflictCount)
+    private static int InsertGachaRecords(List<NormalizedArknightsGachaRecord> records, ArknightsGachaImportSummary summary)
     {
-        conflictCount = 0;
         if (records.Count == 0)
         {
             return 0;
         }
 
         NormalizeRecords(records);
+        var cachedPools = GetCachedGachaPools();
         using var dapper = DatabaseService.CreateConnection();
         using var t = dapper.BeginTransaction();
-        conflictCount = CountMergeConflicts(dapper, t, records);
-        var affect = dapper.Execute("""
-            INSERT INTO ArknightsGachaRecord (Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang)
-            VALUES (@Uid, @CategoryId, @CategoryName, @PoolName, @CharName, @Rarity, @IsNew, @Position, @GachaTs, @Lang)
-            ON CONFLICT (Uid, Position, GachaTs, CharName) DO UPDATE SET
-                CategoryId = CASE WHEN (ArknightsGachaRecord.CategoryId IS NULL OR ArknightsGachaRecord.CategoryId = '') AND excluded.CategoryId IS NOT NULL AND excluded.CategoryId <> '' THEN excluded.CategoryId ELSE ArknightsGachaRecord.CategoryId END,
-                CategoryName = CASE WHEN (ArknightsGachaRecord.CategoryName IS NULL OR ArknightsGachaRecord.CategoryName = '') AND excluded.CategoryName IS NOT NULL AND excluded.CategoryName <> '' THEN excluded.CategoryName ELSE ArknightsGachaRecord.CategoryName END,
-                PoolName = CASE WHEN (ArknightsGachaRecord.PoolName IS NULL OR ArknightsGachaRecord.PoolName = '') AND excluded.PoolName IS NOT NULL AND excluded.PoolName <> '' THEN excluded.PoolName ELSE ArknightsGachaRecord.PoolName END,
-                IsNew = CASE WHEN ArknightsGachaRecord.IsNew IS NULL AND excluded.IsNew IS NOT NULL THEN excluded.IsNew ELSE ArknightsGachaRecord.IsNew END,
-                Lang = CASE WHEN (ArknightsGachaRecord.Lang IS NULL OR ArknightsGachaRecord.Lang = '') AND excluded.Lang IS NOT NULL AND excluded.Lang <> '' THEN excluded.Lang ELSE ArknightsGachaRecord.Lang END;
-            """, records, t);
+        int affect = 0;
+        foreach (var item in records)
+        {
+            RepairTimestampPrecision(dapper, t, item, summary, cachedPools);
+            var old = QueryRecordByUniqueKey(dapper, t, item.Record);
+            if (old is null)
+            {
+                affect += InsertRecord(dapper, t, item.Record);
+                continue;
+            }
+
+            var merged = MergeRecord(old, item, cachedPools, summary);
+            if (!RecordEquals(old, merged))
+            {
+                affect += UpdateRecord(dapper, t, merged, old);
+            }
+        }
         t.Commit();
+        summary.InsertedOrAffected += affect;
         return affect;
     }
 
 
-    private static void NormalizeRecords(List<ArknightsGachaRecord> records)
+    private static void NormalizeRecords(List<NormalizedArknightsGachaRecord> records)
     {
-        foreach (var record in records)
+        foreach (var item in records)
         {
+            var record = item.Record;
             record.CategoryId = EmptyToNull(record.CategoryId);
             record.CategoryName = EmptyToNull(record.CategoryName);
             record.PoolName = EmptyToNull(record.PoolName);
@@ -257,46 +270,253 @@ internal class ArknightsGachaService : GachaLogService
     }
 
 
-    private static int CountMergeConflicts(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, List<ArknightsGachaRecord> records)
+    private static void RepairTimestampPrecision(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, NormalizedArknightsGachaRecord item, ArknightsGachaImportSummary summary, IReadOnlyCollection<ArknightsGachaPool> pools)
     {
-        int count = 0;
-        foreach (var record in records)
+        var record = item.Record;
+        long unixSeconds = record.GachaTs / 1000;
+        long secondStartUnixMilliseconds = unixSeconds * 1000;
+        long secondEndUnixMilliseconds = secondStartUnixMilliseconds + 1000;
+        var existing = dapper.Query<ArknightsGachaRecord>("""
+            SELECT *
+            FROM ArknightsGachaRecord
+            WHERE Uid = @Uid
+              AND Position = @Position
+              AND CharName = @CharName
+              AND Rarity = @Rarity
+              AND GachaTs >= @SecondStartUnixMilliseconds
+              AND GachaTs < @SecondEndUnixMilliseconds
+            ORDER BY GachaTs;
+            """, new
         {
-            var old = dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
-                SELECT *
-                FROM ArknightsGachaRecord
-                WHERE Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName
-                LIMIT 1;
-                """, record, transaction);
-            if (old is null)
+            record.Uid,
+            record.Position,
+            record.CharName,
+            record.Rarity,
+            SecondStartUnixMilliseconds = secondStartUnixMilliseconds,
+            SecondEndUnixMilliseconds = secondEndUnixMilliseconds,
+        }, transaction).ToList();
+
+        if (item.TimestampPrecision is ArknightsGachaTimestampPrecision.SecondsFallback)
+        {
+            var millisecondRecord = existing.FirstOrDefault(x => x.GachaTs != secondStartUnixMilliseconds);
+            if (millisecondRecord is not null)
             {
-                continue;
+                record.GachaTs = millisecondRecord.GachaTs;
             }
-            if (HasConflict(old.CategoryId, record.CategoryId)
-                || HasConflict(old.CategoryName, record.CategoryName)
-                || HasConflict(old.PoolName, record.PoolName)
-                || old.Rarity != record.Rarity
-                || HasConflict(old.IsNew, record.IsNew)
-                || HasConflict(old.Lang, record.Lang))
+            return;
+        }
+
+        if (item.Source is not ArknightsGachaImportSource.Official || record.GachaTs == secondStartUnixMilliseconds)
+        {
+            return;
+        }
+
+        var secondsRecord = existing.FirstOrDefault(x => x.GachaTs == secondStartUnixMilliseconds);
+        if (secondsRecord is null)
+        {
+            return;
+        }
+
+        var targetMillisecondRecord = existing.FirstOrDefault(x => x.GachaTs == record.GachaTs);
+        if (targetMillisecondRecord is null)
+        {
+            if (QueryRecordByUniqueKey(dapper, transaction, record) is not null)
             {
-                count++;
+                return;
+            }
+            int updated = dapper.Execute("""
+                UPDATE ArknightsGachaRecord
+                SET GachaTs = @NewGachaTs
+                WHERE Uid = @Uid AND Position = @Position AND GachaTs = @OldGachaTs AND CharName = @CharName;
+                """, new
+            {
+                NewGachaTs = record.GachaTs,
+                secondsRecord.Uid,
+                secondsRecord.Position,
+                OldGachaTs = secondsRecord.GachaTs,
+                secondsRecord.CharName,
+            }, transaction);
+            if (updated > 0)
+            {
+                summary.TimestampUpgradeCount += updated;
+            }
+            return;
+        }
+
+        var secondsItem = new NormalizedArknightsGachaRecord(secondsRecord, ArknightsGachaImportSource.Xiaoheihe, ArknightsGachaTimestampPrecision.SecondsFallback)
+        {
+            HasExplicitCategoryId = false,
+            HasExplicitCategoryName = false,
+        };
+        var merged = MergeRecord(targetMillisecondRecord, secondsItem, pools, summary);
+        if (!RecordEquals(targetMillisecondRecord, merged))
+        {
+            UpdateRecord(dapper, transaction, merged, targetMillisecondRecord);
+        }
+        dapper.Execute("""
+            DELETE FROM ArknightsGachaRecord
+            WHERE Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName;
+            """, secondsRecord, transaction);
+        summary.TimestampUpgradeCount++;
+    }
+
+
+    private static ArknightsGachaRecord? QueryRecordByUniqueKey(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record)
+    {
+        return dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
+            SELECT *
+            FROM ArknightsGachaRecord
+            WHERE Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName
+            LIMIT 1;
+            """, record, transaction);
+    }
+
+
+    private static int InsertRecord(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record)
+    {
+        return dapper.Execute("""
+            INSERT INTO ArknightsGachaRecord (Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang)
+            VALUES (@Uid, @CategoryId, @CategoryName, @PoolName, @CharName, @Rarity, @IsNew, @Position, @GachaTs, @Lang);
+            """, record, transaction);
+    }
+
+
+    private static int UpdateRecord(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record, ArknightsGachaRecord oldKey)
+    {
+        return dapper.Execute("""
+            UPDATE ArknightsGachaRecord
+            SET CategoryId = @CategoryId,
+                CategoryName = @CategoryName,
+                PoolName = @PoolName,
+                Rarity = @Rarity,
+                IsNew = @IsNew,
+                Lang = @Lang
+            WHERE Uid = @OldUid AND Position = @OldPosition AND GachaTs = @OldGachaTs AND CharName = @OldCharName;
+            """, new
+        {
+            record.CategoryId,
+            record.CategoryName,
+            record.PoolName,
+            record.Rarity,
+            record.IsNew,
+            record.Lang,
+            OldUid = oldKey.Uid,
+            OldPosition = oldKey.Position,
+            OldGachaTs = oldKey.GachaTs,
+            OldCharName = oldKey.CharName,
+        }, transaction);
+    }
+
+
+    private static ArknightsGachaRecord MergeRecord(ArknightsGachaRecord old, NormalizedArknightsGachaRecord incoming, IReadOnlyCollection<ArknightsGachaPool> pools, ArknightsGachaImportSummary summary)
+    {
+        var merged = CloneRecord(old);
+        var record = incoming.Record;
+        merged.CategoryId = MergeCategoryField(merged.CategoryId, record.CategoryId, old, incoming, pools, summary, isCategoryId: true);
+        merged.CategoryName = MergeCategoryField(merged.CategoryName, record.CategoryName, old, incoming, pools, summary, isCategoryId: false);
+        merged.PoolName = MergeStringField(merged.PoolName, record.PoolName, summary);
+        if (merged.Rarity != record.Rarity)
+        {
+            summary.ConflictCount++;
+        }
+        merged.IsNew = MergeBoolField(merged.IsNew, record.IsNew, summary);
+        merged.Lang = MergeStringField(merged.Lang, record.Lang, summary);
+        return merged;
+    }
+
+
+    private static string? MergeCategoryField(string? oldValue, string? newValue, ArknightsGachaRecord oldRecord, NormalizedArknightsGachaRecord incoming, IReadOnlyCollection<ArknightsGachaPool> pools, ArknightsGachaImportSummary summary, bool isCategoryId)
+    {
+        if (string.IsNullOrWhiteSpace(newValue))
+        {
+            return oldValue;
+        }
+        if (string.IsNullOrWhiteSpace(oldValue))
+        {
+            return newValue;
+        }
+        if (string.Equals(oldValue, newValue, StringComparison.Ordinal))
+        {
+            return oldValue;
+        }
+
+        bool explicitCategory = isCategoryId ? incoming.HasExplicitCategoryId : incoming.HasExplicitCategoryName;
+        if (incoming.Source is ArknightsGachaImportSource.Official && explicitCategory && TryInferCategory(oldRecord, pools, out var inferred))
+        {
+            string? inferredValue = isCategoryId ? inferred.Id : inferred.Name;
+            if (string.Equals(oldValue, inferredValue, StringComparison.Ordinal))
+            {
+                summary.CategoryOverrideCount++;
+                return newValue;
             }
         }
-        return count;
+        summary.ConflictCount++;
+        return oldValue;
     }
 
 
-    private static bool HasConflict(string? oldValue, string? newValue)
+    private static string? MergeStringField(string? oldValue, string? newValue, ArknightsGachaImportSummary summary)
     {
-        return !string.IsNullOrWhiteSpace(oldValue)
-            && !string.IsNullOrWhiteSpace(newValue)
-            && !string.Equals(oldValue, newValue, StringComparison.Ordinal);
+        if (string.IsNullOrWhiteSpace(newValue))
+        {
+            return oldValue;
+        }
+        if (string.IsNullOrWhiteSpace(oldValue))
+        {
+            return newValue;
+        }
+        if (!string.Equals(oldValue, newValue, StringComparison.Ordinal))
+        {
+            summary.ConflictCount++;
+        }
+        return oldValue;
     }
 
 
-    private static bool HasConflict(bool? oldValue, bool? newValue)
+    private static bool? MergeBoolField(bool? oldValue, bool? newValue, ArknightsGachaImportSummary summary)
     {
-        return oldValue.HasValue && newValue.HasValue && oldValue.Value != newValue.Value;
+        if (!newValue.HasValue)
+        {
+            return oldValue;
+        }
+        if (!oldValue.HasValue)
+        {
+            return newValue;
+        }
+        if (oldValue.Value != newValue.Value)
+        {
+            summary.ConflictCount++;
+        }
+        return oldValue;
+    }
+
+
+    private static bool RecordEquals(ArknightsGachaRecord left, ArknightsGachaRecord right)
+    {
+        return left.Rarity == right.Rarity
+            && left.IsNew == right.IsNew
+            && string.Equals(left.CategoryId, right.CategoryId, StringComparison.Ordinal)
+            && string.Equals(left.CategoryName, right.CategoryName, StringComparison.Ordinal)
+            && string.Equals(left.PoolName, right.PoolName, StringComparison.Ordinal)
+            && string.Equals(left.Lang, right.Lang, StringComparison.Ordinal);
+    }
+
+
+    private static ArknightsGachaRecord CloneRecord(ArknightsGachaRecord record)
+    {
+        return new ArknightsGachaRecord
+        {
+            Uid = record.Uid,
+            CategoryId = record.CategoryId,
+            CategoryName = record.CategoryName,
+            PoolName = record.PoolName,
+            CharName = record.CharName,
+            Rarity = record.Rarity,
+            IsNew = record.IsNew,
+            Position = record.Position,
+            GachaTs = record.GachaTs,
+            Lang = record.Lang,
+        };
     }
 
 
@@ -595,281 +815,6 @@ internal class ArknightsGachaService : GachaLogService
             RankType = record.Rarity + 1,
             Time = GetRecordTime(record.GachaTs).ToString("yyyy-MM-dd HH:mm:ss"),
         };
-    }
-
-
-    public override long ImportGachaLog(string file)
-    {
-        return ImportGachaLog(file, null);
-    }
-
-
-    public bool ImportNeedsCurrentUid(string file)
-    {
-        using var document = JsonDocument.Parse(File.ReadAllText(file));
-        var root = document.RootElement;
-        long infoUid = TryGetProperty(root, "info", out var infoElement) ? GetLong(infoElement, "uid") ?? 0 : 0;
-        if (infoUid > 0)
-        {
-            return false;
-        }
-        var listElement = GetListElement(root);
-        return listElement.ValueKind is JsonValueKind.Array
-            && listElement.EnumerateArray().Any(x => (GetLong(x, "uid") ?? 0) <= 0);
-    }
-
-
-    public long ImportGachaLog(string file, long? currentUid)
-    {
-        using var document = JsonDocument.Parse(File.ReadAllText(file));
-        var root = document.RootElement;
-        long infoUid = TryGetProperty(root, "info", out var infoElement) ? GetLong(infoElement, "uid") ?? 0 : 0;
-        string? infoLang = TryGetProperty(root, "info", out infoElement) ? GetString(infoElement, "lang") : null;
-        var listElement = GetListElement(root);
-        if (listElement.ValueKind is not JsonValueKind.Array)
-        {
-            return 0;
-        }
-
-        var records = new List<ArknightsGachaRecord>();
-        var skipReasons = new Dictionary<string, int>();
-        foreach (var element in listElement.EnumerateArray())
-        {
-            if (TryParseImportRecord(element, infoUid, currentUid, infoLang, out var record, out string reason))
-            {
-                records.Add(record);
-            }
-            else
-            {
-                skipReasons[reason] = skipReasons.GetValueOrDefault(reason) + 1;
-            }
-        }
-
-        long uid = records.FirstOrDefault()?.Uid ?? infoUid;
-        int count = InsertGachaRecords(records, out int conflictCount);
-        string message = string.Format(Lang.ArknightsGachaService_ImportHeadhuntingRecordsSuccessfully, count);
-        if (skipReasons.Count > 0)
-        {
-            string details = string.Join("；", skipReasons.Select(x => $"{x.Key} {x.Value} 条"));
-            message += $"，跳过 {skipReasons.Values.Sum()} 条（{details}）";
-        }
-        if (conflictCount > 0)
-        {
-            message += $"，保留 {conflictCount} 条冲突记录的旧值";
-        }
-        InAppToast.MainWindow?.Success($"Uid {uid}", message, 5000);
-        return records.Count > 0 ? uid : 0;
-    }
-
-
-    private static JsonElement GetListElement(JsonElement root)
-    {
-        if (TryGetProperty(root, "list", out var listElement))
-        {
-            return listElement;
-        }
-        return root.ValueKind is JsonValueKind.Array ? root : default;
-    }
-
-
-    private static bool TryParseImportRecord(JsonElement element, long infoUid, long? currentUid, string? infoLang, out ArknightsGachaRecord record, out string reason)
-    {
-        record = new ArknightsGachaRecord();
-        reason = "";
-
-        long uid = GetLong(element, "uid") ?? infoUid;
-        if (uid <= 0 && currentUid is > 0)
-        {
-            uid = currentUid.Value;
-        }
-        if (uid <= 0)
-        {
-            reason = "缺少 UID";
-            return false;
-        }
-
-        string? charName = GetString(element, "charName", "name");
-        if (string.IsNullOrWhiteSpace(charName))
-        {
-            reason = "缺少 charName";
-            return false;
-        }
-
-        int? rarity = GetInt(element, "rarity");
-        if (rarity is null)
-        {
-            int? rankType = GetInt(element, "rank_type", "RankType");
-            if (rankType is >= 1 and <= 6)
-            {
-                rarity = rankType.Value - 1;
-            }
-        }
-        if (rarity is not >= 0 or > 5)
-        {
-            reason = "缺少或无效 rarity";
-            return false;
-        }
-
-        long? gachaTs = GetLong(element, "gachaTs", "GachaTs");
-        if (gachaTs is null)
-        {
-            gachaTs = ParseTimeToGachaTs(GetString(element, "time", "Time"));
-        }
-        if (gachaTs is not > 0)
-        {
-            reason = "缺少 gachaTs/time";
-            return false;
-        }
-
-        long? position = GetLong(element, "pos", "position", "Position");
-        if (position is not >= 0)
-        {
-            reason = "缺少 pos/position";
-            return false;
-        }
-
-        record = new ArknightsGachaRecord
-        {
-            Uid = uid,
-            CategoryId = EmptyToNull(GetString(element, "category_id", "category", "CategoryId")),
-            CategoryName = EmptyToNull(GetString(element, "category_name", "CategoryName")),
-            PoolName = EmptyToNull(GetString(element, "poolName", "pool_name", "PoolName")),
-            CharName = charName.Trim(),
-            Rarity = rarity.Value,
-            IsNew = GetBool(element, "isNew", "is_new", "IsNew"),
-            Position = position.Value,
-            GachaTs = gachaTs.Value,
-            Lang = EmptyToNull(GetString(element, "lang", "Lang") ?? infoLang),
-        };
-        return true;
-    }
-
-
-    private static long? ParseTimeToGachaTs(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-        value = value.Trim();
-        if (long.TryParse(value, out long number))
-        {
-            return number > 9999999999 ? number : DateTimeOffset.FromUnixTimeSeconds(number).ToUnixTimeMilliseconds();
-        }
-        if (HasExplicitTimeZone(value) && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var offsetTime))
-        {
-            return offsetTime.ToUnixTimeMilliseconds();
-        }
-        if (DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var dateTime))
-        {
-            dateTime = DateTime.SpecifyKind(dateTime, DateTimeKind.Unspecified);
-            return new DateTimeOffset(dateTime, ChinaTimeZone.BaseUtcOffset).ToUnixTimeMilliseconds();
-        }
-        return null;
-    }
-
-
-    private static bool HasExplicitTimeZone(string value)
-    {
-        if (value.EndsWith('Z') || value.EndsWith('z'))
-        {
-            return true;
-        }
-        int timeSeparator = Math.Max(value.IndexOf('T'), value.IndexOf(' '));
-        if (timeSeparator < 0)
-        {
-            return false;
-        }
-        int plusIndex = value.IndexOf('+', timeSeparator + 1);
-        int minusIndex = value.IndexOf('-', timeSeparator + 1);
-        return plusIndex >= 0 || minusIndex >= 0;
-    }
-
-
-    private static string? GetString(JsonElement element, params string[] names)
-    {
-        if (TryGetProperty(element, names, out var value))
-        {
-            return value.ValueKind switch
-            {
-                JsonValueKind.String => value.GetString(),
-                JsonValueKind.Number => value.GetRawText(),
-                JsonValueKind.True => bool.TrueString,
-                JsonValueKind.False => bool.FalseString,
-                _ => null,
-            };
-        }
-        return null;
-    }
-
-
-    private static long? GetLong(JsonElement element, params string[] names)
-    {
-        if (!TryGetProperty(element, names, out var value))
-        {
-            return null;
-        }
-        if (value.ValueKind is JsonValueKind.Number && value.TryGetInt64(out long number))
-        {
-            return number;
-        }
-        if (value.ValueKind is JsonValueKind.String && long.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
-        {
-            return number;
-        }
-        return null;
-    }
-
-
-    private static int? GetInt(JsonElement element, params string[] names)
-    {
-        long? value = GetLong(element, names);
-        return value is >= int.MinValue and <= int.MaxValue ? (int)value.Value : null;
-    }
-
-
-    private static bool? GetBool(JsonElement element, params string[] names)
-    {
-        if (!TryGetProperty(element, names, out var value))
-        {
-            return null;
-        }
-        return value.ValueKind switch
-        {
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            JsonValueKind.Number when value.TryGetInt32(out int number) => number != 0,
-            JsonValueKind.String when bool.TryParse(value.GetString(), out bool result) => result,
-            JsonValueKind.String when int.TryParse(value.GetString(), out int number) => number != 0,
-            _ => null,
-        };
-    }
-
-
-    private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
-    {
-        return TryGetProperty(element, [name], out value);
-    }
-
-
-    private static bool TryGetProperty(JsonElement element, string[] names, out JsonElement value)
-    {
-        if (element.ValueKind is JsonValueKind.Object)
-        {
-            foreach (var property in element.EnumerateObject())
-            {
-                foreach (string name in names)
-                {
-                    if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        value = property.Value;
-                        return true;
-                    }
-                }
-            }
-        }
-        value = default;
-        return false;
     }
 
 
