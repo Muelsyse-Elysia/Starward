@@ -38,9 +38,13 @@ public partial class GachaLogItemEx : GachaLogItem
 
     public string? PoolName { get; set; }
 
+    public string? GachaPoolId { get; set; }
+
     public bool IsGroupHeader { get; set; }
 
     public string? GroupHeaderText { get; set; }
+
+    public string? GroupHeaderRightText { get; set; }
 
     public long Position { get; set; }
 

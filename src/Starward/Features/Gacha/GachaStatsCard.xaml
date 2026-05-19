@@ -151,7 +151,12 @@
             <Run Text="[" /><Run Text="{x:Bind WarpTypeStats.Ratio_3.ToString('P2', x:Null)}" /><Run Text="]" />
         </TextBlock>
 
-        <MenuFlyoutSeparator Grid.Row="7" Visibility="Collapsed" />
+        <TextBlock Grid.Row="7"
+                   FontSize="12"
+                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                   Text="{x:Bind WarpTypeStats.ArknightsFirstTenGuaranteeText}"
+                   TextTrimming="CharacterEllipsis"
+                   Visibility="{x:Bind WarpTypeStats.ArknightsFirstTenGuaranteeText, Converter={StaticResource WhiteSpaceStringToVisibilityConverter}}" />
 
         <Pivot Grid.Row="8" SelectedIndex="{x:Bind Segmented_GachaItemList.SelectedIndex, Mode=TwoWay}">
             <Pivot.Resources>
@@ -172,6 +177,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" MaxWidth="160" />
                                         <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock FontSize="12"
                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
@@ -181,6 +187,11 @@
                                                Height="1"
                                                VerticalAlignment="Center"
                                                Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <TextBlock Grid.Column="2"
+                                               FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                               Text="{x:Bind GroupHeaderRightText}"
+                                               Visibility="{x:Bind GroupHeaderRightText, Converter={StaticResource WhiteSpaceStringToVisibilityConverter}}" />
                                 </Grid>
                                 <Grid Name="Grid_Rarity5Item"
                                       Background="Transparent"
@@ -255,6 +266,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" MaxWidth="160" />
                                         <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock FontSize="12"
                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
@@ -264,6 +276,11 @@
                                                Height="1"
                                                VerticalAlignment="Center"
                                                Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <TextBlock Grid.Column="2"
+                                               FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                               Text="{x:Bind GroupHeaderRightText}"
+                                               Visibility="{x:Bind GroupHeaderRightText, Converter={StaticResource WhiteSpaceStringToVisibilityConverter}}" />
                                 </Grid>
                                 <Grid Name="Grid_Rarity4Item"
                                       Background="Transparent"

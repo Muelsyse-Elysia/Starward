@@ -28,6 +28,14 @@ internal partial class ArknightsGachaService : GachaLogService
 
     private const string AvatarUrlPrefix = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
 
+    private const string UnknownLimitedPoolKey = "未知限定池";
+
+    private const string UnknownPoolName = "未知卡池";
+
+    private const string FirstTenGuaranteeUsedText = "5★首次十连保底：已使用";
+
+    private const string FirstTenGuaranteeUnusedText = "5★首次十连保底：未使用";
+
     private static readonly TimeSpan GachaInfoRefreshInterval = TimeSpan.FromDays(7);
 
     private static readonly TimeSpan GachaPoolRefreshInterval = TimeSpan.FromDays(7);
@@ -80,17 +88,15 @@ internal partial class ArknightsGachaService : GachaLogService
         foreach (IGachaType type in QueryGachaTypes)
         {
             var typedItems = GetGachaLogItemsByQueryType(list, type);
-            int index = 0;
-            int pity = 0;
-            foreach (var item in typedItems)
+            if (type.Value == ArknightsGachaType.LimitedHeadhunting)
             {
-                item.Index = ++index;
-                item.Pity = ++pity;
-                if (item.RankType == 6)
+                foreach (var group in typedItems.GroupBy(GetLimitedPityGroupKey))
                 {
-                    pity = 0;
+                    SetSixStarPity(group);
                 }
+                continue;
             }
+            SetSixStarPity(typedItems);
         }
         return list;
     }
@@ -577,26 +583,32 @@ internal partial class ArknightsGachaService : GachaLogService
                 stats.Ratio_5 = (double)stats.Count_5 / stats.Count;
                 stats.Ratio_4 = (double)stats.Count_4 / stats.Count;
                 stats.Ratio_3 = (double)stats.Count_3 / stats.Count;
-                stats.List_5 = CreateRarityListWithPoolSeparators(list, 6, type.Value);
-                stats.List_4 = CreateRarityListWithPoolSeparators(list, 5, type.Value);
-                stats.Pity_5 = list.Last().Pity;
-                if (list.Last().RankType == 6)
-                {
-                    stats.Pity_5 = 0;
-                }
-                stats.Average_5 = stats.Count_5 == 0 ? 0 : (double)(stats.Count - stats.Pity_5) / stats.Count_5;
-                stats.Pity_4 = list.Count - 1 - list.FindLastIndex(x => x.RankType == 5);
 
-                int pity5 = 0;
-                foreach (var item in list)
+                bool isLimitedHeadhunting = type.Value == ArknightsGachaType.LimitedHeadhunting;
+                IReadOnlyDictionary<string, int>? limitedPoolTotalCounts = null;
+                var currentPityItems = list;
+                if (isLimitedHeadhunting)
                 {
-                    pity5++;
-                    if (item.RankType == 5)
+                    limitedPoolTotalCounts = list.GroupBy(GetLimitedPityGroupKey)
+                                                 .ToDictionary(x => x.Key, x => x.Count(), StringComparer.Ordinal);
+                    string recentPoolKey = GetLimitedPityGroupKey(list.Last());
+                    currentPityItems = list.Where(x => string.Equals(GetLimitedPityGroupKey(x), recentPoolKey, StringComparison.Ordinal)).ToList();
+                    foreach (var group in list.GroupBy(GetLimitedPityGroupKey))
                     {
-                        item.Pity = pity5;
-                        pity5 = 0;
+                        SetFiveStarPity(group);
                     }
                 }
+                else
+                {
+                    SetFiveStarPity(list);
+                }
+
+                stats.Pity_5 = GetCurrentPity(currentPityItems, 6);
+                stats.Average_5 = stats.Count_5 == 0 ? 0 : (double)(stats.Count - stats.Pity_5) / stats.Count_5;
+                stats.Pity_4 = GetCurrentPity(currentPityItems, 5);
+                stats.ArknightsFirstTenGuaranteeText = GetFirstTenGuaranteeText(list, isLimitedHeadhunting);
+                stats.List_5 = CreateRarityListWithPoolSeparators(list, 6, type.Value, limitedPoolTotalCounts);
+                stats.List_4 = CreateRarityListWithPoolSeparators(list, 5, type.Value, limitedPoolTotalCounts);
 
                 stats.List_5.Insert(0, new GachaLogItemEx
                 {
@@ -625,29 +637,127 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
-    private static List<GachaLogItemEx> CreateRarityListWithPoolSeparators(List<GachaLogItemEx> items, int rankType, int displayGachaType)
+    private static List<GachaLogItemEx> CreateRarityListWithPoolSeparators(List<GachaLogItemEx> items, int rankType, int displayGachaType, IReadOnlyDictionary<string, int>? limitedPoolTotalCounts = null)
     {
         var result = new List<GachaLogItemEx>();
-        string? previousPoolName = null;
+        bool showLimitedPoolCount = displayGachaType == ArknightsGachaType.LimitedHeadhunting && limitedPoolTotalCounts is not null;
+        string? previousPoolKey = null;
         foreach (var item in items.Where(x => x.RankType == rankType).Reverse())
         {
-            var poolName = string.IsNullOrWhiteSpace(item.PoolName) ? "未知卡池" : item.PoolName;
-            if (!string.Equals(poolName, previousPoolName, StringComparison.Ordinal))
+            string poolName = GetPoolDisplayName(item);
+            string poolKey = showLimitedPoolCount ? GetLimitedPityGroupKey(item) : poolName;
+            if (!string.Equals(poolKey, previousPoolKey, StringComparison.Ordinal))
             {
+                string? rightText = null;
+                if (showLimitedPoolCount && limitedPoolTotalCounts!.TryGetValue(poolKey, out int totalCount))
+                {
+                    rightText = $"{totalCount} 抽";
+                }
                 result.Add(new GachaLogItemEx
                 {
                     GachaType = displayGachaType,
                     Name = poolName,
                     GroupHeaderText = poolName,
+                    GroupHeaderRightText = rightText,
                     IsGroupHeader = true,
                     Time = item.Time,
                     PoolName = poolName,
+                    GachaPoolId = item.GachaPoolId,
                 });
-                previousPoolName = poolName;
+                previousPoolKey = poolKey;
             }
             result.Add(item);
         }
         return result;
+    }
+
+
+    private static void SetSixStarPity(IEnumerable<GachaLogItemEx> items)
+    {
+        int index = 0;
+        int pity = 0;
+        foreach (var item in items)
+        {
+            item.Index = ++index;
+            item.Pity = ++pity;
+            if (item.RankType == 6)
+            {
+                pity = 0;
+            }
+        }
+    }
+
+
+    private static void SetFiveStarPity(IEnumerable<GachaLogItemEx> items)
+    {
+        int pity = 0;
+        foreach (var item in items)
+        {
+            pity++;
+            if (item.RankType == 5)
+            {
+                item.Pity = pity;
+                pity = 0;
+            }
+        }
+    }
+
+
+    private static int GetCurrentPity(IReadOnlyList<GachaLogItemEx> items, int resetRankType)
+    {
+        for (int i = items.Count - 1; i >= 0; i--)
+        {
+            if (items[i].RankType == resetRankType)
+            {
+                return items.Count - 1 - i;
+            }
+        }
+        return items.Count;
+    }
+
+
+    private static string GetFirstTenGuaranteeText(List<GachaLogItemEx> items, bool isLimitedHeadhunting)
+    {
+        string recentPoolKey = GetConcretePoolGroupKey(items.Last(), isLimitedHeadhunting);
+        bool used = items.Where(x => string.Equals(GetConcretePoolGroupKey(x, isLimitedHeadhunting), recentPoolKey, StringComparison.Ordinal))
+                         .Take(10)
+                         .Any(x => x.RankType >= 5);
+        return used ? FirstTenGuaranteeUsedText : FirstTenGuaranteeUnusedText;
+    }
+
+
+    private static string GetLimitedPityGroupKey(GachaLogItemEx item)
+    {
+        return GetPoolGroupKey(item, UnknownLimitedPoolKey);
+    }
+
+
+    private static string GetConcretePoolGroupKey(GachaLogItemEx item, bool isLimitedHeadhunting)
+    {
+        return GetPoolGroupKey(item, isLimitedHeadhunting ? UnknownLimitedPoolKey : UnknownPoolName);
+    }
+
+
+    private static string GetPoolGroupKey(GachaLogItemEx item, string unknownPoolKey)
+    {
+        string? gachaPoolId = item.GachaPoolId;
+        if (!string.IsNullOrWhiteSpace(gachaPoolId))
+        {
+            return gachaPoolId.Trim();
+        }
+        string? poolName = item.PoolName;
+        if (!string.IsNullOrWhiteSpace(poolName))
+        {
+            return poolName.Trim();
+        }
+        return unknownPoolKey;
+    }
+
+
+    private static string GetPoolDisplayName(GachaLogItemEx item)
+    {
+        string? poolName = item.PoolName;
+        return string.IsNullOrWhiteSpace(poolName) ? UnknownPoolName : poolName.Trim();
     }
 
 
@@ -897,6 +1007,7 @@ internal partial class ArknightsGachaService : GachaLogService
             Count = 1,
             Lang = record.Lang ?? "zh-cn",
             PoolName = record.PoolName,
+            GachaPoolId = match?.GachaPoolId,
             Position = record.Position,
             GachaTs = record.GachaTs,
             IsNew = record.IsNew ?? false,
