@@ -64,6 +64,7 @@ public static partial class AppConfig
             sc.AddSingleton<HoYoPlayService>();
             sc.AddSingleton<BackgroundService>();
             sc.AddSingleton<GameLauncherService>();
+            sc.AddSingleton<HypergryphLauncherContentService>();
             sc.AddSingleton<GamePackageService>();
             sc.AddSingleton<PlayTimeService>();
             sc.AddSingleton<GameNoticeService>();

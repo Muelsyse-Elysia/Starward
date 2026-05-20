@@ -510,8 +510,8 @@
                                  Margin="60,0,0,40"
                                  HorizontalAlignment="Left"
                                  VerticalAlignment="Bottom"
-                                 CurrentGameId="{x:Bind CurrentGameId}"
-                                 Visibility="{x:Bind CurrentGameId, Converter={StaticResource ObjectToVisibilityConverter}}" />
+                                 CurrentGameBiz="{x:Bind CurrentGameBiz}"
+                                 CurrentGameId="{x:Bind CurrentGameId}" />
 
         <!--  右下角按键  -->
         <Grid Margin="0,0,40,0"

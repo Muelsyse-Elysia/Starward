@@ -21,7 +21,7 @@
 
     <Grid x:Name="Grid_BannerAndPost"
           Width="380"
-          Height="304"
+          Height="{x:Bind BannerAndPostHeight, Mode=OneWay}"
           Background="{ThemeResource CustomAcrylicBrush}"
           CornerRadius="8"
           RowSpacing="4"
@@ -30,7 +30,7 @@
 
         <Grid.RowDefinitions>
             <RowDefinition Height="176" />
-            <RowDefinition Height="124" />
+            <RowDefinition Height="{x:Bind PostRowHeight, Mode=OneWay}" />
         </Grid.RowDefinitions>
 
         <!--  Banner  -->
@@ -69,7 +69,7 @@
         </Grid>
 
         <!--  Post  -->
-        <Border Grid.Row="1">
+        <Border Grid.Row="1" Visibility="{x:Bind HasPostGroups, Mode=OneWay}">
             <Pivot ItemsSource="{x:Bind PostGroups}">
                 <Pivot.Resources>
                     <Thickness x:Key="PivotItemMargin">0,0,0,0</Thickness>

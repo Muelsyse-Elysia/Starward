@@ -8,12 +8,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.HoYoPlay;
 using Starward.Features.ViewHost;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Vanara.PInvoke;
 using Windows.System;
@@ -35,7 +37,13 @@ public sealed partial class GameBannerAndPost : UserControl
     private readonly HoYoPlayService _hoYoPlayService = AppConfig.GetService<HoYoPlayService>();
 
 
+    private readonly HypergryphLauncherContentService _hypergryphLauncherContentService = AppConfig.GetService<HypergryphLauncherContentService>();
+
+
     private readonly GameNoticeService _gameNoticeService = AppConfig.GetService<GameNoticeService>();
+
+
+    public GameBiz CurrentGameBiz { get; set; }
 
 
     public GameId? CurrentGameId { get; set; }
@@ -75,6 +83,7 @@ public sealed partial class GameBannerAndPost : UserControl
         _bannerTimer.Tick -= _bannerTimer_Tick;
         Banners = null;
         PostGroups = null;
+        UpdatePostLayout();
     }
 
 
@@ -85,7 +94,7 @@ public sealed partial class GameBannerAndPost : UserControl
         {
             if (message.Activate)
             {
-                _bannerTimer.Start();
+                StartBannerTimerIfNeeded();
             }
             else if (message.Hide || message.SessionLock)
             {
@@ -141,6 +150,24 @@ public sealed partial class GameBannerAndPost : UserControl
 
 
 
+    public bool HasPostGroups { get; set => SetProperty(ref field, value); }
+
+
+
+
+
+    public double BannerAndPostHeight { get; set => SetProperty(ref field, value); } = 304;
+
+
+
+
+
+    public GridLength PostRowHeight { get; set => SetProperty(ref field, value); } = new(124);
+
+
+
+
+
     public bool IsGameNoticesAlert { get; set => SetProperty(ref field, value); }
 
 
@@ -151,9 +178,9 @@ public sealed partial class GameBannerAndPost : UserControl
         get => this.Opacity == 1;
         set
         {
-            if (value && Banners?.Count > 0 && PostGroups?.Count > 0)
+            if (value && Banners?.Count > 0)
             {
-                _bannerTimer.Start();
+                StartBannerTimerIfNeeded();
                 this.Opacity = 1;
                 this.IsHitTestVisible = true;
             }
@@ -173,24 +200,61 @@ public sealed partial class GameBannerAndPost : UserControl
     {
         try
         {
-            if (CurrentGameId is null)
+            if (!AppConfig.EnableBannerAndPost)
             {
                 ShowBannerAndPost = false;
                 return;
             }
-            var content = await _hoYoPlayService.GetGameContentAsync(CurrentGameId);
-            if (content is null || !AppConfig.EnableBannerAndPost)
+            if (CurrentGameId is not null)
             {
-                ShowBannerAndPost = false;
-                return;
+                var content = await _hoYoPlayService.GetGameContentAsync(CurrentGameId);
+                if (content is null)
+                {
+                    ShowBannerAndPost = false;
+                    return;
+                }
+                Banners = content.Banners;
+                PostGroups = GamePostGroup.FromGameContent(content);
             }
-            Banners = content.Banners;
-            PostGroups = GamePostGroup.FromGameContent(content);
+            else
+            {
+                GameLauncherFeedContent? content = await _hypergryphLauncherContentService.GetLauncherContentAsync(CurrentGameBiz);
+                if (content is null)
+                {
+                    ShowBannerAndPost = false;
+                    return;
+                }
+                Banners = content.Banners;
+                PostGroups = content.PostGroups;
+            }
+            UpdatePostLayout();
             ShowBannerAndPost = true;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Get game launcher content ({CurrentGameId})", CurrentGameId);
+            ShowBannerAndPost = false;
+            _logger.LogError(ex, "Get game launcher content ({CurrentGameBiz}, {CurrentGameId})", CurrentGameBiz, CurrentGameId);
+        }
+    }
+
+
+
+
+    private void UpdatePostLayout()
+    {
+        HasPostGroups = PostGroups?.Any(x => x.List?.Count > 0) is true;
+        BannerAndPostHeight = HasPostGroups ? 304 : 176;
+        PostRowHeight = HasPostGroups ? new GridLength(124) : new GridLength(0);
+    }
+
+
+
+
+    private void StartBannerTimerIfNeeded()
+    {
+        if (Banners?.Count > 1)
+        {
+            _bannerTimer.Start();
         }
     }
 
@@ -251,9 +315,9 @@ public sealed partial class GameBannerAndPost : UserControl
     {
         try
         {
-            if (sender is FrameworkElement fe && fe.DataContext is GameBanner banner)
+            if (sender is FrameworkElement fe && fe.DataContext is GameBanner banner && Uri.TryCreate(banner.Image.Link, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https")
             {
-                await Launcher.LaunchUriAsync(new Uri(banner.Image.Link));
+                await Launcher.LaunchUriAsync(uri);
             }
         }
         catch { }
@@ -305,7 +369,10 @@ public sealed partial class GameBannerAndPost : UserControl
 
     private void Grid_BannerContainer_PointerExited(object sender, PointerRoutedEventArgs e)
     {
-        _bannerTimer.Start();
+        if (ShowBannerAndPost)
+        {
+            StartBannerTimerIfNeeded();
+        }
         Border_PipsPager.Visibility = Visibility.Collapsed;
     }
 

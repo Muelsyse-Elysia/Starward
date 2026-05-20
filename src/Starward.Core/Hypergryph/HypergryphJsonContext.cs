@@ -5,6 +5,10 @@ using System.Text.Json.Serialization;
 namespace Starward.Core.Hypergryph;
 
 [JsonSerializable(typeof(HypergryphLatestGameInfo))]
+[JsonSerializable(typeof(HypergryphLauncherBatchProxyRequest))]
+[JsonSerializable(typeof(HypergryphLauncherBatchProxyResponse))]
+[JsonSerializable(typeof(HypergryphLauncherBannerResponse))]
+[JsonSerializable(typeof(HypergryphLauncherAnnouncementResponse))]
 internal partial class HypergryphJsonContext : JsonSerializerContext
 {
 
