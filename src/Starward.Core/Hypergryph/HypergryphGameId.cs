@@ -20,39 +20,36 @@ public sealed class HypergryphGameId
 
     public static HypergryphGameId? FromGameBiz(GameBiz gameBiz)
     {
-        return gameBiz.Value switch
+        HypergryphGameDescriptor? descriptor = HypergryphGameRegistry.FromGameBiz(gameBiz);
+        HypergryphLauncherIdentity? identity = descriptor?.LauncherIdentity;
+        if (descriptor is null || identity is null)
         {
-            GameBiz.arknights_cn => new()
-            {
-                GameBiz = GameBiz.arknights_cn,
-                AppCode = HypergryphClient.ArknightsAppCode,
-                Channel = 1,
-                SubChannel = 1,
-                LauncherAppCode = HypergryphClient.HypergryphLauncherAppCode,
-                LauncherSubChannel = 1,
-            },
-            _ => null,
+            return null;
+        }
+        return new()
+        {
+            GameBiz = descriptor.GameBiz,
+            AppCode = identity.AppCode,
+            Channel = identity.Channel,
+            SubChannel = identity.SubChannel,
+            LauncherAppCode = identity.LauncherAppCode,
+            LauncherSubChannel = identity.LauncherSubChannel,
         };
     }
 
 
     public static bool IsKnownGameBiz(GameBiz gameBiz)
     {
-        return gameBiz.Value switch
-        {
-            GameBiz.arknights_cn or GameBiz.arknights_global or GameBiz.arknights_bilibili => true,
-            GameBiz.endfield_cn or GameBiz.endfield_global or GameBiz.endfield_bilibili => true,
-            _ => false,
-        };
+        return HypergryphGameRegistry.IsKnown(gameBiz);
     }
 
 
-    public bool HasVerifiedPackageContract => GameBiz.Value is GameBiz.arknights_cn;
+    public bool HasVerifiedPackageContract => HypergryphGameRegistry.HasCapability(GameBiz, HypergryphGameCapabilityKind.PackageInstall);
 
-    public bool HasVerifiedPackageViewContract => GameBiz.Value is GameBiz.arknights_cn;
+    public bool HasVerifiedPackageViewContract => HypergryphGameRegistry.HasCapability(GameBiz, HypergryphGameCapabilityKind.PackageMetadata);
 
-    public bool HasVerifiedRepairContract => false;
+    public bool HasVerifiedRepairContract => HypergryphGameRegistry.HasCapability(GameBiz, HypergryphGameCapabilityKind.Repair);
 
-    public bool HasVerifiedPredownloadContract => false;
+    public bool HasVerifiedPredownloadContract => HypergryphGameRegistry.HasCapability(GameBiz, HypergryphGameCapabilityKind.Predownload);
 
 }

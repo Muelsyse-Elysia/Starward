@@ -116,9 +116,9 @@ internal partial class GamePackageService
     {
         try
         {
-            if (HypergryphGameId.FromGameBiz(context.GameId.GameBiz) is not null)
+            if (HypergryphGameRegistry.IsKnown(context.GameId.GameBiz))
             {
-                await PrepareArknightsGamePackageAsync(context, cancellationToken);
+                await PrepareHypergryphGamePackageAsync(context, cancellationToken);
                 return;
             }
 
@@ -197,7 +197,7 @@ internal partial class GamePackageService
     }
 
 
-    private async Task PrepareArknightsGamePackageAsync(GameInstallContext context, CancellationToken cancellationToken = default)
+    private async Task PrepareHypergryphGamePackageAsync(GameInstallContext context, CancellationToken cancellationToken = default)
     {
         HypergryphGameId gameId = HypergryphGameId.FromGameBiz(context.GameId.GameBiz)
             ?? throw new NotSupportedException($"Hypergryph package metadata is not verified for {context.GameId.GameBiz}.");

@@ -60,40 +60,33 @@ internal partial class GameLauncherService
 
     public static bool IsHypergryphGame(GameBiz gameBiz)
     {
-        return HypergryphGameId.IsKnownGameBiz(gameBiz);
+        return HypergryphGameRegistry.IsKnown(gameBiz);
     }
-
-
-    private static HypergryphGameId? GetHypergryphGameId(GameBiz gameBiz)
-    {
-        return HypergryphGameId.FromGameBiz(gameBiz);
-    }
-
 
 
     public static bool CanCheckGamePackage(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz) || GetHypergryphGameId(gameBiz)?.HasVerifiedPackageViewContract is true;
+        return IsHoYoPlayGame(gameBiz) || HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.PackageMetadata);
     }
 
 
     public static bool CanInstallGamePackage(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz) || GetHypergryphGameId(gameBiz)?.HasVerifiedPackageContract is true;
+        return IsHoYoPlayGame(gameBiz) || HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.PackageInstall);
     }
 
 
 
     public static bool CanRepairGame(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz) || GetHypergryphGameId(gameBiz)?.HasVerifiedRepairContract is true;
+        return IsHoYoPlayGame(gameBiz) || HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.Repair);
     }
 
 
 
     public static bool CanPreDownloadGame(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz) || GetHypergryphGameId(gameBiz)?.HasVerifiedPredownloadContract is true;
+        return IsHoYoPlayGame(gameBiz) || HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.Predownload);
     }
 
 
@@ -291,8 +284,14 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<(Version? Latest, Version? Predownload)> GetLatestGameVersionAsync(GameBiz gameBiz)
     {
-        if (GetHypergryphGameId(gameBiz) is HypergryphGameId hypergryphGameId)
+        if (HypergryphGameRegistry.IsKnown(gameBiz))
         {
+            if (!HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.PackageMetadata))
+            {
+                throw new NotSupportedException($"Hypergryph package metadata is not verified for {gameBiz}.");
+            }
+            HypergryphGameId hypergryphGameId = HypergryphGameId.FromGameBiz(gameBiz)
+                ?? throw new NotSupportedException($"Hypergryph launcher identity is not verified for {gameBiz}.");
             HypergryphLatestGameInfo latest = await _hypergryphClient.GetLatestGameAsync(hypergryphGameId);
             _ = Version.TryParse(latest.Version, out Version? latestVersion);
             return (latestVersion, null);
@@ -332,11 +331,14 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetGameExeName(GameBiz gameBiz)
     {
+        if (HypergryphGameRegistry.FromGameBiz(gameBiz)?.LocalIdentity?.ExecutableName is string hypergryphExeName)
+        {
+            return hypergryphExeName;
+        }
         string? name = gameBiz.Value switch
         {
             GameBiz.hk4e_cn or GameBiz.hk4e_bilibili => "YuanShen.exe",
             GameBiz.hk4e_global => "GenshinImpact.exe",
-            GameBiz.arknights_cn => "Arknights.exe",
             _ => gameBiz.Game switch
             {
                 GameBiz.hkrpg => "StarRail.exe",

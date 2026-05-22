@@ -36,7 +36,12 @@ internal sealed class HypergryphLauncherContentService
 
     public async Task<GameLauncherFeedContent?> GetLauncherContentAsync(GameBiz gameBiz, CancellationToken cancellationToken = default)
     {
-        if (gameBiz.Value is not GameBiz.arknights_cn)
+        if (!HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.LauncherFeed))
+        {
+            return null;
+        }
+        HypergryphGameId? hypergryphGameId = HypergryphGameId.FromGameBiz(gameBiz);
+        if (hypergryphGameId is null)
         {
             return null;
         }
@@ -45,7 +50,7 @@ internal sealed class HypergryphLauncherContentService
         {
             try
             {
-                HypergryphLauncherContent content = await _client.GetArknightsLauncherContentAsync(cancellationToken);
+                HypergryphLauncherContent content = await _client.GetLauncherContentAsync(hypergryphGameId, cancellationToken);
                 feed = ConvertToFeedContent(content);
                 _memoryCache.Set(cacheKey, feed, TimeSpan.FromMinutes(1));
             }

@@ -35,7 +35,7 @@ public class HypergryphClient
     public async Task<HypergryphLatestGameInfo> GetLatestGameAsync(HypergryphGameId gameId, string? version = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(gameId);
-        if (!gameId.HasVerifiedPackageContract)
+        if (!HypergryphGameRegistry.HasCapability(gameId.GameBiz, HypergryphGameCapabilityKind.PackageMetadata))
         {
             throw new NotSupportedException($"Hypergryph package metadata is not verified for {gameId.GameBiz}.");
         }
@@ -61,7 +61,7 @@ public class HypergryphClient
     public async Task<HypergryphLauncherContent> GetLauncherContentAsync(HypergryphGameId gameId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(gameId);
-        if (gameId.GameBiz.Value is not GameBiz.arknights_cn)
+        if (!HypergryphGameRegistry.HasCapability(gameId.GameBiz, HypergryphGameCapabilityKind.LauncherFeed))
         {
             throw new NotSupportedException($"Hypergryph launcher content is not verified for {gameId.GameBiz}.");
         }
