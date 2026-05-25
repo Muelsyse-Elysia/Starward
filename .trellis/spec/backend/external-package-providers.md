@@ -542,3 +542,104 @@ context.TaskFiles = latest.Package.Packs.Select(ToTaskFile).ToList();
 // Future shape only after manifest contract is proven.
 IReadOnlyList<RepairFile> damagedFiles = await _manifestPlanner.SelectDamagedFilesAsync(manifest, installPath);
 ```
+
+## Scenario: Hypergryph Arknights Predownload Gate
+
+> Status as of 2026-05-26: No-Go. Do not enable Hypergryph / Arknights predownload until an official future/staged package signal is proven.
+
+### 1. Scope / Trigger
+
+- Trigger: enabling `HypergryphGameCapability.Predownload`, showing an Arknights predownload button, adding Hypergryph predownload planning, or routing Arknights through existing HoYoPlay/Sophon predownload flows.
+- This scenario is stricter than update. A patch from an older installed version to the current live version is not predownload.
+
+### 2. Signatures
+
+Current latest metadata request:
+
+```text
+GET https://launcher.hypergryph.com/api/game/get_latest
+    ?version={installedVersionOrEmpty}
+    &appcode=GzD1CpaWgmSq1wew
+    &channel=1
+    &sub_channel=1
+    &device_id=
+    &hg_appcode=abYeZZ16BPluCFyT
+    &hg_sub_channel=1
+    &is_sdd=true
+```
+
+Current capability gate:
+
+```csharp
+public bool HasVerifiedPredownloadContract => HypergryphGameRegistry.HasCapability(GameBiz, HypergryphGameCapabilityKind.Predownload);
+```
+
+### 3. Contracts
+
+Observed fields are only update metadata until a future/staged package rule is proven:
+
+- Empty `version` returns current live full package metadata.
+- Current live `version` returns `action=0` and no packages.
+- Older installed `version` can return `patch`, but that patch targets the current live `version`.
+- A request version newer than live did not return future package metadata in current research.
+- `pre_patch` was `null` in all sampled states.
+- `launcher_action` stayed `0` in all sampled states.
+- `pkg.packs[]` identifies the current live full package and must not be reclassified as predownload.
+
+Required contract before enabling predownload:
+
+- A future/staged version field distinct from the current live version.
+- Official package or patch metadata for that future/staged version, including URLs, sizes, and MD5.
+- A deterministic rule that distinguishes current full packages, old-version update patches, and future predownload packages.
+- A documented apply/merge rule for staged bytes after the future version becomes live.
+- UI, app service, and RPC gates all use Hypergryph `Predownload` capability; HoYoPlay predownload branch/package APIs are not reused.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| Empty `version` returns current full package | Allow install/update only where verified; do not call it predownload. |
+| Current live `version` returns `action=0` and no packs | Keep predownload disabled. |
+| Older installed `version` returns `patch` | Treat as live update metadata, not predownload. |
+| Newer request version returns no staged metadata | Keep predownload disabled. |
+| `pre_patch` is null | Keep predownload disabled. |
+| Only HoYoPlay/Sophon predownload code exists | Keep provider-specific; do not reuse for Arknights. |
+| Future staged contract is proven | Add a separate implementation task with parser, planning, and capability tests. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: `arknights_cn` can install/update from verified current metadata while `CanPreDownloadGame(GameBiz.arknights_cn)` remains false.
+- Good: old-version `patch` is preserved as update research evidence without enabling a predownload button.
+- Base: existing HoYoPlay games keep their current predownload behavior.
+- Bad: enabling predownload because `patch` is non-null for an old installed version.
+- Bad: treating current live `pkg.packs[]` as predownload bytes.
+- Bad: routing Arknights into HoYoPlay/Sophon `PreDownload` models without a Hypergryph staged package contract.
+
+### 6. Tests Required
+
+Only after the gate is proven and code is added, assert:
+
+- Parser tests distinguish current full package, live update patch, and future staged package samples.
+- Capability tests keep predownload disabled for unverified Hypergryph games and channels.
+- Task-planning tests reject current full package metadata as predownload input.
+- RPC tests prove Arknights predownload uses Hypergryph-specific staged package planning rather than HoYoPlay/Sophon assumptions.
+
+### 7. Wrong vs Correct
+
+#### Wrong: enable predownload because update patch exists
+
+```csharp
+if (latest.Patch is not null)
+{
+    descriptor.Capability = descriptor.Capability with { Predownload = true };
+}
+```
+
+#### Correct: keep predownload disabled until staged package metadata is proven
+
+```csharp
+if (context.Operation is GameInstallOperation.Predownload && !gameId.HasVerifiedPredownloadContract)
+{
+    throw new NotSupportedException($"{context.GameId.GameBiz} predownload is not supported.");
+}
+```
