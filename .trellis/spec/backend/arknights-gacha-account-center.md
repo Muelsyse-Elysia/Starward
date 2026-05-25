@@ -825,3 +825,101 @@ AppConfig.ArknightsRoleToken = credentials.RoleToken;
 await arknightsGachaService.GetGachaLogByAccountCenterAsync(credentials, all: true, progress, cancellationToken);
 credentials = null;
 ```
+
+## Scenario: Account Center Role / UID Discovery
+
+> Status as of 2026-05-26: Limited-Go for transient role identity validation/display during an explicit Account Center capture or sync session. No standalone persisted role store until a no-credential refresh contract is proven.
+
+### 1. Scope / Trigger
+
+- Trigger: adding Arknights role display, UID discovery, Account Center profile display, or persistence for role identity fields.
+- Trigger: changing `ArknightsRoleInfo`, `ArknightsGachaClient.GetRoleInfoAsync(...)`, `ArknightsGachaService.ValidateRoleInfoIfAvailableAsync(...)`, or any storage around `arknights_gacha_uid`.
+- This scenario allows only non-sensitive identity fields and keeps Account Center credentials transient.
+
+### 2. Signatures
+
+Current role-info request:
+
+```text
+GET https://ak.hypergryph.com/user/api/role/info
+Headers:
+    x-account-token: {transient}
+    x-role-token: {transient}
+    Cookie: {optional transient}
+```
+
+Current model:
+
+```csharp
+public class ArknightsRoleInfo
+{
+    public long Uid { get; set; }
+    public string? Name { get; set; }
+    public int ChannelId { get; set; }
+}
+```
+
+### 3. Contracts
+
+- `Uid`, `Name`, and `ChannelId` are non-sensitive role identity fields by content.
+- `Uid` is already persistable as `arknights_gacha_uid` and as the source-of-truth identity on `ArknightsGachaRecord`.
+- `Name` and `ChannelId` may be displayed during the current capture/sync session. Do not persist them until a separate UX/storage task defines stale-data behavior and channel semantics.
+- `/user/api/role/info` requires transient Account Center credentials. It is not a background refresh contract.
+- Safe refresh point: only while the user has explicitly opened Account Center WebView or manually entered tokens for the current sync session.
+- No safe background refresh point is proven. After app restart, refreshing `Name` or `ChannelId` would require re-authentication or credential persistence.
+- Role identity is display/validation metadata only. Do not use it as authorization, game login, account switching, battle record, daily note, or SelfQuery input.
+- Do not map Arknights role identity into HoYo `GameRecordRole`, HoYo cookie storage, or HoYo account-switcher state.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `/role/info` returns the same UID as captured credentials | Use as session validation/display evidence. |
+| `/role/info` returns a different UID | Fail sync; do not write records. |
+| `/role/info` fails but history API can validate later | Log warning without token/header values and continue current gacha sync. |
+| User closes Account Center or sync completes | Discard Account Center credentials. |
+| App restarts and no credentials are present | Do not refresh role display in background. |
+| Feature wants persisted `Name`/`ChannelId` | Split a separate UX/storage task before implementation. |
+| Feature wants persisted token/Cookie/request headers | Reject as a security violation. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: after successful Account Center capture, UI may show `uid`, `name`, and `channelId` in the same session without saving credentials.
+- Good: current gacha sync uses `/role/info` only to verify token/UID consistency and logs only UID on failure.
+- Base: only `uid` is persisted; role name is unavailable after restart until the user captures credentials again.
+- Bad: saving `x-account-token`, `x-role-token`, Cookie, or WebView headers to refresh role name later.
+- Bad: treating `channelId` as a verified server/channel matrix for package management or account switching.
+- Bad: storing Arknights role identity in `GameRecordRole` and enabling HoYo battle-record/daily-note/SelfQuery pages.
+
+### 6. Tests Required
+
+Only after future code is added, assert:
+
+- Parser tests cover `uid`, nullable/empty `name`, and `channelId`.
+- Validation tests fail on UID mismatch and do not write gacha records.
+- Persistence tests assert only `uid` is stored unless a later approved task adds display metadata storage.
+- Security review checks that `x-account-token`, `x-role-token`, Cookie, WebView headers, launcher token, and device secrets are not logged or persisted.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```csharp
+await database.InsertAsync(new GameRecordRole
+{
+    Uid = role.Uid,
+    GameBiz = GameBiz.arknights_cn,
+    Nickname = role.Name,
+    Cookie = credentials.Cookie,
+});
+```
+
+#### Correct
+
+```csharp
+ArknightsRoleInfo role = await client.GetRoleInfoAsync(credentials, cancellationToken);
+if (role.Uid != credentials.Uid)
+{
+    throw new InvalidOperationException("Arknights role UID mismatch.");
+}
+```
