@@ -1,0 +1,463 @@
+# Hypergryph Launcher Content Feed
+
+> Executable contract for Starward's Arknights CN launcher banner/news feed. This is a public presentation-content API contract, not a package/install/update contract and not a HoYoPlay contract.
+
+## 1. Scope / Trigger
+
+- Trigger: implementing or changing launcher banner, announcement, news, or presentation-content feed for `GameBiz.arknights_cn`.
+- Applies to:
+  - `src/Starward.Core/Hypergryph/HypergryphClient.cs`
+  - Hypergryph launcher content models under `src/Starward.Core/Hypergryph/`
+  - UI/service conversion under `src/Starward/Features/GameLauncher/`
+- Does not apply to:
+  - Hypergryph package metadata, install, repair, update, or predownload flows.
+  - HoYoPlay launcher content, HoYo game notices, red-dot state, or in-game notice windows.
+
+## 2. Signatures
+
+Core client methods and capability gate:
+
+```csharp
+public static bool HypergryphGameRegistry.HasCapability(GameBiz gameBiz, HypergryphGameCapabilityKind capability);
+
+public Task<HypergryphLauncherContent> HypergryphClient.GetArknightsLauncherContentAsync(CancellationToken cancellationToken = default);
+public Task<HypergryphLauncherContent> HypergryphClient.GetLauncherContentAsync(HypergryphGameId gameId, CancellationToken cancellationToken = default);
+```
+
+Feature conversion service:
+
+```csharp
+internal sealed class HypergryphLauncherContentService
+{
+    public Task<GameLauncherFeedContent?> GetLauncherContentAsync(GameBiz gameBiz, CancellationToken cancellationToken = default);
+}
+
+internal sealed record GameLauncherFeedContent(List<GameBanner> Banners, List<GamePostGroup> PostGroups);
+```
+
+## 3. Contracts
+
+Endpoint:
+
+```text
+POST https://launcher.hypergryph.com/api/proxy/web/batch_proxy
+Content-Type: application/json
+```
+
+Request payload for Arknights CN:
+
+```json
+{
+  "proxy_reqs": [
+    {
+      "kind": "get_banner",
+      "get_banner_req": {
+        "appcode": "GzD1CpaWgmSq1wew",
+        "language": "zh-cn",
+        "channel": "1",
+        "sub_channel": "1",
+        "platform": "Windows",
+        "source": "launcher"
+      }
+    },
+    {
+      "kind": "get_announcement",
+      "get_announcement_req": {
+        "appcode": "GzD1CpaWgmSq1wew",
+        "language": "zh-cn",
+        "channel": "1",
+        "sub_channel": "1",
+        "platform": "Windows",
+        "source": "launcher"
+      }
+    }
+  ]
+}
+```
+
+Important request constraints:
+
+- `HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.LauncherFeed)` is the support gate before feature service or core client fetches this feed.
+- Stage-1 verified `LauncherFeed` support is only `arknights_cn`; other known Hypergryph games remain disabled until their launcher feed contract is verified.
+- `channel` and `sub_channel` must be JSON strings (`"1"`), not numbers.
+- Do not send account token, cookie, real device ID, private device secret, or HoYoPlay identifiers.
+- Do not map `arknights_cn` to a HoYoPlay `GameId` or `LauncherId` to fetch this feed.
+
+Observed response fields:
+
+- Batch response list: `proxy_rsps`.
+- Banner response item: `get_banner_rsp`.
+- Announcement response item: `get_announcement_rsp`.
+- Announcement groups: `tabs` with per-tab `announcements[]`.
+
+Compatibility aliases may be accepted defensively when parsing:
+
+- `proxy_resps` for batch response list.
+- `get_banner_resp` / `get_announcement_resp` for item payloads.
+- `announcements` / `groups` for group lists.
+
+Displayed response fields:
+
+| Source field | Meaning | Starward display mapping |
+| --- | --- | --- |
+| `banners[].url` | Banner image URL | `GameBanner.Image.Url` |
+| `banners[].jump_url` | Public click URL | `GameBanner.Image.Link` only if `http/https` |
+| `tabs[].tabName` / `tabs[].tab_name` | Announcement tab name | `GamePostGroup.Header` |
+| `tabs[].announcements[].content` | Announcement title/content, may contain simple HTML | `GamePost.Title` after stripping markup |
+| `tabs[].announcements[].jump_url` | Public announcement URL | `GamePost.Link` only if `http/https` |
+| `tabs[].announcements[].start_ts` | Unix seconds or milliseconds | Display date only, e.g. `MM/dd` |
+| `need_token` | Official launcher login-bridge hint | Do not use in Starward P1 feed |
+
+## 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `HypergryphGameRegistry.HasCapability(gameId.GameBiz, HypergryphGameCapabilityKind.LauncherFeed) == false` | Throw `NotSupportedException` in core client. |
+| `HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.LauncherFeed) == false` in feature service | Return `null`; do not call Hypergryph content endpoint. |
+| HTTP failure or invalid JSON | Let core client throw; feature service catches, logs non-sensitive `GameBiz`, returns `null`. |
+| Missing batch response list | Throw `InvalidDataException` in core client. |
+| Empty banner and empty announcements | Feature service returns `null`; UI hides feed. |
+| Banner exists but announcements are empty | UI shows banner-only; announcement/post row is collapsed. |
+| Missing or non-HTTP(S) image URL | Drop that banner. |
+| Missing or non-HTTP(S) jump URL | Do not open that item. |
+| `need_token == true` | Ignore token bridge semantics; never request account token/cookie. |
+| `CurrentGameId == null` in `GameBannerAndPost` | Only route to Hypergryph service through `CurrentGameBiz`; do not call HoYoPlay content or notice services. |
+
+## 5. Good/Base/Bad Cases
+
+- Good: `arknights_cn` with `CurrentGameId == null` and `LauncherFeed` capability loads `HypergryphLauncherContentService`, displays banners from `get_banner`, and collapses the post area when `tabs` is empty.
+- Good: HoYoPlay-backed games keep calling `HoYoPlayService.GetGameContentAsync(CurrentGameId)` and keep existing notice/red-dot behavior.
+- Good: known but unverified Hypergryph games return `null` from the feature service and never call the feed endpoint.
+- Base: `HypergryphGameId.FromGameBiz(GameBiz.arknights_cn)` supplies app code `GzD1CpaWgmSq1wew`, channel `1`, and sub-channel `1`; serialization converts channel values to strings in the content request.
+- Bad: `arknights_cn` is force-mapped to a HoYoPlay launcher ID so `GetGameContentAsync` can be called.
+- Bad: Treating `proxy_resps` / `get_banner_resp` as the only field names; the observed public response uses `proxy_rsps` / `get_banner_rsp`.
+- Bad: Opening arbitrary URI schemes from `jump_url`; only public `http` and `https` links should be launched.
+
+## 6. Tests Required
+
+When adding tests or manual validation around this contract, assert:
+
+- `arknights_cn` launcher feed path does not invoke `HoYoPlayService.GetGameContentAsync`.
+- `HypergryphGameRegistry.HasCapability(GameBiz.arknights_cn, HypergryphGameCapabilityKind.LauncherFeed)` is true, while unverified Hypergryph games return false and do not call the feed endpoint.
+- HoYoPlay games still invoke the existing HoYoPlay content path.
+- A response with `proxy_rsps` + `get_banner_rsp` parses non-empty banners.
+- A response with `get_announcement_rsp.tabs[]` parses announcement groups and posts.
+- A banner-only response (`banners[]` non-empty, `tabs[]` empty) makes `ShowBannerAndPost == true` and `HasPostGroups == false`.
+- Empty or invalid feed returns `null` from `HypergryphLauncherContentService` and does not throw into the UI.
+- Non-HTTP(S) `jump_url` is not opened.
+- No token/cookie/device secret appears in request payloads or logs.
+
+## 7. Wrong vs Correct
+
+### Wrong: use HoYoPlay launcher content for Arknights
+
+```csharp
+// Wrong: arknights_cn has no HoYoPlay GameId/LauncherId contract.
+var content = await _hoYoPlayService.GetGameContentAsync(CurrentGameId!);
+```
+
+### Correct: branch by nullable GameId and Hypergryph feed capability
+
+```csharp
+if (CurrentGameId is not null)
+{
+    var content = await _hoYoPlayService.GetGameContentAsync(CurrentGameId);
+}
+else if (HypergryphGameRegistry.HasCapability(CurrentGameBiz, HypergryphGameCapabilityKind.LauncherFeed))
+{
+    var content = await _hypergryphLauncherContentService.GetLauncherContentAsync(CurrentGameBiz);
+}
+```
+
+### Wrong: parse only legacy response names
+
+```csharp
+[JsonPropertyName("proxy_resps")]
+public List<HypergryphLauncherBatchProxyResponseItem>? ProxyResponses { get; set; }
+```
+
+### Correct: support observed field names and compatibility aliases
+
+```csharp
+[JsonPropertyName("proxy_rsps")]
+public List<HypergryphLauncherBatchProxyResponseItem>? ProxyResponses { get; set; }
+
+[JsonPropertyName("proxy_resps")]
+public List<HypergryphLauncherBatchProxyResponseItem>? ProxyResponsesLegacy { get; set; }
+
+public List<HypergryphLauncherBatchProxyResponseItem>? GetProxyResponses()
+{
+    return ProxyResponses ?? ProxyResponsesLegacy;
+}
+```
+
+## 8. Scenario: Arknights Independent Announcement Window Gate
+
+> Status as of 2026-05-21: No-Go. Do not implement a Hypergryph in-app / independent announcement window until a future official launcher contract proves a stable announcement home or center URL.
+
+### 1. Scope / Trigger
+
+- Trigger: adding a right-side announcement-window entry, embedded WebView, unread/red-dot behavior, or any Arknights-specific equivalent of HoYo `GameNoticeWindow`.
+- This section is separate from the P1 launcher feed above. The feed may show `get_announcement` items and open item `jump_url` externally; that does not prove an independent announcement window contract.
+
+### 2. Signatures
+
+Current verified public research request for checking the gate:
+
+```text
+POST https://launcher.hypergryph.com/api/proxy/web/batch_proxy
+Content-Type: application/json
+```
+
+```json
+{
+  "proxy_reqs": [
+    {
+      "kind": "get_url_config",
+      "get_url_config_req": {
+        "appcode": "GzD1CpaWgmSq1wew",
+        "language": "zh-cn",
+        "channel": "1",
+        "sub_channel": "1",
+        "platform": "Windows",
+        "source": "launcher"
+      }
+    },
+    {
+      "kind": "get_announcement",
+      "get_announcement_req": {
+        "appcode": "GzD1CpaWgmSq1wew",
+        "language": "zh-cn",
+        "channel": "1",
+        "sub_channel": "1",
+        "platform": "Windows",
+        "source": "launcher"
+      }
+    }
+  ]
+}
+```
+
+### 3. Contracts
+
+Observed public response shape on 2026-05-21:
+
+- `get_url_config_rsp` contained only `payment_url`, e.g. `https://user.hypergryph.com/payment/arknights/?source_from=launcher`.
+- `get_announcement_rsp.tabs[].announcements[]` contained single-item feed fields: `content`, `jump_url`, `start_ts`, `id`, `need_token`, and `pin`.
+- Observed `jump_url` values were single article URLs such as `https://ak.hypergryph.com/news/3044`.
+- Official launcher web JS evidence uses `get_url_config_rsp.payment_url` for the top-up center and opens banner/announcement `jump_url` values through native `openUrl`; no announcement home / center URL was found.
+
+Required contract before a future implementation may proceed:
+
+- A stable official announcement home / announcement center URL from `get_url_config`, official launcher JS usage, or another official launcher contract.
+- Public `http`/`https` URL; no token, Cookie, real device id, device secret, private signature, or account-bound state.
+- No `HGJsBridge` / native bridge emulation and no JavaScript injection requirement for reading main content.
+- Concrete allowed host / URL pattern for WebView navigation.
+- Browser fallback can open the same official home / center URL.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `get_url_config_rsp` only has `payment_url` | No-Go for announcement window; do not hard-code a substitute. |
+| `get_announcement_rsp` only has item `jump_url` values | Keep launcher feed external-open behavior; do not use first/current item as window home. |
+| Public website page such as `https://ak.hypergryph.com/news` is reachable but not referenced by launcher contract | No-Go; do not treat ordinary website discovery as a launcher announcement-window contract. |
+| Official launcher JS opens `jump_url` via native `openUrl` | Starward may externally open public `http/https` `jump_url` for feed items; do not simulate native bridge for an embedded window. |
+| Future official contract returns a home / center URL | Re-run Research Gate C, document allowed hosts/patterns, then add a Hypergryph-specific service/window if still small. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: no stable official home / center URL exists, so `arknights_cn` shows P1 feed and opens feed items in the system browser only.
+- Good: `GameFeatureConfig.arknights_cn.InGameNoticesWindow` remains `false`.
+- Base: single article pages under `https://ak.hypergryph.com/news/{id}` can be public and readable, but they are still item links rather than a window home contract.
+- Bad: using the first announcement `jump_url` as the independent window URL.
+- Bad: hard-coding `https://ak.hypergryph.com/news` as an announcement center unless official launcher contract evidence references it.
+- Bad: reusing HoYo `GameNoticeWindow`, `GameNoticeClient`, HoYo announcement URLs, HoYo UID/red-dot logic, or WebView JavaScript injection semantics for Arknights.
+
+### 6. Tests Required
+
+When this gate is re-evaluated or code is added, assert:
+
+- Research report records the exact public request payloads and response fields that prove the home / center URL.
+- `arknights_cn` does not call `GameNoticeService.GetGameNoticeUrl`, `GameNoticeClient.GetGameNoticeUrl`, or `GameNoticeClient.IsNoticeAlertAsync`.
+- `GameFeatureConfig.InGameNoticesWindow` is not used to express Arknights announcement-window support.
+- Banner-only feed does not show a window entry.
+- WebView code, if added, contains no `ExecuteScriptAsync` and no bridge simulation.
+- Navigation remains inside documented official allowed patterns; other `http/https` URLs open externally, and non-`http/https` URLs are blocked.
+
+### 7. Wrong vs Correct
+
+#### Wrong: treat the first feed item as an announcement window home
+
+```csharp
+// Wrong: get_announcement returns item links, not a stable home / center contract.
+string homeUrl = content.AnnouncementGroups[0].Announcements![0].JumpUrl!;
+new HypergryphAnnouncementWindow(homeUrl).Activate();
+```
+
+#### Correct: do not expose an independent entry when the contract is missing
+
+```csharp
+// Correct: P1 feed remains supported, but there is no independent window entry.
+GameLauncherFeedContent? feed = await _hypergryphLauncherContentService.GetLauncherContentAsync(CurrentGameBiz);
+// Feed item clicks open their own public jump_url externally.
+```
+
+#### Wrong: use HoYo notice capability flags for Arknights
+
+```csharp
+private static readonly GameFeatureConfig arknights_cn = new()
+{
+    InGameNoticesWindow = true,
+};
+```
+
+#### Correct: require a Hypergryph-specific proven contract first
+
+```csharp
+private static readonly GameFeatureConfig arknights_cn = new()
+{
+    SupportedPages =
+    [
+        nameof(GameLauncherPage),
+        nameof(GameSettingPage),
+        nameof(GachaLogPage),
+    ],
+};
+```
+
+## 9. Scenario: Arknights Announcement Red-Dot / Unread Gate
+
+> Status as of 2026-05-26: No-Go. Do not implement a Hypergryph announcement red-dot or unread reminder until an official launcher contract proves a stable unread / alert state.
+
+### 1. Scope / Trigger
+
+- Trigger: adding a red dot, unread badge, reminder indicator, alert polling service, or any Arknights-specific equivalent of HoYo `GameNoticeClient.IsNoticeAlertAsync`.
+- This section is separate from the public launcher feed. `get_announcement` may provide feed items, dates, ids, pin markers, and `need_token`; those fields do not prove unread state.
+
+### 2. Signatures
+
+Current verified public research request for checking the gate:
+
+```text
+POST https://launcher.hypergryph.com/api/proxy/web/batch_proxy
+Content-Type: application/json
+```
+
+```json
+{
+  "proxy_reqs": [
+    {
+      "kind": "get_url_config",
+      "get_url_config_req": {
+        "appcode": "GzD1CpaWgmSq1wew",
+        "language": "zh-cn",
+        "channel": "1",
+        "sub_channel": "1",
+        "platform": "Windows",
+        "source": "launcher"
+      }
+    },
+    {
+      "kind": "get_announcement",
+      "get_announcement_req": {
+        "appcode": "GzD1CpaWgmSq1wew",
+        "language": "zh-cn",
+        "channel": "1",
+        "sub_channel": "1",
+        "platform": "Windows",
+        "source": "launcher"
+      }
+    }
+  ]
+}
+```
+
+Forbidden HoYo red-dot signature for Arknights:
+
+```csharp
+public Task<bool> GameNoticeClient.IsNoticeAlertAsync(GameBiz biz, long uid, string? lang = null, CancellationToken cancellationToken = default);
+```
+
+### 3. Contracts
+
+Observed `get_announcement_rsp.tabs[].announcements[]` fields:
+
+- `content`
+- `jump_url`
+- `start_ts`
+- `id`
+- `need_token`
+- `pin`
+- group-level `tab_id`
+
+Observed launcher JS behavior:
+
+- Renders `get_announcement_rsp.tabs` as public announcement/news feed.
+- Sends `openUrl` with `url` and `isNeedToken` when an announcement item is clicked.
+- Emits `launcher_notice_jump_event` for click telemetry.
+- Does not expose an observed unread / alert response field or endpoint.
+
+Required contract before a future implementation may proceed:
+
+- A stable official unread / alert endpoint or field from `batch_proxy`, official launcher JS usage, or another official launcher contract.
+- Clear semantics distinguishing public feed updates from personalized unread state.
+- Public/privacy boundary documented: whether token, Cookie, real device id, device secret, private signature, or native bridge is required.
+- Failure behavior documented; missing/failed contract must default to no red dot.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| Only `get_announcement` public feed fields exist | No-Go; show feed, do not show red dot. |
+| Only `start_ts`, `id`, `pin`, `tab_id`, or `data_version` exist | Do not infer unread; these are content/version/presentation metadata. |
+| `need_token == true` on an item | Treat as official openUrl token hint only; do not treat as unread/remind. |
+| Official JS only records `launcher_notice_jump_event` | Do not use click telemetry as unread contract. |
+| HoYo `getAlertAnn` is available for HoYo games | Keep it HoYo-only; do not call it for `arknights_cn`. |
+| Future official unread field or endpoint appears | Re-run research, document request/response/privacy boundaries, then add Hypergryph-specific service if still appropriate. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: `arknights_cn` displays P1 feed without any announcement red dot when no official unread contract exists.
+- Good: `GameBannerAndPost.UpdateGameNoticeAlertAsync()` returns before HoYo red-dot work when `CurrentGameId is null`.
+- Base: a new announcement item may appear in the public feed, but Starward still does not mark it unread without official unread semantics.
+- Bad: using `start_ts > last_seen_time` as an official red dot.
+- Bad: using first unseen local `id` or local opened-history as official unread state.
+- Bad: calling HoYo `GameNoticeClient.IsNoticeAlertAsync`, HoYo `getAlertAnn`, HoYo UID, HoYo registry UID, or game-record UID for Arknights.
+
+### 6. Tests Required
+
+When this gate is re-evaluated or code is added, assert:
+
+- Research report records exact request payloads and response fields that prove unread / alert semantics.
+- `arknights_cn` does not call `GameNoticeClient.IsNoticeAlertAsync` or HoYo `getAlertAnn`.
+- `GameFeatureConfig.InGameNoticesWindow` is not used to express Arknights red-dot support.
+- Missing/invalid Hypergryph unread contract defaults to no red dot.
+- Feed-only changes, timestamps, ids, pins, and local click/open history do not create an official red dot.
+- No token, Cookie, authorization header, real device id, device secret, or signed private value appears in logs, persistence, or request replay unless the future contract explicitly requires it and the privacy boundary is approved.
+
+### 7. Wrong vs Correct
+
+#### Wrong: infer official unread from feed time
+
+```csharp
+// Wrong: start_ts is display metadata, not a personalized unread contract.
+IsGameNoticesAlert = announcement.StartTimestamp > lastOpenedTimestamp;
+```
+
+#### Wrong: reuse HoYo alert API for Arknights
+
+```csharp
+// Wrong: getAlertAnn is HoYo-specific and UID-based.
+IsGameNoticesAlert = await _gameNoticeService.IsNoticeAlertAsync(GameBiz.arknights_cn);
+```
+
+#### Correct: keep red dot disabled until a Hypergryph contract exists
+
+```csharp
+if (CurrentGameId is null)
+{
+    Button_InGameNotices.Visibility = Visibility.Collapsed;
+    return;
+}
+```
