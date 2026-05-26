@@ -15,6 +15,7 @@ using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,6 +43,8 @@ internal class ScreenCaptureService
     private ConcurrentDictionary<nint, ScreenCaptureContext> _captureContexts = new();
 
     private static SemaphoreSlim _encodeSlim = new(1);
+
+    private const int D2DERR_UNSUPPORTED_OPERATION = unchecked((int)0x88990003);
 
 
     public ScreenCaptureService(ILogger<ScreenCaptureService> logger)
@@ -131,7 +134,7 @@ internal class ScreenCaptureService
         var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         using var frame = await context.CaptureAsync(pixelFormat, cts.Token).ConfigureAwait(false);
         DateTimeOffset frameTime = DateTimeOffset.Now;
-        (CanvasBitmap canvasBitmap, float maxCLL) = await ProceedImageAsync(frame, runningGame, colorInfo).ConfigureAwait(false);
+        (CanvasBitmap canvasBitmap, float maxCLL) = await ProceedImageWithFallbackAsync(context, frame, runningGame, colorInfo, pixelFormat, cts.Token).ConfigureAwait(false);
         ColorPrimaries colorPrimaries;
         if (maxCLL > colorInfo.SdrWhiteLevelInNits + 5)
         {
@@ -150,6 +153,29 @@ internal class ScreenCaptureService
             MaxCLL = maxCLL,
             SdrWhiteLevel = (float)colorInfo.SdrWhiteLevelInNits,
         };
+    }
+
+
+
+    private async Task<(CanvasBitmap CanvasBitmap, float MaxCLL)> ProceedImageWithFallbackAsync(ScreenCaptureContext context, Direct3D11CaptureFrame frame, RunningGame runningGame, DisplayAdvancedColorInfo colorInfo, DirectXPixelFormat pixelFormat, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ProceedImageAsync(frame, runningGame, colorInfo).ConfigureAwait(false);
+        }
+        catch (COMException ex) when (IsUnsupportedDirect2DOperation(ex) && pixelFormat is not DirectXPixelFormat.R8G8B8A8UIntNormalized)
+        {
+            _logger.LogWarning(ex, "Fallback to SDR screenshot capture because Direct2D does not support the captured surface. HWND: {hwnd}, PixelFormat: {pixelFormat}", runningGame.WindowHandle, pixelFormat);
+            using Direct3D11CaptureFrame fallbackFrame = await context.CaptureAsync(DirectXPixelFormat.R8G8B8A8UIntNormalized, cancellationToken).ConfigureAwait(false);
+            return await ProceedImageAsync(fallbackFrame, runningGame, colorInfo).ConfigureAwait(false);
+        }
+    }
+
+
+
+    internal static bool IsUnsupportedDirect2DOperation(COMException ex)
+    {
+        return ex.HResult == D2DERR_UNSUPPORTED_OPERATION;
     }
 
 

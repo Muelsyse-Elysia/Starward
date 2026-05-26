@@ -15,6 +15,7 @@ using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Vanara.PInvoke;
 using Windows.Graphics.Capture;
@@ -275,9 +276,8 @@ public sealed partial class ScreenshotSetting : PageBase
             using DisplayInformation displayInfo = DisplayInformation.CreateForDisplayId(displayId);
             DisplayAdvancedColorInfo colorInfo = displayInfo.GetAdvancedColorInfo();
             DirectXPixelFormat pixelFormat = colorInfo.CurrentAdvancedColorKind is DisplayAdvancedColorKind.HighDynamicRange ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.R8G8B8A8UIntNormalized;
-            using Direct3D11CaptureFrame frame = await ScreenCaptureHelper.CaptureMonitorAsync(monitor.DangerousGetHandle(), pixelFormat);
             DateTimeOffset frameTime = DateTimeOffset.Now;
-            using CanvasBitmap canvasBitmap = CanvasBitmap.CreateFromDirect3D11Surface(CanvasDevice.GetSharedDevice(), frame.Surface, 96);
+            using CanvasBitmap canvasBitmap = await CaptureMonitorCanvasBitmapAsync(monitor, pixelFormat);
 
             if (_infoWindow?.AppWindow is null)
             {
@@ -409,6 +409,43 @@ public sealed partial class ScreenshotSetting : PageBase
             _logger.LogError(ex, "Failed to capture self window");
             TextBlock_CaptureError.Text = $"{Lang.ScreenCaptureInfoWindow_ScreenshotFailed}: {ex.Message}";
             TextBlock_CaptureError.Visibility = Visibility.Visible;
+        }
+    }
+
+
+
+    private async Task<CanvasBitmap> CaptureMonitorCanvasBitmapAsync(HMONITOR monitor, DirectXPixelFormat pixelFormat)
+    {
+        using Direct3D11CaptureFrame frame = await ScreenCaptureHelper.CaptureMonitorAsync(monitor.DangerousGetHandle(), pixelFormat);
+        try
+        {
+            using CanvasBitmap bitmap = CanvasBitmap.CreateFromDirect3D11Surface(CanvasDevice.GetSharedDevice(), frame.Surface, 96);
+            return CopyCanvasBitmap(bitmap);
+        }
+        catch (COMException ex) when (ScreenCaptureService.IsUnsupportedDirect2DOperation(ex) && pixelFormat is not DirectXPixelFormat.R8G8B8A8UIntNormalized)
+        {
+            _logger.LogWarning(ex, "Fallback to SDR screenshot test capture because Direct2D does not support the captured surface. Monitor: {monitor}, PixelFormat: {pixelFormat}", monitor.DangerousGetHandle(), pixelFormat);
+            using Direct3D11CaptureFrame fallbackFrame = await ScreenCaptureHelper.CaptureMonitorAsync(monitor.DangerousGetHandle(), DirectXPixelFormat.R8G8B8A8UIntNormalized);
+            using CanvasBitmap fallbackBitmap = CanvasBitmap.CreateFromDirect3D11Surface(CanvasDevice.GetSharedDevice(), fallbackFrame.Surface, 96);
+            return CopyCanvasBitmap(fallbackBitmap);
+        }
+    }
+
+
+
+    private static CanvasRenderTarget CopyCanvasBitmap(CanvasBitmap bitmap)
+    {
+        CanvasRenderTarget renderTarget = new(CanvasDevice.GetSharedDevice(), bitmap.SizeInPixels.Width, bitmap.SizeInPixels.Height, 96, bitmap.Format, CanvasAlphaMode.Premultiplied);
+        try
+        {
+            using CanvasDrawingSession ds = renderTarget.CreateDrawingSession();
+            ds.DrawImage(bitmap);
+            return renderTarget;
+        }
+        catch
+        {
+            renderTarget.Dispose();
+            throw;
         }
     }
 
