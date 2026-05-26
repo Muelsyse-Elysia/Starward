@@ -229,7 +229,7 @@ public sealed partial class ScreenshotPage2 : PageBase
                 GameBiz.nap => @"ScreenShot",
                 _ => null,
             };
-            if (name is null || relativePath is null)
+            if ((name is null || relativePath is null) && CurrentGameId is not null)
             {
                 var config = await _hoyoplayService.GetGameConfigAsync(CurrentGameId);
                 if (config is not null)
@@ -246,11 +246,14 @@ public sealed partial class ScreenshotPage2 : PageBase
             folder = Path.Join(folder, name);
             Directory.CreateDirectory(folder);
             backupFolder = folder;
-            string? installPath = GameLauncherService.GetGameInstallPath(CurrentGameId);
-            folder = Path.Join(installPath, relativePath);
-            if (Directory.Exists(folder))
+            string? installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
+            if (!string.IsNullOrWhiteSpace(installPath) && !string.IsNullOrWhiteSpace(relativePath))
             {
-                screenshotFolder = folder;
+                folder = Path.Join(installPath, relativePath);
+                if (Directory.Exists(folder))
+                {
+                    screenshotFolder = folder;
+                }
             }
             return (backupFolder, screenshotFolder);
         }
@@ -448,7 +451,7 @@ public sealed partial class ScreenshotPage2 : PageBase
             var dialog = new ScreenshotFolderManageDialog
             {
                 Folders = _folders,
-                CurrentGameId = this.CurrentGameId,
+                CurrentGameId = CurrentGameId,
                 XamlRoot = this.XamlRoot,
             };
             await dialog.ShowAsync();

@@ -26,7 +26,7 @@ public sealed partial class ScreenshotFolderManageDialog : ContentDialog
     private ILogger<ScreenshotFolderManageDialog> _logger = AppConfig.GetLogger<ScreenshotFolderManageDialog>();
 
 
-    public GameId CurrentGameId { get; set; }
+    public GameId? CurrentGameId { get; set; }
 
 
     public List<ScreenshotFolder> Folders { get; set; }
@@ -180,7 +180,7 @@ public sealed partial class ScreenshotFolderManageDialog : ContentDialog
                             return;
                         }
                     }
-                    _logger.LogWarning("Game exe name of {GameBiz} is null, cannot backup screenshots.", CurrentGameId.GameBiz);
+                    _logger.LogWarning("Default screenshot folder is unavailable, cannot backup screenshots. Game: {GameBiz}", CurrentGameId?.GameBiz);
                     TextBlock_BackupResult.Visibility = Visibility.Visible;
                     TextBlock_BackupResult.Text = Lang.ScreenshotFolderManageDialog_FailedToBackupScreenshots;
                     return;

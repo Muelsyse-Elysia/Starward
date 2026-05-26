@@ -109,6 +109,7 @@ internal partial class GameFeatureConfig
         [
             nameof(GameLauncherPage),
             nameof(GameSettingPage),
+            nameof(ScreenshotPage),
             nameof(GachaLogPage),
         ],
     };
