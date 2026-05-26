@@ -121,14 +121,7 @@ public sealed partial class GameBannerAndPost : UserControl
         {
             ShowBannerAndPost = true;
             await UpdateGameContentAsync();
-            if (AppConfig.DisableGameNoticeRedHot)
-            {
-                IsGameNoticesAlert = false;
-            }
-            else
-            {
-                await UpdateGameNoticeAlertAsync();
-            }
+            await UpdateGameNoticeAlertAsync();
         }
         else
         {
@@ -267,7 +260,10 @@ public sealed partial class GameBannerAndPost : UserControl
         {
             if (CurrentGameId is null)
             {
-                Button_InGameNotices.Visibility = Visibility.Collapsed;
+                IsGameNoticesAlert = false;
+                Button_InGameNotices.Visibility = CurrentGameBiz.Value is GameBiz.arknights_cn && HasPostGroups
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
                 return;
             }
             if (GameFeatureConfig.FromGameId(CurrentGameId).InGameNoticesWindow)
@@ -388,6 +384,13 @@ public sealed partial class GameBannerAndPost : UserControl
         {
             if (CurrentGameId is null)
             {
+                if (CurrentGameBiz.Value is GameBiz.arknights_cn && HasPostGroups)
+                {
+                    new ArknightsAnnouncementWindow
+                    {
+                        ParentWindowHandle = (nint)this.XamlRoot.ContentIslandEnvironment.AppWindowId.Value
+                    }.Activate();
+                }
                 return;
             }
             new GameNoticeWindow

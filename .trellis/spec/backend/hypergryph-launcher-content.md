@@ -193,16 +193,17 @@ public List<HypergryphLauncherBatchProxyResponseItem>? GetProxyResponses()
 
 ## 8. Scenario: Arknights Independent Announcement Window Gate
 
-> Status as of 2026-05-21: No-Go. Do not implement a Hypergryph in-app / independent announcement window until a future official launcher contract proves a stable announcement home or center URL.
+> Status as of 2026-05-26: Limited Go for the captured public in-game announcement WebView at `https://ak-webview.hypergryph.com/gameBulletin`. The public official-site news center `https://ak.hypergryph.com/news` remains No-Go as an announcement-window substitute.
 
 ### 1. Scope / Trigger
 
-- Trigger: adding a right-side announcement-window entry, embedded WebView, unread/red-dot behavior, or any Arknights-specific equivalent of HoYo `GameNoticeWindow`.
+- Trigger: adding a right-side announcement-window entry, embedded WebView, bridge behavior, unread/red-dot behavior, or any Arknights-specific equivalent of HoYo `GameNoticeWindow`.
 - This section is separate from the P1 launcher feed above. The feed may show `get_announcement` items and open item `jump_url` externally; that does not prove an independent announcement window contract.
+- The only approved embedded entry is the captured public in-game announcement WebView, with a narrow Starward-owned window and no account/token capabilities.
 
 ### 2. Signatures
 
-Current verified public research request for checking the gate:
+Launcher feed research request for checking whether launcher itself exposes a window home:
 
 ```text
 POST https://launcher.hypergryph.com/api/proxy/web/batch_proxy
@@ -247,11 +248,29 @@ Observed public response shape on 2026-05-21:
 - Observed `jump_url` values were single article URLs such as `https://ak.hypergryph.com/news/3044`.
 - Official launcher web JS evidence uses `get_url_config_rsp.payment_url` for the top-up center and opens banner/announcement `jump_url` values through native `openUrl`; no announcement home / center URL was found.
 
-Required contract before a future implementation may proceed:
+Captured game WebView public entry on 2026-05-26:
 
-- A stable official announcement home / announcement center URL from `get_url_config`, official launcher JS usage, or another official launcher contract.
+```text
+GET https://ak-webview.hypergryph.com/gameBulletin
+```
+
+Observed public content/API contract:
+
+- The page title is `公告 | 明日方舟 - Arknights`.
+- `https://ak-webview.hypergryph.com/` redirects to `/gameBulletin`.
+- Ordinary announcement list uses `GET /api/game/bulletinList?target=Android`.
+- Detail content uses `GET /api/game/bulletin/{cid}`.
+- Web assets are loaded from `https://web.hycdn.cn/arknights/webview/...`.
+- Detail images are loaded from `https://web.hycdn.cn/announce/images/...`.
+- Ordinary `displayType == 1` announcements render without token/Cookie/device/signature.
+- Survey/event display types may request `getToken()` and append token values to jump links; Starward must not implement this.
+
+Required contract before an embedded implementation may proceed:
+
+- A stable official announcement home / announcement center URL from `get_url_config`, official launcher JS usage, captured game WebView traffic, or another official contract.
 - Public `http`/`https` URL; no token, Cookie, real device id, device secret, private signature, or account-bound state.
-- No `HGJsBridge` / native bridge emulation and no JavaScript injection requirement for reading main content.
+- No token bridge, account bridge, Cookie bridge, device bridge, private signing, or credential capture.
+- Minimal WebView bridge is allowed only for `close` and public external `openUrl` handling.
 - Concrete allowed host / URL pattern for WebView navigation.
 - Browser fallback can open the same official home / center URL.
 
@@ -259,20 +278,24 @@ Required contract before a future implementation may proceed:
 
 | Condition | Behavior |
 | --- | --- |
-| `get_url_config_rsp` only has `payment_url` | No-Go for announcement window; do not hard-code a substitute. |
+| `get_url_config_rsp` only has `payment_url` | Do not use launcher URL config as proof of a launcher announcement center. |
 | `get_announcement_rsp` only has item `jump_url` values | Keep launcher feed external-open behavior; do not use first/current item as window home. |
 | Public website page such as `https://ak.hypergryph.com/news` is reachable but not referenced by launcher contract | No-Go; do not treat ordinary website discovery as a launcher announcement-window contract. |
-| Official launcher JS opens `jump_url` via native `openUrl` | Starward may externally open public `http/https` `jump_url` for feed items; do not simulate native bridge for an embedded window. |
-| Future official contract returns a home / center URL | Re-run Research Gate C, document allowed hosts/patterns, then add a Hypergryph-specific service/window if still small. |
+| Captured public game WebView is `https://ak-webview.hypergryph.com/gameBulletin` | Limited Go for a Starward-owned embedded window with strict navigation and no account/token capability. |
+| Page requests `close` through `HGSDK.postMessage` | Close the Starward announcement window. |
+| Page requests `openUrl` or opens a non-whitelisted public URL | Open only `http/https` externally; block other schemes. |
+| Page requests `getToken`, `getPlayerToken`, `getPlayerInfo`, Cookie, device id, device secret, or signature behavior | Do not provide it; token-only survey/event flows may be unavailable. |
+| Future official contract returns another home / center URL | Re-run Research Gate C, document allowed hosts/patterns, then update the Hypergryph-specific window if still small. |
 
 ### 5. Good/Base/Bad Cases
 
-- Good: no stable official home / center URL exists, so `arknights_cn` shows P1 feed and opens feed items in the system browser only.
+- Good: `arknights_cn` shows a right-side announcement entry only when launcher feed has post groups, opens `ArknightsAnnouncementWindow`, and loads `https://ak-webview.hypergryph.com/gameBulletin`.
+- Good: the WebView script only bridges close/public external-open behavior and explicitly does not service player token/info.
 - Good: `GameFeatureConfig.arknights_cn.InGameNoticesWindow` remains `false`.
 - Base: single article pages under `https://ak.hypergryph.com/news/{id}` can be public and readable, but they are still item links rather than a window home contract.
 - Bad: using the first announcement `jump_url` as the independent window URL.
-- Bad: hard-coding `https://ak.hypergryph.com/news` as an announcement center unless official launcher contract evidence references it.
-- Bad: reusing HoYo `GameNoticeWindow`, `GameNoticeClient`, HoYo announcement URLs, HoYo UID/red-dot logic, or WebView JavaScript injection semantics for Arknights.
+- Bad: hard-coding `https://ak.hypergryph.com/news` as an announcement center.
+- Bad: reusing HoYo `GameNoticeWindow`, `GameNoticeClient`, HoYo announcement URLs, HoYo UID/red-dot logic, or token bridge semantics for Arknights.
 
 ### 6. Tests Required
 
@@ -282,7 +305,8 @@ When this gate is re-evaluated or code is added, assert:
 - `arknights_cn` does not call `GameNoticeService.GetGameNoticeUrl`, `GameNoticeClient.GetGameNoticeUrl`, or `GameNoticeClient.IsNoticeAlertAsync`.
 - `GameFeatureConfig.InGameNoticesWindow` is not used to express Arknights announcement-window support.
 - Banner-only feed does not show a window entry.
-- WebView code, if added, contains no `ExecuteScriptAsync` and no bridge simulation.
+- WebView code contains no HoYo `miHoYoGameJSSDK` injection and no token/player/account bridge.
+- WebView code may use `AddScriptToExecuteOnDocumentCreatedAsync` only for the minimal `HGSDK.postMessage` close/openUrl bridge and a close-button fallback.
 - Navigation remains inside documented official allowed patterns; other `http/https` URLs open externally, and non-`http/https` URLs are blocked.
 
 ### 7. Wrong vs Correct
@@ -295,12 +319,16 @@ string homeUrl = content.AnnouncementGroups[0].Announcements![0].JumpUrl!;
 new HypergryphAnnouncementWindow(homeUrl).Activate();
 ```
 
-#### Correct: do not expose an independent entry when the contract is missing
+#### Correct: use the captured public game WebView entry with strict boundaries
 
 ```csharp
-// Correct: P1 feed remains supported, but there is no independent window entry.
-GameLauncherFeedContent? feed = await _hypergryphLauncherContentService.GetLauncherContentAsync(CurrentGameBiz);
-// Feed item clicks open their own public jump_url externally.
+if (CurrentGameBiz.Value is GameBiz.arknights_cn && HasPostGroups)
+{
+    new ArknightsAnnouncementWindow
+    {
+        ParentWindowHandle = (nint)this.XamlRoot.ContentIslandEnvironment.AppWindowId.Value
+    }.Activate();
+}
 ```
 
 #### Wrong: use HoYo notice capability flags for Arknights
@@ -312,7 +340,7 @@ private static readonly GameFeatureConfig arknights_cn = new()
 };
 ```
 
-#### Correct: require a Hypergryph-specific proven contract first
+#### Correct: keep HoYo notice capability flags out of the Arknights path
 
 ```csharp
 private static readonly GameFeatureConfig arknights_cn = new()
