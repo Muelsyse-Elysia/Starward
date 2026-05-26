@@ -408,6 +408,108 @@ Before enabling a package-management capability, document these constraints in t
 - [ ] Secret/token redaction policy.
 - [ ] UI capability state and user-facing unsupported copy.
 
+## Scenario: Hypergryph Arknights Hardlink Support
+
+> Status as of 2026-05-26: No-Go. Do not enable `SupportHardLink` for `arknights_cn` until a Hypergryph file-level reuse contract is proven.
+
+### 1. Scope / Trigger
+
+- Trigger: enabling `GameFeatureConfig.arknights_cn.SupportHardLink`.
+- Trigger: changing hardlink planning for `HypergryphGamePackageConverter`, `GameInstallService.GetHardLinkPathAsync(...)`, `GamePackageService`, or RPC task files.
+- This scenario is separate from package download/install support. Package archives with MD5 are not enough to prove installed-tree hardlink support.
+
+### 2. Repository Evidence
+
+Existing Starward hardlink support is task-file based:
+
+```text
+GameFeatureConfig.SupportHardLink
+InstallGameDialog.StackPanel_HardLink
+GameInstallService.GetHardLinkPathAsync(GameId, installPath)
+GamePackageService -> GameInstallFile.HardLinkTarget
+GameInstallHelper.HardLinkAsync(...)
+```
+
+Current hardlink safety check:
+
+```csharp
+if (!await CheckFileMD5Async(task, file.HardLinkTarget, file.Size, file.MD5, cancellationToken))
+{
+    return false;
+}
+```
+
+Hypergryph package conversion currently maps split package archives:
+
+```csharp
+List<GamePackageFile> packs = latestGameInfo.Package.Packs.Select((x, i) => new GamePackageFile
+{
+    Url = x.Url,
+    MD5 = x.MD5,
+    Size = x.PackageSize,
+    DecompressedSize = i == 0 ? latestGameInfo.Package.TotalSize : 0,
+}).ToList();
+```
+
+`pkg.file_path` and `game_files_md5` are metadata evidence only. Repair remains disabled until manifest schema and file-level checksum behavior are proven.
+
+### 3. Contracts
+
+- Keep `GameFeatureConfig.arknights_cn.SupportHardLink = false`.
+- Do not reuse HoYo same-game/server hardlink mapping for Hypergryph games.
+- Do not infer final installed file paths from Hypergryph split package names.
+- Do not hardlink mutable files such as logs, screenshots, hot-update cache, SDK/account data, launcher metadata, or user-local state.
+- A future Hypergryph hardlink implementation must first prove final installed relative paths, file sizes, file hashes, update overwrite behavior, repair behavior, and uninstall cleanup behavior.
+- A future implementation must include rollback for failed link/verify/extract/update operations and tests that unsupported channels never enter hardlink planning.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `arknights_cn` selected for install/update | Do not show hardlink UI. |
+| User globally enables hardlink | Arknights remains disabled through feature config. |
+| Hypergryph metadata only provides `pkg.packs[]` | Allow package download validation only; do not hardlink installed files. |
+| `pkg.file_path` / `game_files_md5` exists but schema is unproven | Keep repair and hardlink disabled. |
+| Future manifest proves file-level hashes | Split implementation task with rollback, exclusions, and tests before enabling. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: Arknights install/update downloads official split packages and verifies package MD5 without hardlinking from another install.
+- Good: HoYo games keep existing hardlink behavior where their file/task contracts are already implemented.
+- Bad: adding `SupportHardLink = true` to `arknights_cn` because package install works.
+- Bad: hardlinking every matching relative path from another Arknights install without an official file manifest and mutable-file exclusions.
+- Bad: treating package archive reuse as installed-tree hardlink support.
+
+### 6. Tests Required
+
+Only after future code is added, assert:
+
+- `arknights_cn` does not show hardlink UI unless Hypergryph hardlink capability is explicitly verified.
+- Hardlink planning refuses missing hash, missing size, mutable paths, and unsupported channels.
+- Source file hash and size are verified before link creation.
+- Failed hardlink or failed post-link verification rolls back the target path.
+- Existing HoYo hardlink behavior is unchanged.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```csharp
+private static readonly GameFeatureConfig arknights_cn = new()
+{
+    SupportHardLink = true,
+};
+```
+
+#### Correct
+
+```csharp
+private static readonly GameFeatureConfig arknights_cn = new()
+{
+    // Hypergryph file-level hardlink contract is not verified.
+};
+```
+
 ## Scenario: Hypergryph Arknights Repair Gate
 
 > Status as of 2026-05-26: No-Go. Do not enable Hypergryph / Arknights repair until the official file manifest contract is readable, parsed, and proven at file level.
