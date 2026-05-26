@@ -510,6 +510,95 @@ private static readonly GameFeatureConfig arknights_cn = new()
 };
 ```
 
+## Scenario: Hypergryph Non-CN Channels and Endfield Matrix
+
+> Status as of 2026-05-26: No-Go. Keep non-CN Arknights and Endfield GameBiz entries known but package/content/account capabilities disabled until each channel has independent provider evidence.
+
+### 1. Scope / Trigger
+
+- Trigger: adding or changing `HypergryphGameRegistry` descriptors for `arknights_global`, `arknights_bilibili`, `endfield_cn`, `endfield_global`, or `endfield_bilibili`.
+- Trigger: enabling package metadata, package install, launcher feed, repair, predownload, account-bound features, or local executable identity for those entries.
+- This scenario does not change the verified `arknights_cn` contract.
+
+### 2. Current Matrix
+
+| GameBiz | Registry status | Verified provider identity | Package/feed capability | Decision |
+| --- | --- | --- | --- | --- |
+| `arknights_cn` | Known | Yes: appcode/channel/sub-channel/launcher identity verified | Package metadata/install and launcher feed enabled | Go for verified capabilities only |
+| `arknights_global` | Known | No | Disabled | No-Go |
+| `arknights_bilibili` | Known | No | Disabled | No-Go |
+| `endfield_cn` | Known | No | Disabled | No-Go |
+| `endfield_global` | Known | No | Disabled | No-Go |
+| `endfield_bilibili` | Known | No | Disabled | No-Go |
+
+Current code shape:
+
+```csharp
+private static readonly HypergryphGameDescriptor arknights_global = new()
+{
+    GameBiz = GameBiz.arknights_global,
+    Capability = new(),
+};
+```
+
+Entries with `LauncherIdentity = null` must produce `HypergryphGameId.FromGameBiz(...) == null` and all provider capabilities must remain false.
+
+### 3. Contracts
+
+- Each GameBiz requires independent official evidence for app code, channel, sub-channel, launcher app code, launcher sub-channel, endpoint URL, package payload, checksum behavior, local executable identity, and account/privacy boundary.
+- Do not copy the `arknights_cn` identity values to global, Bilibili, or Endfield entries.
+- Do not infer package/feed support from shared Hypergryph/Gryphline branding.
+- Do not infer Bilibili support from CN support or global support from CN support.
+- Public website or store presence is not sufficient for Starward package execution. Execution requires provider endpoint payloads with version, package URLs, sizes, and checksums.
+- Account-bound capabilities require separate security design and must not reuse Account Center gacha credentials, HoYo cookies, or launcher-private tokens.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| Descriptor has no `LauncherIdentity` | `HypergryphGameId.FromGameBiz(...)` returns null and capabilities remain false. |
+| Official page exists but no package endpoint is proven | Keep package/install/feed disabled. |
+| A channel shares game family with `arknights_cn` | Do not inherit CN provider identity or capabilities. |
+| Future endpoint requires token/device secret/private launcher state | Keep capability disabled until security design is approved. |
+| One target GameBiz becomes verified | Split one implementation task for that GameBiz only; siblings remain disabled. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: non-CN and Endfield entries can appear as known selector identities while package/feed/account features stay disabled.
+- Good: future `endfield_global` work proves its own Gryphline endpoint and only then adds a dedicated descriptor/capability.
+- Base: `arknights_cn` keeps its verified package and launcher feed capabilities.
+- Bad: setting `LauncherIdentity = arknights_cn.LauncherIdentity` for `arknights_bilibili`.
+- Bad: enabling Endfield package install because an official public website or PC launcher exists, without Starward-readable package metadata.
+
+### 6. Tests Required
+
+Only after future code is added, assert:
+
+- `HypergryphGameId.FromGameBiz(...)` returns null for every unverified target.
+- `HypergryphGameRegistry.HasCapability(...)` returns false for package/feed/repair/predownload on unverified targets.
+- Adding one verified target does not change sibling capabilities.
+- Provider endpoint parser tests use captured official payloads for the exact target GameBiz.
+- Security review checks no account token, Cookie, launcher token, device secret, or private signed field is logged or persisted.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```csharp
+LauncherIdentity = arknights_cn.LauncherIdentity;
+Capability = arknights_cn.Capability;
+```
+
+#### Correct
+
+```csharp
+private static readonly HypergryphGameDescriptor endfield_global = new()
+{
+    GameBiz = GameBiz.endfield_global,
+    Capability = new(),
+};
+```
+
 ## Scenario: Hypergryph Arknights Repair Gate
 
 > Status as of 2026-05-26: No-Go. Do not enable Hypergryph / Arknights repair until the official file manifest contract is readable, parsed, and proven at file level.
