@@ -712,6 +712,103 @@ Required constraints:
 - If a local source is found, validate it by calling `/role/info` or categories/history with transient credentials.
 - On any missing/invalid/local-source failure, fall back to the existing Account Center WebView flow.
 
+## Scenario: Windows Settings and Registry Boundary
+
+> Status as of 2026-05-26: Read-only evidence exists for `HKCU\Software\Hypergryph\Arknights`, but Starward must not write Arknights in-game settings until a dedicated Hypergryph settings provider has backup, rollback, and capability gating.
+
+### 1. Scope / Trigger
+
+- Trigger: adding Arknights resolution, fullscreen, voice, graphics, launcher language, or other Windows registry/config writes.
+- Trigger: changing `GameSettingPage`, `GameSettingService`, `GameBiz.GetGameRegistryKey()`, or `GameFeatureConfig.arknights_cn` in a way that affects Arknights game settings.
+- This scenario does not block Starward-owned launch settings such as launch arguments or popup window mode.
+
+### 2. Repository and Local Evidence
+
+Current Starward code keeps Arknights out of HoYo in-game setting writers:
+
+```text
+GameFeatureConfig.arknights_cn includes GameSettingPage.
+GameSettingPage enables resolution only for bh3/hk4e/hkrpg/nap.
+GameSettingPage enables voice language only for hk4e/hkrpg.
+GameSettingPage enables graphics/HDR only for hkrpg/hk4e.
+GameSettingService writes HoYo Unity registry values through GameBiz.GetGameRegistryKey().
+GameBiz.GetGameRegistryKey() falls back to HKEY_CURRENT_USER for unhandled game values.
+```
+
+Read-only local Windows sample observed on 2026-05-26:
+
+```text
+HKCU\Software\Hypergryph\Arknights
+```
+
+Safe-to-name value families observed under that key:
+
+```text
+Screenmanager Resolution Width_h182942802       REG_DWORD
+Screenmanager Resolution Height_h2627697771     REG_DWORD
+Screenmanager Resolution Use Native_h1405027254 REG_DWORD
+Screenmanager Fullscreen mode_h3630240806       REG_DWORD
+UnityGraphicsQuality_h1669003810                REG_DWORD
+KEY_GLOBAL_VOICE_LANG_h2490449076               REG_DWORD
+```
+
+The same key also contains binary account/cache/hot-update/local-state values. Related launcher and SDK keys exist under `HKCU\Software\Hypergryph\Launcher` and `HKCU\Software\Hypergryph\sdk_data`, but those values are not game-setting controls.
+
+### 3. Contracts
+
+- `GameSettingPage` may remain visible for `arknights_cn` only for Starward-owned base settings.
+- Current allowed Arknights settings are `AppConfig.SetStartArgument(CurrentGameBiz, ...)` and `AppConfig.SetUsePopupWindow(CurrentGameBiz, ...)`.
+- Do not add `GameBiz.arknights_cn` to `GameBiz.GetGameRegistryKey()` and then reuse HoYo `GameSettingService` writers.
+- Do not write to the `GameBiz.GetGameRegistryKey()` fallback target `HKEY_CURRENT_USER`.
+- Do not write Arknights resolution/fullscreen/voice/graphics values until a dedicated Hypergryph settings provider exists.
+- A future Hypergryph settings provider must use an explicit key/value allowlist, back up every touched value before write, roll back on failure, and expose a capability gate separate from `GameSettingPage` visibility.
+- Do not write SDK/account/cache/launcher identity values from the game settings page.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `arknights_cn` opens `GameSettingPage` | Show Starward-owned launch settings only. |
+| Arknights resolution/fullscreen write requested without a dedicated provider | Keep controls hidden or reject the action; do not call `GameSettingService.SetGameResolutionSetting`. |
+| `GameBiz.GetGameRegistryKey()` returns `HKEY_CURRENT_USER` | Treat as unsupported for writes. |
+| Future provider writes an allowlisted Hypergryph setting | Back up the original value first and roll back on failure. |
+| Value belongs to SDK/account/cache/hot-update/local-state family | Never write from general game-setting code. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: `arknights_cn` exposes launch arguments and popup window mode through `AppConfig` while resolution/language/graphics controls remain disabled.
+- Good: future code introduces a small Hypergryph settings provider with allowlisted `Screenmanager` values, backup, rollback, and tests before enabling controls.
+- Base: HoYo games keep existing `GameSettingService` registry behavior.
+- Bad: using HoYo `SetGameResolutionSetting(GameBiz.arknights_cn, model)`.
+- Bad: writing launcher `language`, SDK GUIDs, cached UID, username, hot-update, or account-like binary values from `GameSettingPage`.
+
+### 6. Tests Required
+
+Only after future code is added, assert:
+
+- `arknights_cn` can include `GameSettingPage` without enabling HoYo in-game setting branches.
+- Arknights does not call `GameSettingService.SetGameResolutionSetting`, `SetGameVoiceLanguageSetting`, `SetStarRailFPSIndex`, `SetGenshinEnableHDR`, or `SetGenshinHDRLuminance`.
+- The Hypergryph settings provider rejects non-allowlisted value names.
+- The Hypergryph settings provider backs up touched values before writing and restores them on failure.
+- Existing HoYo game setting reads/writes remain unchanged.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```csharp
+// Fallback may be HKEY_CURRENT_USER, and this writer is HoYo-shaped.
+GameSettingService.SetGameResolutionSetting(GameBiz.arknights_cn, model);
+```
+
+#### Correct
+
+```csharp
+// Until a dedicated Hypergryph settings provider exists, expose only Starward-owned settings.
+AppConfig.SetStartArgument(GameBiz.arknights_cn, startArgument);
+AppConfig.SetUsePopupWindow(GameBiz.arknights_cn, usePopupWindow);
+```
+
 ## Scenario: Account Login and Account Switching Boundary
 
 > Status as of 2026-05-26: No-Go. Do not implement Arknights game login, account switching, or auth-ticket support from existing HoYo paths.
