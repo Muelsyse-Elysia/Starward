@@ -910,6 +910,103 @@ if (gameBiz == GameBiz.arknights_cn)
 }
 ```
 
+## Scenario: SelfQuery Contract Boundary
+
+> Status as of 2026-05-26: No-Go. Do not enable Arknights SelfQuery support from existing HoYo self-help paths or Account Center gacha credentials.
+
+### 1. Scope / Trigger
+
+- Trigger: adding Arknights self-query/account-history pages, account ledger import, `SelfQueryPage` support, or background account-query refresh.
+- Trigger: reusing HoYo `SelfQueryPage`, `SelfQueryService`, `SelfQueryClient`, Genshin/StarRail/ZZZ query types, HoYo self-help URL auth query, Mihoyo/Hoyoverse public-operation hosts, HoYo Cookie, Miyoushe, or HoYoLAB flows for Arknights.
+- This scenario does not change current Account Center gacha sync.
+
+### 2. Repository Evidence
+
+Current SelfQuery UI/service contracts are HoYo-specific:
+
+```text
+SelfQueryPage
+SelfQueryService
+SelfQueryClient
+GenshinQueryType / StarRailQueryType / ZZZQueryType
+GenshinQueryItem / StarRailQueryItem / ZZZQueryItem
+```
+
+Current accepted HoYo self-help URL/API roots are:
+
+```text
+https://webstatic.mihoyo.com/csc-service-center-fe/index.html
+https://webstatic.mihoyo.com/static/mihoyo-new-csc-service-hall-fe/index.html
+https://cs.hoyoverse.com/csc-service-center-fe/index.html
+https://cs.hoyoverse.com/static/hoyoverse-new-csc-service-hall-fe/index.html
+https://public-operation-hk4e.mihoyo.com
+https://api-takumi.mihoyo.com
+https://public-operation-nap.mihoyo.com
+https://public-operation-*-sg.hoyoverse.com
+```
+
+Current Arknights Account Center evidence is limited to role and inquiry endpoints:
+
+```text
+GET https://ak.hypergryph.com/user/api/role/info
+GET https://ak.hypergryph.com/user/api/inquiry/diamond
+GET https://ak.hypergryph.com/user/api/inquiry/gacha/cate
+GET https://ak.hypergryph.com/user/api/inquiry/gacha/history
+```
+
+The current public Account Center bundle `https://web.hycdn.cn/arknights/user/index.842215.js` exposes `/api/inquiry`, `/api/role`, `/api/gift`, and privacy roots. It does not expose `/common/*_self_help_query`, `/common/*_self_help_inquiry`, Arknights query item types, or account ledger response models.
+
+### 3. Contracts
+
+- Keep `GameFeatureConfig.arknights_cn.SupportedPages` without `SelfQueryPage` until a separate official Hypergryph self-query contract is proven.
+- Do not treat Account Center `x-account-token`, `x-role-token`, `Cookie`, `/user/api/role/info`, or gacha inquiry endpoints as SelfQuery credentials.
+- Do not persist, log, export, or reuse Account Center credentials for account-history/background refresh.
+- If a future official contract is found, implement it through a Hypergryph-specific provider/model/storage path; do not map it into HoYo query types or HoYo self-help tables.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `arknights_cn` selected and no verified SelfQuery contract exists | Keep `SelfQueryPage` hidden/disabled. |
+| Account Center gacha credentials are captured | Use only for the current gacha sync request; do not start SelfQuery refresh. |
+| `/user/api/role/info` returns UID/name/channelId | Use only as current-session validation/display evidence. |
+| Account Center bundle exposes only role/inquiry/gift/privacy roots | Treat as no SelfQuery contract. |
+| Future API requires persisted token/Cookie/request headers | Require a separate security design and explicit consent before implementation. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: `MainView` hides and rejects `SelfQueryPage` for Arknights because the page is not in `SupportedPages`.
+- Good: research records no-go status and keeps capability gates closed.
+- Bad: adding `nameof(SelfQueryPage)` to `arknights_cn` without a verified Hypergryph contract.
+- Bad: accepting an Arknights URL in `SelfQueryClient.InitializeAsync(...)` and replaying HoYo query code against it.
+- Bad: converting Account Center role identity or gacha credentials into HoYo self-help auth query state.
+
+### 6. Tests Required
+
+Only after future code is added, assert:
+
+- Capability tests keep `GameFeatureConfig.arknights_cn.SupportedPages` without `SelfQueryPage` unless a separate verified Hypergryph contract exists.
+- Routing tests prove Arknights does not call HoYo `SelfQueryClient`, `SelfQueryService`, or HoYo query table paths.
+- Security review checks `x-account-token`, `x-role-token`, `Cookie`, WebView headers, launcher token, and device secrets are not logged, persisted, or used for background query refresh.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```csharp
+SupportedPages = [nameof(GameLauncherPage), nameof(SelfQueryPage)];
+SelfQueryUserInfo info = await _selfQueryService.InitializeAsync(arknightsUrl, GameBiz.arknights_cn);
+```
+
+#### Correct
+
+```csharp
+if (gameBiz == GameBiz.arknights_cn)
+{
+    throw new NotSupportedException("Arknights SelfQuery is not supported without a verified Hypergryph contract.");
+}
+```
+
 ## Scenario: Account Center Role / UID Discovery
 
 > Status as of 2026-05-26: Limited-Go for transient role identity validation/display during an explicit Account Center capture or sync session. No standalone persisted role store until a no-credential refresh contract is proven.
