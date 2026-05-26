@@ -461,3 +461,108 @@ if (CurrentGameId is null)
     return;
 }
 ```
+
+## 10. Scenario: Arknights Cloud Game Boundary
+
+> Status as of 2026-05-26: No-Go. Do not enable Arknights cloud-game support from existing HoYo cloud paths.
+
+### 1. Scope / Trigger
+
+- Trigger: adding Arknights cloud-game launcher UI, cloud process detection, cloud install/download link, cloud WebView, cloud gacha import, or `SupportCloudGame=true`.
+- Trigger: changing `CloudGameService`, `CloudGameButton`, `CloudGameGachaWindow`, `GameLauncherPage.CheckCloudGame()`, or `GameFeatureConfig.arknights_cn`.
+- This scenario is about cloud-game support only. It does not change the existing Hypergryph launcher banner/feed contract.
+
+### 2. Repository Evidence
+
+Current cloud support is HoYo-specific:
+
+```text
+CloudGameService.GetCloudGameProcess(GameId)
+CloudGameButton.CurrentGameId
+GameFeatureConfig.SupportCloudGame
+CloudGameGachaWindow
+```
+
+Recognized current cloud-game identities:
+
+```text
+hk4e_cn     -> Genshin Impact Cloud Game
+hk4e_global -> Genshin Impact Cloud
+nap_cn      -> Zenless Zone Zero Cloud
+```
+
+Current install/download URLs:
+
+```text
+https://ys.mihoyo.com/cloud/#/download
+https://cloudgenshin.hoyoverse.com/
+https://zzz.mihoyo.com/cloud-feat/
+```
+
+Current gacha cloud WebView URLs are HoYo pages only:
+
+```text
+https://ys.mihoyo.com/cloud/
+https://sr.mihoyo.com/cloud/
+```
+
+`arknights_cn` has no HoYo `GameId`, does not set `SupportCloudGame`, and `GachaLogPage` explicitly collapses the cloud-game gacha menu item for Arknights.
+
+External search as of 2026-05-26 did not identify a Hypergryph-owned Arknights CN cloud-game endpoint, download page, Windows client identity, process name, registry install key, or WebView gacha URL contract suitable for Starward integration.
+
+### 3. Contracts
+
+- Keep `GameFeatureConfig.arknights_cn.SupportCloudGame = false` until an official Hypergryph cloud-game contract is verified.
+- Do not map Arknights to HoYo `GameId` or HoYo cloud-game process, registry, URL, or WebView paths.
+- Do not expose `CloudGameButton` for GameBiz-only games unless the control is redesigned around a provider-specific non-HoYo identity.
+- Do not use third-party cloud-gaming sites as an official integration contract.
+- Do not capture, persist, or log Arknights account tokens, cookies, WebView headers, launcher secrets, or device identifiers for cloud login.
+- Future support requires an official Hypergryph entry/download endpoint, launch/client identity, login boundary, privacy review, and a capability gate independent of launcher feed support.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `arknights_cn` selected in launcher | Hide cloud-game button. |
+| `CurrentGameId` is null | Do not call `CloudGameService.GetCloudGameProcess(GameId)`. |
+| HoYo cloud code exists | Keep it HoYo-only; do not generalize by game name or server suffix. |
+| Third-party Arknights cloud page exists | Treat as unsupported; do not embed or automate. |
+| Future official Hypergryph cloud contract appears | Split a separate implementation task with privacy and login review. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: `arknights_cn` launcher page has no cloud-game button and gacha page has no cloud-game import option.
+- Good: HoYo cloud-game support remains available for the already supported HoYo games.
+- Bad: setting `SupportCloudGame=true` for Arknights while `CloudGameButton.CurrentGameId` remains HoYo `GameId` based.
+- Bad: opening `ys.mihoyo.com/cloud`, `sr.mihoyo.com/cloud`, or a third-party cloud gaming page for Arknights.
+- Bad: using WebView automation to capture Arknights cloud login cookies or headers.
+
+### 6. Tests Required
+
+Only after future code is added, assert:
+
+- `arknights_cn` does not show `CloudGameButton` unless a Hypergryph cloud capability is explicitly verified.
+- Arknights does not call `CloudGameService.GetCloudGameProcess(GameId)`.
+- Arknights gacha page keeps cloud-game import hidden.
+- Existing HoYo cloud-game install, process detection, and WebView gacha flows are unchanged.
+- Security review confirms no token, cookie, WebView header, launcher secret, or device identifier is logged or persisted.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```csharp
+private static readonly GameFeatureConfig arknights_cn = new()
+{
+    SupportCloudGame = true,
+};
+```
+
+#### Correct
+
+```csharp
+private static readonly GameFeatureConfig arknights_cn = new()
+{
+    // No official Hypergryph cloud-game contract is verified.
+};
+```
