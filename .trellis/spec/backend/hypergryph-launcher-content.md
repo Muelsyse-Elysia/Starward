@@ -566,3 +566,130 @@ private static readonly GameFeatureConfig arknights_cn = new()
     // No official Hypergryph cloud-game contract is verified.
 };
 ```
+
+## 11. Scenario: Arknights Public Visual Assets Provider Boundary
+
+> Status as of 2026-05-26: Deferred / Limited-Go. `get_main_bg_image` is a verified public visual-assets source, but Starward should not wire it into runtime backgrounds until a GameBiz-based provider path is implemented.
+
+### 1. Scope / Trigger
+
+- Trigger: adding Arknights dynamic launcher backgrounds, selector thumbnails, cached public artwork, visual asset prefetch, or any Hypergryph equivalent of HoYoPlay background switching.
+- This scenario is adjacent to the P1 launcher feed because it uses the same public `batch_proxy` endpoint, but it must not reuse HoYoPlay `GameId` assumptions.
+- Static bundled Arknights assets remain the authoritative fallback:
+  - `Assets/Image/bg_arknights.png`
+  - `Assets/Image/icon_arknights.jpg`
+  - `Assets/Image/thumbnail_arknights.jpg`
+
+### 2. Signatures
+
+Current verified public request:
+
+```text
+POST https://launcher.hypergryph.com/api/proxy/web/batch_proxy
+Content-Type: application/json
+```
+
+```json
+{
+  "proxy_reqs": [
+    {
+      "kind": "get_main_bg_image",
+      "get_main_bg_image_req": {
+        "appcode": "GzD1CpaWgmSq1wew",
+        "language": "zh-cn",
+        "channel": "1",
+        "sub_channel": "1",
+        "platform": "Windows",
+        "source": "launcher"
+      }
+    }
+  ]
+}
+```
+
+Future Starward API shape, if implemented, should be GameBiz-based:
+
+```csharp
+public Task<HypergryphLauncherVisualAssets?> GetLauncherVisualAssetsAsync(GameBiz gameBiz, CancellationToken cancellationToken = default);
+```
+
+Do not require a HoYoPlay `GameId` for Arknights visual assets.
+
+### 3. Contracts
+
+Observed public response fields:
+
+- Batch response list: `proxy_rsps`.
+- Visual asset response item: `get_main_bg_image_rsp`.
+- Main image payload: `main_bg_image`.
+- Public image URL: `main_bg_image.url`, observed under `https://hg-utils-public.hycdn.cn/...`.
+- Integrity metadata: `main_bg_image.md5`.
+- Optional video field: `main_bg_image.video_url`, observed empty in the verified payload.
+- `data_version` may be empty and must not be treated as an unread or cache-validity contract by itself.
+
+Required implementation boundaries:
+
+- Use only public `http` / `https` URLs returned by the official launcher endpoint.
+- Do not send account token, cookie, real device ID, private device secret, HoYoPlay identifiers, or local launcher-derived private values.
+- Do not parse encrypted/private local launcher blobs as a runtime dependency.
+- Treat public visual assets as optional enhancement; network failure, invalid JSON, empty URL, checksum mismatch, or unsupported game must fall back to bundled static assets.
+- Keep HoYoPlay background switching and HoYoPlay background cache paths unchanged for HoYoPlay-backed games.
+- Arknights support must be capability-gated separately from `LauncherFeed`; feed support does not automatically imply dynamic visual-assets support.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `CurrentGameId == null` and `CurrentGameBiz == GameBiz.arknights_cn` | Use GameBiz-based fallback or future Hypergryph visual-assets service; never force a HoYoPlay `GameId`. |
+| Public `get_main_bg_image` returns a valid `http/https` image URL | Future provider may cache and display it as an optional background enhancement. |
+| URL is missing, non-HTTP(S), request fails, JSON is invalid, or checksum validation fails | Log non-sensitive context and use `bg_arknights.png` fallback. |
+| `video_url` is present | Treat as unsupported until a separate media playback/cache contract is designed. |
+| HoYoPlay game is selected | Preserve existing HoYoPlay background path and cache behavior. |
+| Local private launcher asset exists | Do not depend on it; bundled assets remain the local fallback. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: `arknights_cn` renders selector icon, selector thumbnail, and app background from bundled assets when the network is unavailable.
+- Good: future dynamic background code fetches `get_main_bg_image` through a Hypergryph GameBiz provider and falls back quietly on failure.
+- Good: HoYoPlay games continue using `BackgroundService.GetCachedBackgroundFile(GameId)` and related HoYoPlay background switching.
+- Base: current implementation keeps `GameLauncherPage.InitializeBackgameImageSwitcherAsync()` HoYoPlay-only because `CurrentGameId is null` for Arknights.
+- Bad: mapping `arknights_cn` to a fake HoYoPlay `GameId` so background switching can run.
+- Bad: removing `bg_arknights.png`, `icon_arknights.jpg`, or `thumbnail_arknights.jpg` after adding a network provider.
+- Bad: treating `get_banner` images as selector thumbnails without a documented UI contract and fallback behavior.
+
+### 6. Tests Required
+
+When future runtime code is added, assert:
+
+- `arknights_cn` dynamic visual asset fetch does not call HoYoPlay background or content services.
+- `CurrentGameId == null` does not prevent static Arknights fallback assets from rendering.
+- Missing/invalid `get_main_bg_image` data falls back to `bg_arknights.png`.
+- Non-HTTP(S) visual asset URLs are rejected.
+- HoYoPlay background switching and cached background paths are unchanged for HoYoPlay games.
+- No token, cookie, device secret, real device id, HoYoPlay launcher id, or private local blob path appears in request payloads, logs, or persistence.
+
+### 7. Wrong vs Correct
+
+#### Wrong: force Arknights through HoYoPlay background switching
+
+```csharp
+// Wrong: Arknights has no HoYoPlay GameId contract.
+await _backgroundService.UpdateBackgroundAsync(CurrentGameId!);
+```
+
+#### Correct: keep fallback assets available for GameBiz-only games
+
+```csharp
+if (CurrentGameId is null)
+{
+    BackgroundImageSource = new BitmapImage(BackgroundService.GetFallbackBackgroundImageUri(CurrentGameBiz));
+    return;
+}
+```
+
+#### Wrong: remove static fallback after adding a network provider
+
+```csharp
+// Wrong: network artwork is optional and may fail.
+private const string ArknightsFallbackBackgroundImage = "";
+```
