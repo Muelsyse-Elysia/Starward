@@ -826,6 +826,90 @@ await arknightsGachaService.GetGachaLogByAccountCenterAsync(credentials, all: tr
 credentials = null;
 ```
 
+## Scenario: Daily Note Contract Boundary
+
+> Status as of 2026-05-26: No-Go. Do not enable Arknights realtime daily-note support from existing HoYo paths or Account Center gacha credentials.
+
+### 1. Scope / Trigger
+
+- Trigger: adding Arknights realtime status, sanity/stamina display, daily note, background account refresh, or `SupportDailyNote=true`.
+- Trigger: reusing HoYo `DailyNoteButton`, `GameRecordService`, `GameRecordRole`, `HyperionClient`, `HoyolabClient`, HoYo Cookie, `DS`, `x-rpc-device_fp`, Miyoushe, or HoYoLAB daily-note flows for Arknights.
+- This scenario does not change current Account Center gacha sync.
+
+### 2. Repository Evidence
+
+Current daily note UI/service contracts are HoYo-specific:
+
+```text
+DailyNoteButton
+GameRecordService
+GameRecordRole
+HyperionClient / HoyolabClient
+BH3DailyNote / GenshinDailyNote / StarRailDailyNote / ZZZDailyNote
+```
+
+Current Arknights Account Center evidence is limited to role and inquiry endpoints:
+
+```text
+GET https://ak.hypergryph.com/user/api/role/info
+GET https://ak.hypergryph.com/user/api/inquiry/diamond
+GET https://ak.hypergryph.com/user/api/inquiry/gacha/cate
+GET https://ak.hypergryph.com/user/api/inquiry/gacha/history
+```
+
+The current public Account Center bundle `https://web.hycdn.cn/arknights/user/index.842215.js` exposes `/api/inquiry`, `/api/role`, `/api/gift`, and privacy roots. It does not expose `理智`, `sanity`, `stamina`, `便笺`, `realtime`, or `daily` route/API strings.
+
+### 3. Contracts
+
+- Keep `GameFeatureConfig.arknights_cn.SupportDailyNote=false` until a separate official Hypergryph realtime status contract is proven.
+- Do not treat Account Center `x-account-token`, `x-role-token`, `Cookie`, or `/user/api/role/info` as a daily-note refresh credential.
+- Do not persist, log, export, or reuse Account Center credentials for background refresh.
+- If a future official contract is found, implement it through a Hypergryph-specific provider/service and model; do not map it into HoYo daily-note DTOs or `GameRecordRole`.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `arknights_cn` selected and no verified daily-note contract exists | Keep daily-note hidden/disabled. |
+| Account Center gacha credentials are captured | Use only for the current gacha sync request; do not start daily-note refresh. |
+| `/user/api/role/info` returns UID/name/channelId | Use only as current-session validation/display evidence. |
+| Guessed `/user/api/daily`, `/status`, or `/sanity` path returns SPA HTML | Treat as no contract. |
+| Future API requires persisted token/Cookie/request headers | Require a separate security design and explicit consent before implementation. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: `DailyNoteButton` returns early for Arknights because `SupportDailyNote` is false.
+- Good: research records no-go status and keeps capability gates closed.
+- Bad: enabling Arknights daily note by adding `SupportDailyNote=true` without a verified Hypergryph contract.
+- Bad: converting Account Center role identity into `GameRecordRole` to make HoYo daily-note code run.
+- Bad: guessing sanity/stamina endpoints from terms or SPA fallback routes.
+
+### 6. Tests Required
+
+Only after future code is added, assert:
+
+- Capability tests keep `GameFeatureConfig.arknights_cn.SupportDailyNote=false` unless a separate verified Hypergryph contract exists.
+- Routing tests prove Arknights does not call HoYo `GameRecordService`, `HyperionClient`, `HoyolabClient`, or `GameRecordRole` daily-note paths.
+- Security review checks `x-account-token`, `x-role-token`, `Cookie`, WebView headers, launcher token, and device secrets are not logged, persisted, or used for background refresh.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```csharp
+GameFeatureConfig.arknights_cn.SupportDailyNote = true;
+GenshinDailyNote note = await _gameRecordService.GetGenshinDailyNoteAsync(role, true);
+```
+
+#### Correct
+
+```csharp
+if (gameBiz == GameBiz.arknights_cn)
+{
+    throw new NotSupportedException("Arknights daily note is not supported without a verified Hypergryph contract.");
+}
+```
+
 ## Scenario: Account Center Role / UID Discovery
 
 > Status as of 2026-05-26: Limited-Go for transient role identity validation/display during an explicit Account Center capture or sync session. No standalone persisted role store until a no-credential refresh contract is proven.
