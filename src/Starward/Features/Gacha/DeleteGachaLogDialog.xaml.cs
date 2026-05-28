@@ -79,9 +79,11 @@ public sealed partial class DeleteGachaLogDialog : ContentDialog
             {
                 _gachaLogService = AppConfig.GetService<ZZZGachaService>();
             }
-            if (CurrentGameBiz.Value is GameBiz.arknights_cn)
+            if (ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
             {
-                _gachaLogService = AppConfig.GetService<ArknightsGachaService>();
+                var arknightsGachaService = AppConfig.GetService<ArknightsGachaService>();
+                arknightsGachaService.SetActiveGameBiz(CurrentGameBiz);
+                _gachaLogService = arknightsGachaService;
             }
 
             if (_gachaLogService is not null)

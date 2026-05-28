@@ -2,6 +2,7 @@
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Starward.Core.Gacha.Arknights;
 using Starward.Helpers;
+using Starward.Core;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -149,8 +150,8 @@ internal partial class ArknightsGachaService
         var summary = new ArknightsGachaImportSummary { Source = source };
         var records = source switch
         {
-            ArknightsGachaImportSource.Xiaoheihe => ParseXiaoheiheImport(document.RootElement, currentUid, summary),
-            _ => ParseOfficialImport(document.RootElement, currentUid, summary),
+            ArknightsGachaImportSource.Xiaoheihe => ParseXiaoheiheImport(document.RootElement, CurrentGameBiz, currentUid, summary),
+            _ => ParseOfficialImport(document.RootElement, CurrentGameBiz, currentUid, summary),
         };
 
         if (records.Count == 0)
@@ -227,7 +228,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private List<NormalizedArknightsGachaRecord> ParseOfficialImport(JsonElement root, long? currentUid, ArknightsGachaImportSummary summary)
+    private List<NormalizedArknightsGachaRecord> ParseOfficialImport(JsonElement root, GameBiz gameBiz, long? currentUid, ArknightsGachaImportSummary summary)
     {
         if (root.ValueKind is not JsonValueKind.Object)
         {
@@ -264,7 +265,7 @@ internal partial class ArknightsGachaService
         {
             index++;
             summary.ParsedRecords++;
-            if (TryParseOfficialRecord(item, fileUid, infoLang, out var record, out var precision, out string reason, out bool invalidIsNew, out bool hasCategoryId, out bool hasCategoryName))
+            if (TryParseOfficialRecord(item, gameBiz, fileUid, infoLang, out var record, out var precision, out string reason, out bool invalidIsNew, out bool hasCategoryId, out bool hasCategoryName))
             {
                 if (invalidIsNew)
                 {
@@ -324,7 +325,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private static bool TryParseOfficialRecord(JsonElement element, long uid, string? infoLang, out ArknightsGachaRecord record, out ArknightsGachaTimestampPrecision precision, out string reason, out bool invalidIsNew, out bool hasCategoryId, out bool hasCategoryName)
+    private static bool TryParseOfficialRecord(JsonElement element, GameBiz gameBiz, long uid, string? infoLang, out ArknightsGachaRecord record, out ArknightsGachaTimestampPrecision precision, out string reason, out bool invalidIsNew, out bool hasCategoryId, out bool hasCategoryName)
     {
         record = new ArknightsGachaRecord();
         precision = ArknightsGachaTimestampPrecision.SecondsFallback;
@@ -363,6 +364,7 @@ internal partial class ArknightsGachaService
 
         record = new ArknightsGachaRecord
         {
+            GameBiz = gameBiz,
             Uid = uid,
             CategoryId = EmptyToNull(GetString(element, "category_id", "CategoryId")),
             CategoryName = EmptyToNull(GetString(element, "category_name", "CategoryName")),
@@ -378,7 +380,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private List<NormalizedArknightsGachaRecord> ParseXiaoheiheImport(JsonElement root, long? currentUid, ArknightsGachaImportSummary summary)
+    private List<NormalizedArknightsGachaRecord> ParseXiaoheiheImport(JsonElement root, GameBiz gameBiz, long? currentUid, ArknightsGachaImportSummary summary)
     {
         if (root.ValueKind is not JsonValueKind.Object)
         {
@@ -431,7 +433,7 @@ internal partial class ArknightsGachaService
                 summary.AddWarning("跳过非法时间戳分组");
                 continue;
             }
-            if (!TryParseXiaoheiheGroup(group.Value, uid, lang, unixSeconds, records, summary, out string reason))
+            if (!TryParseXiaoheiheGroup(group.Value, gameBiz, uid, lang, unixSeconds, records, summary, out string reason))
             {
                 summary.SkippedGroups++;
                 summary.AddWarning(reason);
@@ -445,7 +447,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private static bool TryParseXiaoheiheGroup(JsonElement group, long uid, string lang, long unixSeconds, List<NormalizedArknightsGachaRecord> records, ArknightsGachaImportSummary summary, out string reason)
+    private static bool TryParseXiaoheiheGroup(JsonElement group, GameBiz gameBiz, long uid, string lang, long unixSeconds, List<NormalizedArknightsGachaRecord> records, ArknightsGachaImportSummary summary, out string reason)
     {
         reason = "";
         if (group.ValueKind is not JsonValueKind.Object)
@@ -479,7 +481,7 @@ internal partial class ArknightsGachaService
         foreach (var item in charsElement.EnumerateArray())
         {
             summary.ParsedRecords++;
-            if (TryParseXiaoheiheEntry(item, uid, lang, poolName, unixSeconds, index, out var record, out bool invalidIsNew, out string entryReason))
+            if (TryParseXiaoheiheEntry(item, gameBiz, uid, lang, poolName, unixSeconds, index, out var record, out bool invalidIsNew, out string entryReason))
             {
                 if (invalidIsNew)
                 {
@@ -498,7 +500,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private static bool TryParseXiaoheiheEntry(JsonElement item, long uid, string lang, string poolName, long unixSeconds, int position, out ArknightsGachaRecord record, out bool invalidIsNew, out string reason)
+    private static bool TryParseXiaoheiheEntry(JsonElement item, GameBiz gameBiz, long uid, string lang, string poolName, long unixSeconds, int position, out ArknightsGachaRecord record, out bool invalidIsNew, out string reason)
     {
         record = new ArknightsGachaRecord();
         invalidIsNew = false;
@@ -534,6 +536,7 @@ internal partial class ArknightsGachaService
         }
         record = new ArknightsGachaRecord
         {
+            GameBiz = gameBiz,
             Uid = uid,
             PoolName = poolName.Trim(),
             CharName = charName.Trim(),
@@ -549,7 +552,7 @@ internal partial class ArknightsGachaService
 
     private void DeduplicateImportRecords(List<NormalizedArknightsGachaRecord> records, ArknightsGachaImportSummary summary)
     {
-        var deduped = records.GroupBy(x => new ImportIdentity(x.Record.Uid, x.Record.GachaTs / 1000, x.Record.Position, x.Record.CharName, x.Record.Rarity))
+        var deduped = records.GroupBy(x => new ImportIdentity(x.Record.GameBiz, x.Record.Uid, x.Record.GachaTs / 1000, x.Record.Position, x.Record.CharName, x.Record.Rarity))
                              .Select(group => MergeFileDuplicates(group.ToList(), summary))
                              .ToList();
         summary.FileDuplicateCount += records.Count - deduped.Count;
@@ -1109,5 +1112,5 @@ internal partial class ArknightsGachaService
     }
 
 
-    private readonly record struct ImportIdentity(long Uid, long UnixSeconds, long Position, string CharName, int Rarity);
+    private readonly record struct ImportIdentity(GameBiz GameBiz, long Uid, long UnixSeconds, long Position, string CharName, int Rarity);
 }

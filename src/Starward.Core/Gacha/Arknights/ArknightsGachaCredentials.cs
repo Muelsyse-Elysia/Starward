@@ -5,6 +5,9 @@ namespace Starward.Core.Gacha.Arknights;
 public class ArknightsGachaCredentials
 {
 
+    public GameBiz GameBiz { get; set; } = Starward.Core.GameBiz.arknights_cn;
+
+
     public long Uid { get; set; }
 
 

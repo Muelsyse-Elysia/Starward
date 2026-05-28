@@ -20,6 +20,7 @@ Current credential/API boundary:
 ```csharp
 public class ArknightsGachaCredentials
 {
+    public GameBiz GameBiz { get; set; } = GameBiz.arknights_cn;
     public long Uid { get; set; }
     public string AccountToken { get; set; } = "";
     public string RoleToken { get; set; } = "";
@@ -62,6 +63,7 @@ Current WebView capture boundary:
 ```csharp
 private static bool TryGetCredentials(
     CoreWebView2WebResourceRequestedEventArgs args,
+    GameBiz gameBiz,
     out ArknightsGachaCredentials credentials);
 ```
 
@@ -70,6 +72,8 @@ Current source-of-truth record model:
 ```csharp
 public class ArknightsGachaRecord
 {
+    [JsonIgnore]
+    public GameBiz GameBiz { get; set; } = GameBiz.arknights_cn;
     public long Uid { get; set; }
     public string? CategoryId { get; set; }
     public string? CategoryName { get; set; }
@@ -86,11 +90,13 @@ public class ArknightsGachaRecord
 Current persistence boundary:
 
 ```text
-AppConfig setting: arknights_gacha_uid       // UID only
+AppConfig setting: arknights_gacha_uid                 // UID only, legacy/current key for GameBiz.arknights_cn
+AppConfig setting: arknights_gacha_uid_{GameBiz}       // UID only, per non-CN Hypergryph game/server
 KVT key: arknights_gacha_pool_updated_at     // last successful pool metadata refresh
 KVT key: arknights_gacha_info_updated_at     // last successful operator metadata refresh
 
 Table: ArknightsGachaRecord(
+    GameBiz TEXT NOT NULL DEFAULT 'arknights_cn',
     Uid INTEGER NOT NULL,
     CategoryId TEXT,
     CategoryName TEXT,
@@ -101,7 +107,7 @@ Table: ArknightsGachaRecord(
     Position INTEGER NOT NULL,
     GachaTs INTEGER NOT NULL,
     Lang TEXT,
-    UNIQUE(Uid, Position, GachaTs, CharName)
+    UNIQUE(GameBiz, Uid, Position, GachaTs, CharName)
 )
 
 Table: ArknightsGachaPool(
@@ -128,7 +134,10 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 
 ### 3. Contracts
 
-- Only `GameBiz.arknights_cn` is user-visible for the current Account Center gacha flow.
+- Only `GameBiz.arknights_cn` has verified Account Center online gacha sync. Other Hypergryph `GameBiz` values must not call `/user/api/inquiry/gacha/*` unless a current official endpoint contract is documented.
+- `GameBiz.arknights_global`, `GameBiz.arknights_bilibili`, `GameBiz.endfield_cn`, `GameBiz.endfield_global`, and `GameBiz.endfield_bilibili` may expose the gacha page for local JSON import/export/statistics only. Their online sync commands stay hidden or return a controlled unsupported message.
+- `GameBiz` is part of the source-record identity. Reads, writes, deletes, imports, exports, UID lists, duplicate merge, and timestamp repair must filter or key by `GameBiz` as well as `Uid`.
+- `ArknightsGachaRecord.GameBiz` is persisted in SQLite but ignored in official JSON export. Official JSON identity still follows the external format; Starward chooses the target `GameBiz` from the active page/import context.
 - `Uid` may be persisted as `arknights_gacha_uid`; `AccountToken`, `RoleToken`, `Cookie`, WebView cookies, and raw request headers are transient sync inputs only.
 - The WebView flow captures credentials only from official `ak.hypergryph.com` gacha inquiry API requests.
 - The manual credential dialog is a fallback path and must follow the same no-persistence/no-logging token rules.
@@ -138,7 +147,7 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 - Do not persist these derived or non-official fields in `ArknightsGachaRecord`: `Id`, `GachaType`, `GachaPoolId`, `RankType`, `Time`, `ItemId`, `ItemType`, `Count`.
 - `CategoryId` stores the raw official category `id` / history request `category` value. `CategoryName` stores the raw official category `name`. There is no separate category table.
 - Read order for source records is `ORDER BY GachaTs ASC, Position ASC, CharName ASC`.
-- Repeated sync/import uses merge/upsert by `Uid + Position + GachaTs + CharName`: fill old empty optional fields from new non-empty values; never overwrite old non-empty optional fields with empty values; keep old values on conflicts and report/log conflicts.
+- Repeated sync/import uses merge/upsert by `GameBiz + Uid + Position + GachaTs + CharName`: fill old empty optional fields from new non-empty values; never overwrite old non-empty optional fields with empty values; keep old values on conflicts and report/log conflicts.
 - `Rarity` is Hypergryph's zero-based value. Projected `RankType` is always `Rarity + 1` and is computed at query/export time.
 - Projected `Time` is derived from `GachaTs` at query/export time. Keep numeric unit explicit: `GachaTs` is Unix milliseconds; pool metadata `OpenTime`/`EndTime` are Unix seconds.
 - Unknown/unclassified records (`GachaType = 0`) remain readable and exportable but must not participate in standard/limited/kernel/special pity statistics.
@@ -150,6 +159,7 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 | --- | --- |
 | `Uid <= 0` | Reject before sync with a controlled validation error |
 | Missing account token or role token | Do not start sync; show validation feedback |
+| Account Center sync requested for any `GameBiz` except `arknights_cn` | Reject with a controlled unsupported message before making API calls |
 | WebView request is not from `ak.hypergryph.com` gacha inquiry API | Ignore it |
 | WebView request has UID but no required token headers | Ignore it and keep waiting |
 | `/role/info` returns a different UID | Fail sync; do not write records |
@@ -169,12 +179,15 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 ### 5. Good/Base/Bad Cases
 
 - Good: default Arknights `更新记录` opens the Account Center WebView, captures headers from official gacha requests, syncs using transient credentials, and persists only UID plus `ArknightsGachaRecord` rows.
+- Good: non-CN Arknights and Endfield gacha pages reuse `ArknightsGachaRecord` import/export/statistics with `GameBiz` isolation, while online sync stays disabled until official endpoint evidence exists.
 - Good: `CategoryId = category.id` and `CategoryName = category.name` are copied onto each record during sync; no `ArknightsGachaCategory` write occurs.
 - Good: repeated sync pages all categories using `pos` and `gachaTs`, treats `pos=0` as valid, and lets SQLite upsert deduplicate repeated rows.
 - Good: query projects `RankType`, `Time`, display `GachaType`, exact-match `GachaPoolId`, stable display `Id`, and avatar `Icon` without persisting those values back to `ArknightsGachaRecord`.
 - Good: unknown records are present in the item collection and export, while pity cards iterate only standard/limited/kernel/special query types.
 - Base: HoYo games still use existing `authkey` URL/WebCache flows and their `GachaLogItem` storage tables.
 - Bad: reading `localStorage` or game-local files, persisting role tokens, and treating those values as a stable automatic login source without a verified official contract.
+- Bad: sharing a mutable active `GameBiz` across concurrent pages or dialogs through a singleton gacha service.
+- Bad: querying or deleting Arknights records by `Uid` alone after any non-CN/Endfield gacha page is exposed.
 - Bad: writing `ArknightsGachaItem`, `ArknightsGachaCategory`, or persisted Arknights `GachaType`/`RankType`/`Time` values after the account-center record migration.
 - Bad: stopping "sync all" after the first page because older rows already exist; duplicate rows should be deduplicated by SQLite, not used as the page-stop signal.
 
@@ -184,8 +197,9 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 - Token-safety review: `rg` for `AccountToken`, `RoleToken`, `x-account-token`, `x-role-token`, `Cookie`, and `arknights_gacha_uid`; assert only UID is persisted and no token/header value is logged/exported.
 - API parsing tests where practical: `hasMore`, `has_more`, bool/string/number/null forms, non-numeric category ids, `pos`, and `gachaTs`.
 - Pagination tests: all pages fetched for a category, `pos=0` accepted, non-advancing cursor stops without infinite loop, and duplicate existing rows do not stop sync early.
-- Database review: migration creates `ArknightsGachaRecord` and `ArknightsGachaPool`, drops only `ArknightsGachaItem`/`ArknightsGachaCategory`, and preserves `ArknightsGachaInfo`.
+- Database review: migration creates `ArknightsGachaRecord` with `GameBiz`, preserves existing rows as `arknights_cn`, allows the same `Uid + Position + GachaTs + CharName` under different `GameBiz` values, creates `ArknightsGachaPool`, drops only `ArknightsGachaItem`/`ArknightsGachaCategory`, and preserves `ArknightsGachaInfo`.
 - Query/statistics manual check: empty/partial/full datasets, standard/limited/kernel/special display sections, unknown records visible/exportable, limited pool separator rows, and pity/average unaffected by separators or unknown records.
+- Capability gate check: `arknights_cn` can open Account Center sync; all other Hypergryph gacha pages keep online sync hidden/blocked and still allow JSON import/export/statistics.
 - Import checks: strict official JSON, derived JSON where official fields are still present, Xiaoheihe `info+data`, bare timestamp root, and `info+root timestamp`; missing required fields skip with reason; missing UID requires user confirmation only when otherwise importable records exist.
 - Export checks: official JSON has no derived fields; derived JSON adds `gacha_type`, `gacha_type_name`, `gacha_pool_id`, `rank_type`, and `time`; Excel mirrors the selected mode.
 - Build validation: run `dotnet build src/Starward/Starward.csproj -p:Platform=x64`; live sync still needs manual real-account validation.
@@ -298,13 +312,13 @@ internal enum ArknightsGachaTimestampPrecision
 Persistence stays unchanged:
 
 ```text
-UNIQUE(Uid, Position, GachaTs, CharName)
+UNIQUE(GameBiz, Uid, Position, GachaTs, CharName)
 ```
 
 Service-level cross-source identity is stricter than the SQLite key:
 
 ```text
-Uid + UnixSecond(GachaTs / 1000) + Position + CharName + Rarity
+GameBiz + Uid + UnixSecond(GachaTs / 1000) + Position + CharName + Rarity
 ```
 
 ### 3. Contracts

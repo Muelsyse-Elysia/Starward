@@ -75,7 +75,7 @@ public static partial class AppConfig
             sc.AddSingleton<StarRailGachaClient>();
             sc.AddSingleton<ZZZGachaClient>();
             sc.AddSingleton<GenshinGachaService>();
-            sc.AddSingleton<ArknightsGachaService>();
+            sc.AddTransient<ArknightsGachaService>();
             sc.AddSingleton<StarRailGachaService>();
             sc.AddSingleton<ZZZGachaService>();
             sc.AddSingleton<UIGFGachaService>();

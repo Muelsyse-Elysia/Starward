@@ -443,6 +443,9 @@ closing the program during decompression will cause game file corruption.</value
   <data name="GachaLogService_HeadhuntingRecords" xml:space="preserve">
     <value>Headhunting Records</value>
   </data>
+  <data name="GachaLogService_RecruitmentRecords" xml:space="preserve">
+    <value>Recruitment Records</value>
+  </data>
   <data name="GachaLogService_GettingUid" xml:space="preserve">
     <value>Getting UID</value>
   </data>

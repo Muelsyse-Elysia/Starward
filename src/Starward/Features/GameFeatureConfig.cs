@@ -85,6 +85,11 @@ internal partial class GameFeatureConfig
             GameBiz.nap_global => nap_global,
             GameBiz.nap_bilibili => nap_bilibili,
             GameBiz.arknights_cn => arknights_cn,
+            GameBiz.arknights_global => arknights_global,
+            GameBiz.arknights_bilibili => arknights_bilibili,
+            GameBiz.endfield_cn => endfield_cn,
+            GameBiz.endfield_global => endfield_global,
+            GameBiz.endfield_bilibili => endfield_bilibili,
             _ => gameBiz.Value.IsKnown() ? Default : None,
         };
         return config;
@@ -113,6 +118,36 @@ internal partial class GameFeatureConfig
             nameof(GachaLogPage),
         ],
     };
+
+
+    private static readonly GameFeatureConfig arknights_global = CreateHypergryphGachaConfig();
+
+
+    private static readonly GameFeatureConfig arknights_bilibili = CreateHypergryphGachaConfig();
+
+
+    private static readonly GameFeatureConfig endfield_cn = CreateHypergryphGachaConfig();
+
+
+    private static readonly GameFeatureConfig endfield_global = CreateHypergryphGachaConfig();
+
+
+    private static readonly GameFeatureConfig endfield_bilibili = CreateHypergryphGachaConfig();
+
+
+    private static GameFeatureConfig CreateHypergryphGachaConfig()
+    {
+        return new()
+        {
+            SupportedPages =
+            [
+                nameof(GameLauncherPage),
+                nameof(GameSettingPage),
+                nameof(ScreenshotPage),
+                nameof(GachaLogPage),
+            ],
+        };
+    }
 
 
     private static readonly GameFeatureConfig bh3_cn = new()

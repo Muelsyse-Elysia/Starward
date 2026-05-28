@@ -2491,6 +2491,15 @@ namespace Starward.Language {
                 return ResourceManager.GetString("GachaLogService_HeadhuntingRecords", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   查找类似 Recruitment Records 的本地化字符串。
+        /// </summary>
+        public static string GachaLogService_RecruitmentRecords {
+            get {
+                return ResourceManager.GetString("GachaLogService_RecruitmentRecords", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   查找类似 Signal Search Records 的本地化字符串。

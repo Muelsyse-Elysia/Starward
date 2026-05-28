@@ -89,17 +89,24 @@ public sealed partial class GachaLogPage : PageBase
                 MenuFlyoutItem_SyncFromHoYoLABAll.Visibility = Visibility.Visible;
             }
         }
-        if (CurrentGameBiz.Value == GameBiz.arknights_cn)
+        if (ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
         {
             EnableArknightsGachaItemStats = true;
-            _gachaLogService = AppConfig.GetService<ArknightsGachaService>();
-            Image_Emoji.Source = new BitmapImage(new Uri("ms-appx:///Assets/Image/icon_arknights.jpg"));
+            var arknightsGachaService = AppConfig.GetService<ArknightsGachaService>();
+            arknightsGachaService.SetActiveGameBiz(CurrentGameBiz);
+            _gachaLogService = arknightsGachaService;
+            Image_Emoji.Source = new BitmapImage(new Uri(CurrentGameBiz.Game is GameBiz.endfield ? "ms-appx:///Assets/Image/icon_endfield.jpg" : "ms-appx:///Assets/Image/icon_arknights.jpg"));
             MenuFlyoutItem_CloudGame.Visibility = Visibility.Collapsed;
             MenuFlyoutItem_InputUrl.Visibility = Visibility.Collapsed;
-            MenuFlyoutItem_SyncFromArknightsWeb.Visibility = Visibility.Visible;
-            MenuFlyoutItem_SyncFromArknightsWebAll.Visibility = Visibility.Visible;
-            MenuFlyoutItem_SyncFromArknights.Visibility = Visibility.Visible;
-            MenuFlyoutItem_SyncFromArknightsAll.Visibility = Visibility.Visible;
+            Button_ClearGachaCache.Visibility = Visibility.Collapsed;
+            TextBlock_AuthkeyTimeout.Visibility = Visibility.Collapsed;
+            if (ArknightsGachaService.SupportsAccountCenterSync(CurrentGameBiz))
+            {
+                MenuFlyoutItem_SyncFromArknightsWeb.Visibility = Visibility.Visible;
+                MenuFlyoutItem_SyncFromArknightsWebAll.Visibility = Visibility.Visible;
+                MenuFlyoutItem_SyncFromArknights.Visibility = Visibility.Visible;
+                MenuFlyoutItem_SyncFromArknightsAll.Visibility = Visibility.Visible;
+            }
         }
         if (CurrentGameBiz.IsGlobalServer())
         {
@@ -151,7 +158,7 @@ public sealed partial class GachaLogPage : PageBase
         Grid_GachaStats.PointerWheelChanged += Grid_GachaStats_PointerWheelChanged;
         Initialize();
         await UpdateWikiDataAsync();
-        if (CurrentGameBiz.Value == GameBiz.arknights_cn && SelectUid is not null)
+        if (ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz) && SelectUid is not null)
         {
             UpdateGachaTypeStats(SelectUid);
         }
@@ -465,8 +472,13 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
-            if (CurrentGameBiz.Value == GameBiz.arknights_cn)
+            if (ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
             {
+                if (!ArknightsGachaService.SupportsAccountCenterSync(CurrentGameBiz))
+                {
+                    InAppToast.MainWindow?.Warning(null, "当前游戏暂未验证官方在线同步接口，请先使用导入功能查看本地抽卡记录。");
+                    return;
+                }
                 await SyncFromArknightsWebAsync(param);
                 return;
             }
@@ -816,7 +828,8 @@ public sealed partial class GachaLogPage : PageBase
             {
                 return;
             }
-            AppConfig.SetArknightsGachaUid(credentials.Uid);
+            credentials.GameBiz = CurrentGameBiz;
+            AppConfig.SetArknightsGachaUid(CurrentGameBiz, credentials.Uid);
             await SyncFromArknightsAsync(arknightsGachaService, credentials, param is "all");
         }
         catch (OperationCanceledException)
@@ -863,10 +876,10 @@ public sealed partial class GachaLogPage : PageBase
     }
 
 
-    private static Task<ArknightsGachaCredentials?> CaptureArknightsCredentialsFromWebAsync()
+    private Task<ArknightsGachaCredentials?> CaptureArknightsCredentialsFromWebAsync()
     {
         var tcs = new TaskCompletionSource<ArknightsGachaCredentials?>();
-        var window = new ArknightsGachaCredentialWindow();
+        var window = new ArknightsGachaCredentialWindow(CurrentGameBiz);
         window.CredentialsCaptured += (_, credentials) => tcs.TrySetResult(credentials);
         window.Closed += (_, _) => tcs.TrySetResult(null);
         window.Activate();
@@ -879,7 +892,7 @@ public sealed partial class GachaLogPage : PageBase
         var uidBox = new TextBox
         {
             Header = "UID",
-            Text = AppConfig.GetArknightsGachaUid() is long savedUid and > 0 ? savedUid.ToString() : "",
+            Text = AppConfig.GetArknightsGachaUid(CurrentGameBiz) is long savedUid and > 0 ? savedUid.ToString() : "",
         };
         var accountTokenBox = new PasswordBox
         {
@@ -929,9 +942,10 @@ public sealed partial class GachaLogPage : PageBase
             return null;
         }
 
-        AppConfig.SetArknightsGachaUid(uid);
+        AppConfig.SetArknightsGachaUid(CurrentGameBiz, uid);
         return new ArknightsGachaCredentials
         {
+            GameBiz = CurrentGameBiz,
             Uid = uid,
             AccountToken = accountTokenBox.Password,
             RoleToken = roleTokenBox.Password,
@@ -1126,7 +1140,7 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
-            if (CurrentGameBiz.Value == GameBiz.arknights_cn)
+            if (ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
             {
                 return;
             }
@@ -1158,7 +1172,7 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
-            if (CurrentGameBiz.Value == GameBiz.arknights_cn)
+            if (ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
             {
                 return false;
             }

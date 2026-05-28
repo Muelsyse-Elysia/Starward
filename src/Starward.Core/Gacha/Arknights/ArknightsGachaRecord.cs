@@ -7,6 +7,10 @@ namespace Starward.Core.Gacha.Arknights;
 public class ArknightsGachaRecord
 {
 
+    [JsonIgnore]
+    public GameBiz GameBiz { get; set; } = Starward.Core.GameBiz.arknights_cn;
+
+
     [JsonPropertyName("uid")]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
     public long Uid { get; set; }

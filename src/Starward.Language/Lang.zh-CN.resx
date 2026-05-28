@@ -443,6 +443,9 @@
   <data name="GachaLogService_HeadhuntingRecords" xml:space="preserve">
     <value>寻访记录</value>
   </data>
+  <data name="GachaLogService_RecruitmentRecords" xml:space="preserve">
+    <value>招募记录</value>
+  </data>
   <data name="GachaLogService_GettingUid" xml:space="preserve">
     <value>正在获取 UID</value>
   </data>

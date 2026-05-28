@@ -138,10 +138,11 @@
                             </Button>
 
                             <!--  总是出现 Authkey Timeout  -->
-                            <TextBlock Margin="0,8,0,0"
+                            <TextBlock x:Name="TextBlock_AuthkeyTimeout"
+                                       Margin="0,8,0,0"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        Text="{x:Bind lang:Lang.GachaLogPage_AuthkeyTimeoutAlwaysOccurs}" />
-                            <Button Command="{x:Bind DeleteGachaCacheFileCommand}">
+                            <Button x:Name="Button_ClearGachaCache" Command="{x:Bind DeleteGachaCacheFileCommand}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon FontSize="16" Glyph="&#xEA99;" />
                                     <!--  清除 URL 缓存文件  -->

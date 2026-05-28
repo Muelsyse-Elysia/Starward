@@ -260,7 +260,8 @@ internal static class DatabaseService
         Sql_v18,
         Sql_v19,
         Sql_v20,
-        Sql_v21
+        Sql_v21,
+        Sql_v22
     ];
 
 
@@ -1080,6 +1081,7 @@ internal static class DatabaseService
 
         CREATE TABLE IF NOT EXISTS ArknightsGachaRecord
         (
+            GameBiz      TEXT    NOT NULL DEFAULT 'arknights_cn',
             Uid          INTEGER NOT NULL,
             CategoryId   TEXT,
             CategoryName TEXT,
@@ -1090,9 +1092,9 @@ internal static class DatabaseService
             Position     INTEGER NOT NULL,
             GachaTs      INTEGER NOT NULL,
             Lang         TEXT,
-            UNIQUE (Uid, Position, GachaTs, CharName)
+            UNIQUE (GameBiz, Uid, Position, GachaTs, CharName)
         );
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_Uid_Cursor ON ArknightsGachaRecord (Uid, GachaTs, Position, CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_GameBiz_Uid_Cursor ON ArknightsGachaRecord (GameBiz, Uid, GachaTs, Position, CharName);
         CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_CharName ON ArknightsGachaRecord (CharName);
         CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
 
@@ -1109,6 +1111,42 @@ internal static class DatabaseService
         CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_RuleType ON ArknightsGachaPool (GachaRuleType);
 
         PRAGMA USER_VERSION = 21;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v22 = """
+        BEGIN TRANSACTION;
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaRecord_v22
+        (
+            GameBiz      TEXT    NOT NULL DEFAULT 'arknights_cn',
+            Uid          INTEGER NOT NULL,
+            CategoryId   TEXT,
+            CategoryName TEXT,
+            PoolName     TEXT,
+            CharName     TEXT    NOT NULL,
+            Rarity       INTEGER NOT NULL,
+            IsNew        INTEGER,
+            Position     INTEGER NOT NULL,
+            GachaTs      INTEGER NOT NULL,
+            Lang         TEXT,
+            UNIQUE (GameBiz, Uid, Position, GachaTs, CharName)
+        );
+
+        INSERT OR IGNORE INTO ArknightsGachaRecord_v22
+            (GameBiz, Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang)
+        SELECT
+            'arknights_cn', Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang
+        FROM ArknightsGachaRecord;
+
+        DROP TABLE ArknightsGachaRecord;
+        ALTER TABLE ArknightsGachaRecord_v22 RENAME TO ArknightsGachaRecord;
+
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_GameBiz_Uid_Cursor ON ArknightsGachaRecord (GameBiz, Uid, GachaTs, Position, CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_CharName ON ArknightsGachaRecord (CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
+
+        PRAGMA USER_VERSION = 22;
         COMMIT TRANSACTION;
         """;
 

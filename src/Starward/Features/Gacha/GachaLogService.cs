@@ -54,6 +54,7 @@ internal abstract class GachaLogService
             GameBiz.hkrpg => Lang.GachaLogService_WarpRecords,
             GameBiz.nap => Lang.GachaLogService_SignalSearchRecords,
             GameBiz.arknights => Lang.GachaLogService_HeadhuntingRecords,
+            GameBiz.endfield => Lang.GachaLogService_RecruitmentRecords,
             _ => ""
         };
     }

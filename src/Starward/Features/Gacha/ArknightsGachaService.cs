@@ -43,7 +43,9 @@ internal partial class ArknightsGachaService : GachaLogService
     private static readonly TimeZoneInfo ChinaTimeZone = TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8");
 
 
-    protected override GameBiz CurrentGameBiz { get; } = GameBiz.arknights_cn;
+    protected override GameBiz CurrentGameBiz => ActiveGameBiz;
+
+    public GameBiz ActiveGameBiz { get; private set; } = GameBiz.arknights_cn;
 
     protected override string GachaTableName { get; } = "ArknightsGachaRecord";
 
@@ -65,6 +67,40 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
+    public void SetActiveGameBiz(GameBiz gameBiz)
+    {
+        if (!IsSupportedGameBiz(gameBiz))
+        {
+            throw new NotSupportedException($"Hypergryph gacha records are not supported for {gameBiz}.");
+        }
+        ActiveGameBiz = gameBiz;
+    }
+
+
+    public static bool IsSupportedGameBiz(GameBiz gameBiz)
+    {
+        return gameBiz.Value is GameBiz.arknights_cn
+            or GameBiz.arknights_bilibili
+            or GameBiz.arknights_global
+            or GameBiz.endfield_cn
+            or GameBiz.endfield_global
+            or GameBiz.endfield_bilibili;
+    }
+
+
+    public static bool SupportsAccountCenterSync(GameBiz gameBiz)
+    {
+        return gameBiz.Value is GameBiz.arknights_cn;
+    }
+
+
+    public override List<long> GetUids()
+    {
+        using var dapper = DatabaseService.CreateConnection();
+        return dapper.Query<long>($"SELECT DISTINCT Uid FROM {GachaTableName} WHERE GameBiz = @GameBiz;", new { GameBiz = CurrentGameBiz }).ToList();
+    }
+
+
     protected override List<GachaLogItemEx> GetGachaLogItemsByQueryType(IEnumerable<GachaLogItemEx> items, IGachaType type)
     {
         return items.Where(x => x.GachaType == type.Value).ToList();
@@ -79,9 +115,9 @@ internal partial class ArknightsGachaService : GachaLogService
         var records = dapper.Query<ArknightsGachaRecord>($"""
             SELECT *
             FROM {GachaTableName}
-            WHERE Uid = @uid
+            WHERE GameBiz = @GameBiz AND Uid = @uid
             ORDER BY GachaTs, Position, CharName;
-            """, new { uid }).ToList();
+            """, new { GameBiz = CurrentGameBiz, uid }).ToList();
 
         var icons = GetIcons(records);
         var list = records.Select(record => ToGachaLogItemEx(record, pools, icons)).ToList();
@@ -135,7 +171,7 @@ internal partial class ArknightsGachaService : GachaLogService
                         _logger.LogWarning("Skip invalid Arknights gacha record (Uid: {Uid}, Category: {Category}, Position: {Position}, GachaTs: {GachaTs}).", credentials.Uid, category.Id, item.Position, item.GachaTs);
                         continue;
                     }
-                    list.Add(ToGachaRecord(credentials.Uid, category, item));
+                    list.Add(ToGachaRecord(credentials.GameBiz, credentials.Uid, category, item));
                 }
                 if (!data.ShouldFetchNextPage(pageSize))
                 {
@@ -154,7 +190,7 @@ internal partial class ArknightsGachaService : GachaLogService
         }
 
         using var dapper = DatabaseService.CreateConnection();
-        int oldCount = dapper.QueryFirstOrDefault<int>($"SELECT COUNT(*) FROM {GachaTableName} WHERE Uid = @Uid;", new { Uid = credentials.Uid });
+        int oldCount = dapper.QueryFirstOrDefault<int>($"SELECT COUNT(*) FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @Uid;", new { credentials.GameBiz, credentials.Uid });
         var mergeSummary = new ArknightsGachaImportSummary { Source = ArknightsGachaImportSource.Official, Uid = credentials.Uid };
         InsertGachaRecords(CreateOfficialMillisecondsRecords(list), mergeSummary);
         if (mergeSummary.ConflictCount > 0)
@@ -165,7 +201,7 @@ internal partial class ArknightsGachaService : GachaLogService
         {
             _logger.LogInformation("Arknights gacha sync upgraded {Count} second-level records to official millisecond timestamps (Uid: {Uid}).", mergeSummary.TimestampUpgradeCount, credentials.Uid);
         }
-        int newCount = dapper.QueryFirstOrDefault<int>($"SELECT COUNT(*) FROM {GachaTableName} WHERE Uid = @Uid;", new { Uid = credentials.Uid });
+        int newCount = dapper.QueryFirstOrDefault<int>($"SELECT COUNT(*) FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @Uid;", new { credentials.GameBiz, credentials.Uid });
         progress?.Report(string.Format(Lang.GachaLogService_GetGachaResult, list.Count, newCount - oldCount));
         return credentials.Uid;
     }
@@ -196,10 +232,11 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
-    private static ArknightsGachaRecord ToGachaRecord(long uid, ArknightsGachaCategory category, ArknightsGachaHistoryItem item)
+    private static ArknightsGachaRecord ToGachaRecord(GameBiz gameBiz, long uid, ArknightsGachaCategory category, ArknightsGachaHistoryItem item)
     {
         return new ArknightsGachaRecord
         {
+            GameBiz = gameBiz,
             Uid = uid,
             CategoryId = EmptyToNull(category.Id),
             CategoryName = EmptyToNull(category.Name),
@@ -277,7 +314,8 @@ internal partial class ArknightsGachaService : GachaLogService
         var existing = dapper.Query<ArknightsGachaRecord>("""
             SELECT *
             FROM ArknightsGachaRecord
-            WHERE Uid = @Uid
+            WHERE GameBiz = @GameBiz
+              AND Uid = @Uid
               AND Position = @Position
               AND CharName = @CharName
               AND Rarity = @Rarity
@@ -286,6 +324,7 @@ internal partial class ArknightsGachaService : GachaLogService
             ORDER BY GachaTs;
             """, new
         {
+            record.GameBiz,
             record.Uid,
             record.Position,
             record.CharName,
@@ -325,10 +364,11 @@ internal partial class ArknightsGachaService : GachaLogService
             int updated = dapper.Execute("""
                 UPDATE ArknightsGachaRecord
                 SET GachaTs = @NewGachaTs
-                WHERE Uid = @Uid AND Position = @Position AND GachaTs = @OldGachaTs AND CharName = @CharName;
+                WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @OldGachaTs AND CharName = @CharName;
                 """, new
             {
                 NewGachaTs = record.GachaTs,
+                secondsRecord.GameBiz,
                 secondsRecord.Uid,
                 secondsRecord.Position,
                 OldGachaTs = secondsRecord.GachaTs,
@@ -353,7 +393,7 @@ internal partial class ArknightsGachaService : GachaLogService
         }
         dapper.Execute("""
             DELETE FROM ArknightsGachaRecord
-            WHERE Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName;
+            WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName;
             """, secondsRecord, transaction);
         summary.TimestampUpgradeCount++;
     }
@@ -364,7 +404,7 @@ internal partial class ArknightsGachaService : GachaLogService
         return dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
             SELECT *
             FROM ArknightsGachaRecord
-            WHERE Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName
+            WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName
             LIMIT 1;
             """, record, transaction);
     }
@@ -373,8 +413,8 @@ internal partial class ArknightsGachaService : GachaLogService
     private static int InsertRecord(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record)
     {
         return dapper.Execute("""
-            INSERT INTO ArknightsGachaRecord (Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang)
-            VALUES (@Uid, @CategoryId, @CategoryName, @PoolName, @CharName, @Rarity, @IsNew, @Position, @GachaTs, @Lang);
+            INSERT INTO ArknightsGachaRecord (GameBiz, Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang)
+            VALUES (@GameBiz, @Uid, @CategoryId, @CategoryName, @PoolName, @CharName, @Rarity, @IsNew, @Position, @GachaTs, @Lang);
             """, record, transaction);
     }
 
@@ -389,7 +429,7 @@ internal partial class ArknightsGachaService : GachaLogService
                 Rarity = @Rarity,
                 IsNew = @IsNew,
                 Lang = @Lang
-            WHERE Uid = @OldUid AND Position = @OldPosition AND GachaTs = @OldGachaTs AND CharName = @OldCharName;
+            WHERE GameBiz = @OldGameBiz AND Uid = @OldUid AND Position = @OldPosition AND GachaTs = @OldGachaTs AND CharName = @OldCharName;
             """, new
         {
             record.CategoryId,
@@ -398,6 +438,7 @@ internal partial class ArknightsGachaService : GachaLogService
             record.Rarity,
             record.IsNew,
             record.Lang,
+            OldGameBiz = oldKey.GameBiz,
             OldUid = oldKey.Uid,
             OldPosition = oldKey.Position,
             OldGachaTs = oldKey.GachaTs,
@@ -504,6 +545,7 @@ internal partial class ArknightsGachaService : GachaLogService
     {
         return new ArknightsGachaRecord
         {
+            GameBiz = record.GameBiz,
             Uid = record.Uid,
             CategoryId = record.CategoryId,
             CategoryName = record.CategoryName,
@@ -787,7 +829,7 @@ internal partial class ArknightsGachaService : GachaLogService
     public override int DeleteUid(long uid)
     {
         using var dapper = DatabaseService.CreateConnection();
-        return dapper.Execute($"DELETE FROM {GachaTableName} WHERE Uid = @uid;", new { uid });
+        return dapper.Execute($"DELETE FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @uid;", new { GameBiz = CurrentGameBiz, uid });
     }
 
 
@@ -796,7 +838,7 @@ internal partial class ArknightsGachaService : GachaLogService
         long beginGachaTs = ToChinaTimeOffset(begin).ToUnixTimeMilliseconds();
         long endGachaTs = ToChinaTimeOffset(end).ToUnixTimeMilliseconds();
         using var dapper = DatabaseService.CreateConnection();
-        return dapper.Execute($"DELETE FROM {GachaTableName} WHERE Uid = @uid AND GachaTs >= @beginGachaTs AND GachaTs <= @endGachaTs;", new { uid, beginGachaTs, endGachaTs });
+        return dapper.Execute($"DELETE FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @uid AND GachaTs >= @beginGachaTs AND GachaTs <= @endGachaTs;", new { GameBiz = CurrentGameBiz, uid, beginGachaTs, endGachaTs });
     }
 
 
@@ -922,7 +964,7 @@ internal partial class ArknightsGachaService : GachaLogService
             TryRefreshGachaPoolsIfNeeded();
         }
         using var dapper = DatabaseService.CreateConnection();
-        return dapper.Query<ArknightsGachaRecord>($"SELECT * FROM {GachaTableName} WHERE Uid = @uid ORDER BY GachaTs, Position, CharName;", new { uid }).ToList();
+        return dapper.Query<ArknightsGachaRecord>($"SELECT * FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @uid ORDER BY GachaTs, Position, CharName;", new { GameBiz = CurrentGameBiz, uid }).ToList();
     }
 
 

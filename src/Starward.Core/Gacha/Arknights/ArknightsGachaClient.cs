@@ -33,18 +33,21 @@ public class ArknightsGachaClient : GachaLogClient
 
     public async Task<List<ArknightsGachaCategory>> GetGachaCategoriesAsync(ArknightsGachaCredentials credentials, CancellationToken cancellationToken = default)
     {
+        EnsureSupportedAccountCenter(credentials);
         return await SendGetAsync($"/user/api/inquiry/gacha/cate?uid={credentials.Uid}", credentials, GachaLogJsonContext.Default.ListArknightsGachaCategory, cancellationToken);
     }
 
 
     public async Task<ArknightsRoleInfo> GetRoleInfoAsync(ArknightsGachaCredentials credentials, CancellationToken cancellationToken = default)
     {
+        EnsureSupportedAccountCenter(credentials);
         return await SendGetAsync("/user/api/role/info", credentials, GachaLogJsonContext.Default.ArknightsRoleInfo, cancellationToken);
     }
 
 
     public async Task<ArknightsGachaHistoryResult> GetGachaHistoryAsync(ArknightsGachaCredentials credentials, string category, int size, long? position = null, long? gachaTs = null, CancellationToken cancellationToken = default)
     {
+        EnsureSupportedAccountCenter(credentials);
         var query = new List<string>
         {
             $"uid={credentials.Uid}",
@@ -61,6 +64,15 @@ public class ArknightsGachaClient : GachaLogClient
         }
 
         return await SendGetAsync($"/user/api/inquiry/gacha/history?{string.Join('&', query)}", credentials, GachaLogJsonContext.Default.ArknightsGachaHistoryResult, cancellationToken);
+    }
+
+
+    private static void EnsureSupportedAccountCenter(ArknightsGachaCredentials credentials)
+    {
+        if (credentials.GameBiz.Value is not GameBiz.arknights_cn)
+        {
+            throw new NotSupportedException($"Account Center gacha sync is not verified for {credentials.GameBiz}.");
+        }
     }
 
 

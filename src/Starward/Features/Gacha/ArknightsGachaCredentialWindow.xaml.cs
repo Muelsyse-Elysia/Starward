@@ -3,6 +3,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.Web.WebView2.Core;
+using Starward.Core;
 using Starward.Core.Gacha.Arknights;
 using Starward.Frameworks;
 using Starward.Language;
@@ -23,9 +24,17 @@ public sealed partial class ArknightsGachaCredentialWindow : WindowEx
 
     public event EventHandler<ArknightsGachaCredentials>? CredentialsCaptured;
 
+    public GameBiz GameBiz { get; }
 
-    public ArknightsGachaCredentialWindow()
+
+    public ArknightsGachaCredentialWindow() : this(GameBiz.arknights_cn)
     {
+    }
+
+
+    public ArknightsGachaCredentialWindow(GameBiz gameBiz)
+    {
+        GameBiz = gameBiz;
         this.InitializeComponent();
         Closed += ArknightsGachaCredentialWindow_Closed;
         AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
@@ -62,6 +71,12 @@ public sealed partial class ArknightsGachaCredentialWindow : WindowEx
             webview.CoreWebView2.Profile.PreferredColorScheme = ShouldAppsUseDarkMode()
                 ? CoreWebView2PreferredColorScheme.Dark
                 : CoreWebView2PreferredColorScheme.Light;
+            if (!ArknightsGachaService.SupportsAccountCenterSync(GameBiz))
+            {
+                TextBlock_Status.Text = "当前游戏暂未验证官方在线同步接口。";
+                ProgressRing_Capturing.IsActive = false;
+                return;
+            }
             webview.CoreWebView2.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
             webview.CoreWebView2.WebResourceRequested += CoreWebView2_WebResourceRequested;
             webview.CoreWebView2.Navigate(AccountCenterUrl);
@@ -79,7 +94,7 @@ public sealed partial class ArknightsGachaCredentialWindow : WindowEx
     {
         try
         {
-            if (!TryGetCredentials(args, out var credentials))
+            if (!TryGetCredentials(args, GameBiz, out var credentials))
             {
                 return;
             }
@@ -100,7 +115,7 @@ public sealed partial class ArknightsGachaCredentialWindow : WindowEx
     }
 
 
-    private static bool TryGetCredentials(CoreWebView2WebResourceRequestedEventArgs args, out ArknightsGachaCredentials credentials)
+    private static bool TryGetCredentials(CoreWebView2WebResourceRequestedEventArgs args, GameBiz gameBiz, out ArknightsGachaCredentials credentials)
     {
         credentials = null!;
         if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri))
@@ -128,6 +143,7 @@ public sealed partial class ArknightsGachaCredentialWindow : WindowEx
 
         credentials = new ArknightsGachaCredentials
         {
+            GameBiz = gameBiz,
             Uid = uid,
             AccountToken = accountToken,
             RoleToken = roleToken,

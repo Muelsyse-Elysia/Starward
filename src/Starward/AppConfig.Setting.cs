@@ -592,6 +592,25 @@ public static partial class AppConfig
         SetValue(value, "arknights_gacha_uid");
     }
 
+    public static long GetArknightsGachaUid(GameBiz biz)
+    {
+        if (biz.Value is GameBiz.arknights_cn)
+        {
+            return GetArknightsGachaUid();
+        }
+        return GetValue<long>(default, $"arknights_gacha_uid_{biz}");
+    }
+
+    public static void SetArknightsGachaUid(GameBiz biz, long value)
+    {
+        if (biz.Value is GameBiz.arknights_cn)
+        {
+            SetArknightsGachaUid(value);
+            return;
+        }
+        SetValue(value, $"arknights_gacha_uid_{biz}");
+    }
+
     /// <summary>
     /// 外部截图文件夹
     /// </summary>
