@@ -540,3 +540,36 @@ Implemented Hypergryph server switching boundaries and contract validation, then
 ### Next Steps
 
 - None - task complete
+
+
+## Session 17: Hypergryph incremental patch updates
+
+**Date**: 2026-06-02
+**Task**: Hypergryph incremental patch updates
+**Branch**: `main`
+
+### Summary
+
+Implemented Hypergryph official patch incremental update planning: typed patch metadata validation, update-local-version get_latest requests, patch.patches[] preference for newer updates, full-package fallback, contract tests, provider spec update, and build.ps1 validation.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e756cdb` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 16
-- **Last Active**: 2026-06-01
+- **Total Sessions**: 17
+- **Last Active**: 2026-06-02
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~542 | Active |
+| `journal-1.md` | ~575 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 17 | 2026-06-02 | Hypergryph incremental patch updates | `e756cdb` | `main` |
 | 16 | 2026-06-01 | Hypergryph server switching | `bf7701f` | `main` |
 | 15 | 2026-05-28 | Hypergryph gacha records by game | `95cc2d9` | `main` |
 | 14 | 2026-05-26 | Fix screenshot capture D2D fallback | `af4ee4c` | `main` |
