@@ -57,17 +57,8 @@ public sealed partial class MainView : UserControl
     private void InitializeMainView()
     {
         this.Loaded += MainView_Loaded;
-        GameId? gameId = GameSelector.CurrentGameId;
-        if (gameId?.GameBiz == GameBiz.bh3_global)
-        {
-            string? id = AppConfig.LastGameIdOfBH3Global;
-            if (!string.IsNullOrWhiteSpace(id))
-            {
-                gameId.Id = id;
-            }
-        }
-        CurrentGameId = gameId;
         CurrentGameBiz = GameSelector.CurrentGameBiz;
+        CurrentGameId = NormalizeNavigationGameId(GameSelector.CurrentGameId);
         CurrentGameFeatureConfig = GameFeatureConfig.FromGameBiz(CurrentGameBiz);
         UpdateNavigationView();
         WeakReferenceMessenger.Default.Register<MainViewNavigateMessage>(this, OnMainViewNavigateMessageReceived);
@@ -98,17 +89,8 @@ public sealed partial class MainView : UserControl
 
     private void GameSelector_CurrentGameChanged(object? sender, (GameBiz GameBiz, GameId? GameId, bool DoubleTapped) e)
     {
-        if (e.GameId?.GameBiz == GameBiz.bh3_global)
-        {
-            // 崩坏3国际服区服
-            string? id = AppConfig.LastGameIdOfBH3Global;
-            if (!string.IsNullOrWhiteSpace(id))
-            {
-                e.GameId.Id = id;
-            }
-        }
         CurrentGameBiz = e.GameBiz;
-        CurrentGameId = e.GameId;
+        CurrentGameId = NormalizeNavigationGameId(e.GameId);
         CurrentGameFeatureConfig = GameFeatureConfig.FromGameBiz(CurrentGameBiz);
         UpdateNavigationView();
     }
@@ -119,10 +101,33 @@ public sealed partial class MainView : UserControl
     {
         if (CurrentGameId?.GameBiz == GameBiz.bh3_global)
         {
-            CurrentGameId.Id = message.GameId;
+            var gameId = new GameId { GameBiz = GameBiz.bh3_global, Id = message.GameId };
+            if (!GameId.IsSupportedHoYoPlayGameId(gameId))
+            {
+                return;
+            }
+            CurrentGameId = gameId;
             OnPropertyChanged(nameof(CurrentGameId));
             NavigateTo(typeof(GameLauncherPage), CurrentGameId, new SuppressNavigationTransitionInfo());
         }
+    }
+
+
+    private static GameId? NormalizeNavigationGameId(GameId? gameId)
+    {
+        if (gameId is null)
+        {
+            return null;
+        }
+        if (gameId.GameBiz == GameBiz.bh3_global)
+        {
+            string? id = AppConfig.LastGameIdOfBH3Global;
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                gameId = new GameId { GameBiz = GameBiz.bh3_global, Id = id };
+            }
+        }
+        return GameId.NormalizeHoYoPlayGameId(gameId);
     }
 
 

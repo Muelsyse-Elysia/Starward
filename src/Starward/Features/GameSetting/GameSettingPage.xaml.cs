@@ -30,6 +30,8 @@ public sealed partial class GameSettingPage : PageBase
 
     private readonly GameLauncherService _gameLauncherService = AppConfig.GetService<GameLauncherService>();
 
+    private bool isLoadingGameSettingState;
+
 
 
     public GameSettingPage()
@@ -50,6 +52,7 @@ public sealed partial class GameSettingPage : PageBase
             GameBiz.hkrpg => new BitmapImage(AppConfig.EmojiPom),
             GameBiz.nap => new BitmapImage(AppConfig.EmojiBangboo),
             GameBiz.arknights => new BitmapImage(new Uri("ms-appx:///Assets/Image/icon_arknights.jpg")),
+            GameBiz.endfield => new BitmapImage(new Uri("ms-appx:///Assets/Image/icon_endfield.jpg")),
             _ => null,
         };
         if (CurrentGameId is { } currentGameId && currentGameId.GameBiz == GameBiz.bh3_global)
@@ -75,12 +78,7 @@ public sealed partial class GameSettingPage : PageBase
 
     protected override void OnUnloaded()
     {
-        if (_displayInformation is not null)
-        {
-            _displayInformation.AdvancedColorInfoChanged -= _displayInformation_AdvancedColorInfoChanged;
-            _displayInformation.Dispose();
-            _displayInformation = null!;
-        }
+        ClearDisplayInformation();
     }
 
 
@@ -96,6 +94,8 @@ public sealed partial class GameSettingPage : PageBase
 
     public string ErrorMessage { get; set => SetProperty(ref field, value); } = Lang.GameSettingPage_SettingNotEffect; // 游戏运行时应用的设置无法生效
 
+    public string GameNotInstalledMessage { get; set => SetProperty(ref field, value); } = Lang.GameSettingPage_GameNotInstalled;
+
 
 
 
@@ -107,7 +107,10 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                AppConfig.SetStartArgument(CurrentGameBiz, value);
+                if (!isLoadingGameSettingState)
+                {
+                    AppConfig.SetStartArgument(CurrentGameBiz, value);
+                }
             }
         }
     }
@@ -120,7 +123,10 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                IsApplyButtonEnable = true;
+                if (!isLoadingGameSettingState)
+                {
+                    IsApplyButtonEnable = true;
+                }
             }
         }
     }
@@ -133,7 +139,10 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                IsApplyButtonEnable = true;
+                if (!isLoadingGameSettingState)
+                {
+                    IsApplyButtonEnable = true;
+                }
             }
         }
     }
@@ -150,7 +159,10 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                IsApplyButtonEnable = true;
+                if (!isLoadingGameSettingState)
+                {
+                    IsApplyButtonEnable = true;
+                }
             }
         }
     }
@@ -163,7 +175,10 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                IsApplyButtonEnable = true;
+                if (!isLoadingGameSettingState)
+                {
+                    IsApplyButtonEnable = true;
+                }
             }
         }
     }
@@ -176,7 +191,10 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                IsApplyButtonEnable = true;
+                if (!isLoadingGameSettingState)
+                {
+                    IsApplyButtonEnable = true;
+                }
             }
         }
     }
@@ -189,7 +207,10 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                IsApplyButtonEnable = true;
+                if (!isLoadingGameSettingState)
+                {
+                    IsApplyButtonEnable = true;
+                }
             }
         }
     }
@@ -202,7 +223,10 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                IsApplyButtonEnable = true;
+                if (!isLoadingGameSettingState)
+                {
+                    IsApplyButtonEnable = true;
+                }
             }
         }
     }
@@ -217,10 +241,18 @@ public sealed partial class GameSettingPage : PageBase
     {
         try
         {
+            isLoadingGameSettingState = true;
+            ResetGameSettingState();
+
             var localVersion = await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameBiz);
             var thirdPartyTool = GameLauncherService.GetThirdPartyToolPath(CurrentGameBiz);
-            if (localVersion is null && string.IsNullOrWhiteSpace(thirdPartyTool))
+            bool isHoYoPlayGame = GameLauncherService.IsHoYoPlayGame(CurrentGameBiz);
+            bool hasPackageManagedLocalVersion = isHoYoPlayGame || GameLauncherService.CanInstallGamePackage(CurrentGameBiz);
+            bool hasThirdPartyTool = isHoYoPlayGame && !string.IsNullOrWhiteSpace(thirdPartyTool);
+            bool hasLocalLaunchTarget = !isHoYoPlayGame && GameLauncherService.CanDirectLaunchGame(CurrentGameBiz);
+            if ((localVersion is null || !hasPackageManagedLocalVersion) && !hasThirdPartyTool && !hasLocalLaunchTarget)
             {
+                GameNotInstalledMessage = GameLauncherService.GetUnsupportedGameFeatureMessage(CurrentGameBiz) ?? Lang.GameSettingPage_GameNotInstalled;
                 StackPanel_Emoji.Visibility = Visibility.Visible;
                 return;
             }
@@ -284,8 +316,37 @@ public sealed partial class GameSettingPage : PageBase
         }
         finally
         {
+            isLoadingGameSettingState = false;
             IsApplyButtonEnable = false;
         }
+    }
+
+
+    private void ResetGameSettingState()
+    {
+        ClearDisplayInformation();
+        StackPanel_Emoji.Visibility = Visibility.Collapsed;
+        StackPanel_StarRailFPS.Visibility = Visibility.Collapsed;
+        StackPanel_GenshinHDR.Visibility = Visibility.Collapsed;
+        IsBaseSettingEnable = false;
+        IsResolutionSettingEnable = false;
+        IsLanguageSettingEnable = false;
+        IsGraphicsSettingEnable = false;
+        IsApplyButtonEnable = false;
+        ErrorMessage = Lang.GameSettingPage_SettingNotEffect;
+        GameNotInstalledMessage = Lang.GameSettingPage_GameNotInstalled;
+        StartArgument = null;
+        EnableFullScreen = false;
+        UsePopupWindow = false;
+        EnableCustomResolution = false;
+        ResolutionWidth = 0;
+        ResolutionHeight = 0;
+        LanguageIndex = 0;
+        StarRailFpsIndex = 0;
+        EnableGenshinHDR = false;
+        HDRNotSupported = false;
+        HDRNotEnabled = false;
+        ComboBox_Resolution.SelectedIndex = -1;
     }
 
 
@@ -393,6 +454,10 @@ public sealed partial class GameSettingPage : PageBase
     {
         try
         {
+            if (!IsGenshinHdrSettingSupported(CurrentGameBiz))
+            {
+                return;
+            }
             WeakReferenceMessenger.Default.Send(new MainWindowDragRectAdaptToGameIconMessage(true));
             await new GenshinHDRLuminanceSettingDialog { XamlRoot = this.XamlRoot, CurrentGameBiz = this.CurrentGameBiz }.ShowAsync();
         }
@@ -404,6 +469,12 @@ public sealed partial class GameSettingPage : PageBase
         {
             WeakReferenceMessenger.Default.Send(new MainWindowDragRectAdaptToGameIconMessage());
         }
+    }
+
+
+    private static bool IsGenshinHdrSettingSupported(GameBiz gameBiz)
+    {
+        return gameBiz.Game is GameBiz.hk4e;
     }
 
 
@@ -463,6 +534,16 @@ public sealed partial class GameSettingPage : PageBase
 
 
     private DisplayInformation _displayInformation;
+
+    private void ClearDisplayInformation()
+    {
+        if (_displayInformation is not null)
+        {
+            _displayInformation.AdvancedColorInfoChanged -= _displayInformation_AdvancedColorInfoChanged;
+            _displayInformation.Dispose();
+            _displayInformation = null!;
+        }
+    }
 
     private void _displayInformation_AdvancedColorInfoChanged(DisplayInformation sender, object args)
     {

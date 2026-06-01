@@ -40,6 +40,10 @@ internal static class GameSettingService
 
     public static GraphicsSettings_PCResolution_h431323223? GetGameResolutionSetting(GameBiz biz)
     {
+        if (!IsResolutionSettingSupported(biz))
+        {
+            return null;
+        }
         var keyPath = biz.GetGameRegistryKey();
         if (biz.ToGame().Value is GameBiz.bh3 or GameBiz.hkrpg)
         {
@@ -83,6 +87,10 @@ internal static class GameSettingService
 
     public static void SetGameResolutionSetting(GameBiz biz, GraphicsSettings_PCResolution_h431323223 model)
     {
+        if (!IsResolutionSettingSupported(biz))
+        {
+            return;
+        }
         var keyPath = biz.GetGameRegistryKey();
         if (biz.ToGame() == GameBiz.bh3)
         {
@@ -119,6 +127,10 @@ internal static class GameSettingService
 
     public static int? GetGameVoiceLanguageSetting(GameBiz biz)
     {
+        if (!IsVoiceLanguageSettingSupported(biz))
+        {
+            return null;
+        }
         var keyPath = biz.GetGameRegistryKey();
         if (biz.ToGame() == GameBiz.hk4e)
         {
@@ -152,6 +164,10 @@ internal static class GameSettingService
 
     public static void SetGameVoiceLanguageSetting(GameBiz biz, int lang)
     {
+        if (!IsVoiceLanguageSettingSupported(biz))
+        {
+            return;
+        }
         var keyPath = biz.GetGameRegistryKey();
         if (biz.Game is GameBiz.hk4e)
         {
@@ -309,6 +325,18 @@ internal static class GameSettingService
             string value = $"{node?.ToJsonString() ?? ($$"""{"maxLuminosity":{{maxLuminance}},"scenePaperWhite":{{sceneLuminance}},"uiPaperWhite":{{uiLuminance}}""")}\0";
             Registry.SetValue(key, GENERAL_DATA_h2389025596, Encoding.UTF8.GetBytes(value));
         }
+    }
+
+
+    private static bool IsResolutionSettingSupported(GameBiz biz)
+    {
+        return biz.Game is GameBiz.bh3 or GameBiz.hk4e or GameBiz.hkrpg or GameBiz.nap;
+    }
+
+
+    private static bool IsVoiceLanguageSettingSupported(GameBiz biz)
+    {
+        return biz.Game is GameBiz.hk4e or GameBiz.hkrpg;
     }
 
 

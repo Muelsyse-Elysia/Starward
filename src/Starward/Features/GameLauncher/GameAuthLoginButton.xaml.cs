@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Starward.Core.HoYoPlay;
+using Starward.Features;
 using System;
 using System.Threading.Tasks;
 
@@ -30,7 +31,23 @@ public sealed partial class GameAuthLoginButton : UserControl
 
 
 
-    public GameId? CurrentGameId { get; set; }
+    public GameId? CurrentGameId
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value) && !IsGameAuthLoginSupported)
+            {
+                ClearGameAuthLoginState();
+            }
+        }
+    }
+
+
+    private bool IsGameAuthLoginSupported => CurrentGameId is not null
+        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+        && CurrentGameId.GameBiz.Server is "cn"
+        && GameFeatureConfig.FromGameId(CurrentGameId).SupportGameAccountSwitcher;
 
 
     public long? HyperionAid { get; set => SetProperty(ref field, value); }
@@ -55,23 +72,34 @@ public sealed partial class GameAuthLoginButton : UserControl
     }
 
 
+    private void ClearGameAuthLoginState()
+    {
+        HyperionAid = null;
+        ErrorMessage = null;
+        this.Visibility = Visibility.Collapsed;
+    }
+
+
 
     [RelayCommand]
     private async Task InitializeGameAuthLoginAsync()
     {
         try
         {
-            if (CurrentGameId is null || CurrentGameId.GameBiz.Server is not "cn")
+            GameId? currentGameId = CurrentGameId;
+            if (!IsGameAuthLoginSupported)
             {
+                ClearGameAuthLoginState();
                 return;
             }
             if (string.IsNullOrWhiteSpace(AppConfig.stoken) || string.IsNullOrWhiteSpace(AppConfig.mid))
             {
+                ClearGameAuthLoginState();
                 return;
             }
             this.Visibility = Visibility.Visible;
             ErrorMessage = null;
-            HyperionAid = await _gameAuthLoginService.GetHyperionAidAsync();
+            HyperionAid = await _gameAuthLoginService.GetHyperionAidAsync(currentGameId!);
         }
         catch (Exception ex)
         {

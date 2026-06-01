@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Starward.Core;
 using Starward.Core.GameRecord;
+using Starward.Features;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -90,6 +91,10 @@ public sealed partial class BBSWebBridge : UserControl
         {
             if (initialized)
             {
+                if (!IsGameRecordBridgeSupported)
+                {
+                    return;
+                }
                 if (CurrentGameBiz.IsGlobalServer())
                 {
                     _gameRecordClient = AppConfig.GetService<HoyolabClient>();
@@ -113,11 +118,18 @@ public sealed partial class BBSWebBridge : UserControl
     public event EventHandler<object> WebPageClosed;
 
 
+    private bool IsGameRecordBridgeSupported => GameFeatureConfig.FromGameBiz(CurrentGameBiz).SupportedPages.Contains(nameof(GameRecordPage));
+
+
 
     private async Task InitializeWebViewAsync()
     {
         try
         {
+            if (!IsGameRecordBridgeSupported)
+            {
+                return;
+            }
             if (initialized)
             {
                 return;
@@ -158,6 +170,10 @@ public sealed partial class BBSWebBridge : UserControl
     {
         try
         {
+            if (!IsGameRecordBridgeSupported)
+            {
+                return;
+            }
             await InitializeWebViewAsync();
 
             var coreWebView2 = webview2.CoreWebView2;

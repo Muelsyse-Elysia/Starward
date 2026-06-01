@@ -46,6 +46,8 @@ public sealed partial class GachaLogPage : PageBase
 
     private GachaLogService _gachaLogService = null!;
 
+    private bool isResettingGachaPageState;
+
 
 
     public GachaLogPage()
@@ -58,7 +60,9 @@ public sealed partial class GachaLogPage : PageBase
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        ResetGachaPageState();
         GachaTypeText = GachaLogService.GetGachaLogText(CurrentGameBiz);
+        EmptyMessage = Lang.GachaLogPage_NoGachaRecords;
         if (CurrentGameBiz.Game == GameBiz.hk4e)
         {
             EnableGenshinGachaItemStats = true;
@@ -77,7 +81,6 @@ public sealed partial class GachaLogPage : PageBase
             IsZZZGachaStatsCardVisible = true;
             _gachaLogService = AppConfig.GetService<ZZZGachaService>();
             Image_Emoji.Source = new BitmapImage(AppConfig.EmojiBangboo);
-            MenuFlyoutItem_CloudGame.Visibility = Visibility.Collapsed;
             if (CurrentGameBiz.Value is GameBiz.nap_cn or GameBiz.nap_bilibili)
             {
                 MenuFlyoutItem_SyncFromMiyoushe.Visibility = Visibility.Visible;
@@ -97,8 +100,14 @@ public sealed partial class GachaLogPage : PageBase
             _gachaLogService = arknightsGachaService;
             Image_Emoji.Source = new BitmapImage(new Uri(CurrentGameBiz.Game is GameBiz.endfield ? "ms-appx:///Assets/Image/icon_endfield.jpg" : "ms-appx:///Assets/Image/icon_arknights.jpg"));
             MenuFlyoutItem_CloudGame.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_UpdateSavedUrl.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_UpdateAll.Visibility = Visibility.Collapsed;
             MenuFlyoutItem_InputUrl.Visibility = Visibility.Collapsed;
+            Button_CopyUrl.Visibility = Visibility.Collapsed;
             Button_ClearGachaCache.Visibility = Visibility.Collapsed;
+            Button_UIGF4.Visibility = Visibility.Collapsed;
+            StackPanel_GachaLanguage.Visibility = Visibility.Collapsed;
+            Grid_GachaLanguage.Visibility = Visibility.Collapsed;
             TextBlock_AuthkeyTimeout.Visibility = Visibility.Collapsed;
             if (ArknightsGachaService.SupportsAccountCenterSync(CurrentGameBiz))
             {
@@ -107,10 +116,58 @@ public sealed partial class GachaLogPage : PageBase
                 MenuFlyoutItem_SyncFromArknights.Visibility = Visibility.Visible;
                 MenuFlyoutItem_SyncFromArknightsAll.Visibility = Visibility.Visible;
             }
+            else
+            {
+                EmptyMessage = Lang.GachaLogPage_ArknightsOnlineSyncNotVerified;
+                SplitButton_UpdateGachaLog.Visibility = Visibility.Collapsed;
+            }
         }
-        if (CurrentGameBiz.IsGlobalServer())
+        MenuFlyoutItem_CloudGame.Visibility = IsCloudGameGachaSupported(CurrentGameBiz) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+
+    private void ResetGachaPageState()
+    {
+        try
         {
+            isResettingGachaPageState = true;
+            IsGachaLogSupported = true;
+            EnableGenshinGachaItemStats = false;
+            EnableStarRailGachaItemStats = false;
+            EnableZZZGachaItemStats = false;
+            EnableArknightsGachaItemStats = false;
+            IsZZZGachaStatsCardVisible = false;
+            EmptyMessage = Lang.GachaLogPage_NoGachaRecords;
+            SelectUid = null;
+            UidList = [];
+            GachaItemStats = null;
+            gachaTypeStats = null;
+            DisplayGachaTypeStatsCollection = [];
+            SplitView_Content.IsPaneOpen = false;
+            StackPanel_Emoji.Visibility = Visibility.Collapsed;
+            SplitButton_UpdateGachaLog.Visibility = Visibility.Visible;
+            MenuFlyoutItem_UpdateSavedUrl.Visibility = Visibility.Visible;
+            MenuFlyoutItem_UpdateAll.Visibility = Visibility.Visible;
+            MenuFlyoutItem_SyncFromMiyoushe.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_SyncFromMiyousheAll.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_SyncFromHoYoLAB.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_SyncFromHoYoLABAll.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_SyncFromArknightsWeb.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_SyncFromArknightsWebAll.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_SyncFromArknights.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_SyncFromArknightsAll.Visibility = Visibility.Collapsed;
+            MenuFlyoutItem_InputUrl.Visibility = Visibility.Visible;
             MenuFlyoutItem_CloudGame.Visibility = Visibility.Collapsed;
+            Button_CopyUrl.Visibility = Visibility.Visible;
+            Button_ClearGachaCache.Visibility = Visibility.Visible;
+            Button_UIGF4.Visibility = Visibility.Visible;
+            StackPanel_GachaLanguage.Visibility = Visibility.Visible;
+            Grid_GachaLanguage.Visibility = Visibility.Visible;
+            TextBlock_AuthkeyTimeout.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            isResettingGachaPageState = false;
         }
     }
 
@@ -132,7 +189,11 @@ public sealed partial class GachaLogPage : PageBase
     public partial long? SelectUid { get; set; }
     partial void OnSelectUidChanged(long? value)
     {
-        AppConfig.SetLastUidInGachaLogPage(CurrentGameBiz.Game, value ?? 0);
+        if (isResettingGachaPageState)
+        {
+            return;
+        }
+        AppConfig.SetLastUidInGachaLogPage(GetLastUidPreferenceGameBiz(), value ?? 0);
         UpdateGachaTypeStats(value);
     }
 
@@ -151,6 +212,10 @@ public sealed partial class GachaLogPage : PageBase
         {
             if (m.GameBiz == CurrentGameBiz)
             {
+                if (!EnsureHoYoGachaLogUrlFlowSupported(showWarning: false))
+                {
+                    return;
+                }
                 User32.SetForegroundWindow((nint)this.XamlRoot.ContentIslandEnvironment.AppWindowId.Value);
                 _ = UpdateGachaLogInternalAsync(m.Url);
             }
@@ -197,7 +262,7 @@ public sealed partial class GachaLogPage : PageBase
             InitializeGachaBanners();
             SelectUid = null;
             UidList = new(_gachaLogService.GetUids());
-            var lastUid = AppConfig.GetLastUidInGachaLogPage(CurrentGameBiz.Game);
+            var lastUid = AppConfig.GetLastUidInGachaLogPage(GetLastUidPreferenceGameBiz());
             if (UidList.Contains(lastUid))
             {
                 SelectUid = lastUid;
@@ -215,6 +280,12 @@ public sealed partial class GachaLogPage : PageBase
         {
             _logger.LogError(ex, "Initialize");
         }
+    }
+
+
+    private GameBiz GetLastUidPreferenceGameBiz()
+    {
+        return ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz) ? CurrentGameBiz : CurrentGameBiz.Game;
     }
 
 
@@ -474,9 +545,8 @@ public sealed partial class GachaLogPage : PageBase
         {
             if (ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
             {
-                if (!ArknightsGachaService.SupportsAccountCenterSync(CurrentGameBiz))
+                if (!EnsureArknightsAccountCenterSyncSupported())
                 {
-                    InAppToast.MainWindow?.Warning(null, "当前游戏暂未验证官方在线同步接口，请先使用导入功能查看本地抽卡记录。");
                     return;
                 }
                 await SyncFromArknightsWebAsync(param);
@@ -786,11 +856,62 @@ public sealed partial class GachaLogPage : PageBase
     }
 
 
+    private bool EnsureArknightsAccountCenterSyncSupported()
+    {
+        if (ArknightsGachaService.SupportsAccountCenterSync(CurrentGameBiz))
+        {
+            return true;
+        }
+        InAppToast.MainWindow?.Warning(null, Lang.GachaLogPage_ArknightsOnlineSyncNotVerified);
+        return false;
+    }
+
+
+    private bool EnsureHoYoGachaLogUrlFlowSupported(bool showWarning = true)
+    {
+        if (!ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
+        {
+            return true;
+        }
+        if (showWarning)
+        {
+            InAppToast.MainWindow?.Warning(null, Lang.GachaLogPage_HoYoGachaUrlFlowNotSupported);
+        }
+        return false;
+    }
+
+
+    private bool EnsureGachaLanguageConversionSupported()
+    {
+        if (!ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
+        {
+            return true;
+        }
+        InAppToast.MainWindow?.Warning(null, Lang.GachaLogPage_GachaLanguageConversionNotSupported);
+        return false;
+    }
+
+
+    private bool EnsureUIGF4GachaSupported()
+    {
+        if (!ArknightsGachaService.IsSupportedGameBiz(CurrentGameBiz))
+        {
+            return true;
+        }
+        InAppToast.MainWindow?.Warning(null, Lang.GachaLogPage_UIGF4NotSupportedUseJsonImportExport);
+        return false;
+    }
+
+
     [RelayCommand]
     private async Task SyncFromArknightsAsync(string? param = null)
     {
         try
         {
+            if (!EnsureArknightsAccountCenterSyncSupported())
+            {
+                return;
+            }
             if (_gachaLogService is not ArknightsGachaService arknightsGachaService)
             {
                 throw new InvalidOperationException($"Current gacha service type is {_gachaLogService.GetType().Name}.");
@@ -819,6 +940,10 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
+            if (!EnsureArknightsAccountCenterSyncSupported())
+            {
+                return;
+            }
             if (_gachaLogService is not ArknightsGachaService arknightsGachaService)
             {
                 throw new InvalidOperationException($"Current gacha service type is {_gachaLogService.GetType().Name}.");
@@ -959,6 +1084,10 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
+            if (!EnsureHoYoGachaLogUrlFlowSupported())
+            {
+                return;
+            }
             var textbox = new TextBox();
             var dialog = new ContentDialog
             {
@@ -997,9 +1126,19 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
+            if (!IsCloudGameGachaSupported(CurrentGameBiz))
+            {
+                return;
+            }
             new CloudGameGachaWindow { GameBiz = CurrentGameBiz }.Activate();
         }
         catch { }
+    }
+
+
+    private static bool IsCloudGameGachaSupported(GameBiz gameBiz)
+    {
+        return gameBiz.Value is GameBiz.hk4e_cn or GameBiz.hk4e_global or GameBiz.hkrpg_cn;
     }
 
 
@@ -1030,6 +1169,10 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
+            if (!EnsureHoYoGachaLogUrlFlowSupported())
+            {
+                return;
+            }
             if (SelectUid is null or 0)
             {
                 return;
@@ -1056,6 +1199,10 @@ public sealed partial class GachaLogPage : PageBase
     {
         try
         {
+            if (!EnsureGachaLanguageConversionSupported())
+            {
+                return;
+            }
             string lang = string.IsNullOrWhiteSpace(GachaLanguage) ? System.Globalization.CultureInfo.CurrentUICulture.Name : GachaLanguage;
             (lang, int count) = await _gachaLogService.ChangeGachaItemNameAsync(CurrentGameBiz, lang);
             InAppToast.MainWindow?.Success(null, string.Format(Lang.GachaLogPage_0GachaItemsHaveBeenChangedToLanguage1, count, lang), 5000);
@@ -1253,8 +1400,8 @@ public sealed partial class GachaLogPage : PageBase
             MinWidth = 320,
             ItemsSource = new[]
             {
-                new ArknightsExportModeItem("official", "Official - 仅官方字段"),
-                new ArknightsExportModeItem("derived", "Derived - 官方字段 + Starward 派生字段"),
+                new ArknightsExportModeItem("official", Lang.GachaLogPage_ArknightsExportModeOfficial),
+                new ArknightsExportModeItem("derived", Lang.GachaLogPage_ArknightsExportModeDerived),
             },
             DisplayMemberPath = nameof(ArknightsExportModeItem.DisplayText),
             SelectedIndex = 1,
@@ -1265,13 +1412,13 @@ public sealed partial class GachaLogPage : PageBase
         };
         panel.Children.Add(new TextBlock
         {
-            Text = "请选择明日方舟寻访记录导出模式。Official 只包含鹰角个人中心字段，Derived 会追加 gacha_type、gacha_pool_id、rank_type 与 time。",
+            Text = Lang.GachaLogPage_SelectArknightsExportModeDescription,
             TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(modeBox);
         var dialog = new ContentDialog
         {
-            Title = "明日方舟导出模式",
+            Title = Lang.GachaLogPage_SelectArknightsExportMode,
             Content = panel,
             PrimaryButtonText = Lang.Common_Confirm,
             SecondaryButtonText = Lang.Common_Cancel,
@@ -1367,8 +1514,8 @@ public sealed partial class GachaLogPage : PageBase
             MinWidth = 320,
             ItemsSource = new[]
             {
-                new ArknightsImportSourceItem(ArknightsGachaImportSource.Official, "Starward / 官方格式"),
-                new ArknightsImportSourceItem(ArknightsGachaImportSource.Xiaoheihe, "小黑盒格式"),
+                new ArknightsImportSourceItem(ArknightsGachaImportSource.Official, Lang.GachaLogPage_ArknightsImportSourceOfficial),
+                new ArknightsImportSourceItem(ArknightsGachaImportSource.Xiaoheihe, Lang.GachaLogPage_ArknightsImportSourceXiaoheihe),
             },
             DisplayMemberPath = nameof(ArknightsImportSourceItem.DisplayText),
             SelectedIndex = hint is ArknightsGachaImportSource.Xiaoheihe ? 1 : 0,
@@ -1379,13 +1526,13 @@ public sealed partial class GachaLogPage : PageBase
         };
         panel.Children.Add(new TextBlock
         {
-            Text = "请选择明日方舟寻访记录 JSON 的来源。选择错误会按所选来源严格校验，不会自动转换或回退。",
+            Text = Lang.GachaLogPage_SelectArknightsImportSourceDescription,
             TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(sourceBox);
         var dialog = new ContentDialog
         {
-            Title = "明日方舟导入来源",
+            Title = Lang.GachaLogPage_SelectArknightsImportSource,
             Content = panel,
             PrimaryButtonText = Lang.Common_Confirm,
             SecondaryButtonText = Lang.Common_Cancel,
@@ -1418,13 +1565,13 @@ public sealed partial class GachaLogPage : PageBase
     {
         if (SelectUid is not long uid || uid <= 0)
         {
-            InAppToast.MainWindow?.Warning(null, "导入文件缺少 UID，请先选择或同步一个明日方舟 UID。");
+            InAppToast.MainWindow?.Warning(null, Lang.GachaLogPage_ArknightsImportMissingUid);
             return null;
         }
         var dialog = new ContentDialog
         {
-            Title = "确认导入 UID",
-            Content = $"导入文件中存在缺少 UID 的明日方舟寻访记录。是否将这些记录导入到当前选中的 UID {uid}？",
+            Title = Lang.GachaLogPage_ConfirmImportUid,
+            Content = string.Format(Lang.GachaLogPage_ConfirmImportArknightsToCurrentUid, uid),
             PrimaryButtonText = Lang.Common_Confirm,
             SecondaryButtonText = Lang.Common_Cancel,
             DefaultButton = ContentDialogButton.Secondary,
@@ -1437,6 +1584,10 @@ public sealed partial class GachaLogPage : PageBase
     [RelayCommand]
     private void OpenUIGF4Window()
     {
+        if (!EnsureUIGF4GachaSupported())
+        {
+            return;
+        }
         new UIGF4GachaWindow().Activate();
     }
 

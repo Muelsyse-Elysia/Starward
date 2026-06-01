@@ -67,11 +67,19 @@ internal class UrlProtocolService
                 }
                 if (uri.Host is "startgame")
                 {
-                    if (GameBiz.TryParse(uri.AbsolutePath.Trim('/'), out GameBiz biz) && GameId.FromGameBiz(biz) is GameId gameId)
+                    if (GameBiz.TryParse(uri.AbsolutePath.Trim('/'), out GameBiz biz))
                     {
                         var kvs = HttpUtility.ParseQueryString(uri.Query);
                         string? installPath = kvs["install_path"];
-                        await AppConfig.GetService<GameLauncherService>().StartGameAsync(gameId, installPath);
+                        var gameLauncherService = AppConfig.GetService<GameLauncherService>();
+                        if (GameId.FromGameBiz(biz) is GameId gameId)
+                        {
+                            await gameLauncherService.StartGameAsync(gameId, installPath);
+                        }
+                        else if (GameLauncherService.CanDirectLaunchGame(biz))
+                        {
+                            await gameLauncherService.StartGameAsync(biz);
+                        }
                     }
                     else
                     {
@@ -81,16 +89,32 @@ internal class UrlProtocolService
                 }
                 if (uri.Host is "playtime")
                 {
-                    if (GameBiz.TryParse(uri.AbsolutePath.Trim('/'), out GameBiz biz) && GameId.FromGameBiz(biz) is GameId gameId)
+                    if (GameBiz.TryParse(uri.AbsolutePath.Trim('/'), out GameBiz biz))
                     {
                         var kvs = HttpUtility.ParseQueryString(uri.Query);
+                        GameId? gameId = GameId.FromGameBiz(biz);
+                        var playTimeService = AppConfig.GetService<PlayTimeService>();
                         if (int.TryParse(kvs["pid"], out int pid))
                         {
-                            await AppConfig.GetService<PlayTimeService>().StartProcessToLogAsync(gameId, pid);
+                            if (gameId is not null)
+                            {
+                                await playTimeService.StartProcessToLogAsync(gameId, pid);
+                            }
+                            else if (CanTrackHypergryphPlayTime(biz))
+                            {
+                                playTimeService.StartProcessToLog(biz, pid);
+                            }
                         }
                         else
                         {
-                            await AppConfig.GetService<PlayTimeService>().StartProcessToLogAsync(gameId);
+                            if (gameId is not null)
+                            {
+                                await playTimeService.StartProcessToLogAsync(gameId);
+                            }
+                            else if (CanTrackHypergryphPlayTime(biz))
+                            {
+                                await playTimeService.StartProcessToLogAsync(biz);
+                            }
                         }
                     }
                     else
@@ -111,7 +135,11 @@ internal class UrlProtocolService
     }
 
 
-
+    private static bool CanTrackHypergryphPlayTime(GameBiz biz)
+    {
+        return GameLauncherService.IsHypergryphGame(biz)
+            && GameLauncherService.GetGameExeName(biz) is not null;
+    }
 
 
 }

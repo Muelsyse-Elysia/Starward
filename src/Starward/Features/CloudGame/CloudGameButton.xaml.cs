@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Win32;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Features;
 using Starward.Features.GameLauncher;
 using Starward.Features.Overlay;
 using System;
@@ -37,7 +38,22 @@ public sealed partial class CloudGameButton : UserControl
 
 
 
-    public GameId? CurrentGameId { get; set; }
+    public GameId? CurrentGameId
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value) && !IsCloudGameSupported)
+            {
+                ClearCloudGameState();
+            }
+        }
+    }
+
+
+    private bool IsCloudGameSupported => CurrentGameId is not null
+        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+        && GameFeatureConfig.FromGameId(CurrentGameId).SupportCloudGame;
 
 
 
@@ -47,13 +63,24 @@ public sealed partial class CloudGameButton : UserControl
     public string? RunningProcessInfo { get; set => SetProperty(ref field, value); }
 
 
+    private void ClearCloudGameState()
+    {
+        ExePath = null;
+        RunningProcessInfo = null;
+    }
+
+
 
     private void Flyout_Opened(object sender, object e)
     {
         try
         {
+            ClearCloudGameState();
+            if (!IsCloudGameSupported)
+            {
+                return;
+            }
             string key = "";
-            RunningProcessInfo = null;
             if (CurrentGameId?.GameBiz == GameBiz.hk4e_cn)
             {
                 string? exe = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\GenshinImpactCloudGame", "DisplayIcon", null) as string;
@@ -124,6 +151,11 @@ public sealed partial class CloudGameButton : UserControl
     {
         try
         {
+            if (!IsCloudGameSupported)
+            {
+                ClearCloudGameState();
+                return;
+            }
             if (File.Exists(ExePath))
             {
                 Process? p = Process.Start(new ProcessStartInfo
@@ -162,6 +194,11 @@ public sealed partial class CloudGameButton : UserControl
     {
         try
         {
+            if (!IsCloudGameSupported)
+            {
+                ClearCloudGameState();
+                return;
+            }
             string url = "";
             if (CurrentGameId?.GameBiz == GameBiz.hk4e_cn)
             {

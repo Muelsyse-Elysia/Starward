@@ -49,14 +49,12 @@ public abstract class LauncherId
             GameBiz.nap_bilibili => BilibiliZZZ,
             GameBiz.arknights_cn or GameBiz.arknights_global or GameBiz.arknights_bilibili => null,
             GameBiz.endfield_cn or GameBiz.endfield_global or GameBiz.endfield_bilibili => null,
-            string value when value.EndsWith("_cn") => ChinaOfficial,
-            string value when value.EndsWith("_global") => GlobalOfficial,
             _ => null,
         };
     }
 
 
-    public static string? FromGameId(GameId gameId) => FromGameBiz(gameId.GameBiz);
+    public static string? FromGameId(GameId? gameId) => GameId.IsSupportedHoYoPlayGameId(gameId) ? FromGameBiz(gameId!.GameBiz) : null;
 
 
     public static List<(GameBiz GameBiz, string LauncherId)> GetBilibiliLaunchers()

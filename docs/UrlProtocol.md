@@ -19,6 +19,14 @@ The parameter `game_biz`  in the following is game region identifier and can be 
 | hkrpg_bilibili    | Star Rail (Bilibili)                    |
 | bh3_cn            | Honkai 3rd (Mainland China)             |
 | bh3_global        | Honkai 3rd (Global)                     |
+| arknights_cn      | Arknights (Mainland China)              |
+| arknights_global  | Arknights (Global)                      |
+| arknights_bilibili | Arknights (Bilibili)                   |
+| endfield_cn       | Arknights: Endfield (Mainland China)    |
+| endfield_global   | Arknights: Endfield (Global)            |
+| endfield_bilibili | Arknights: Endfield (Bilibili)          |
+
+Hypergryph games are local Starward launch targets in this protocol. They can be started only from the install path or custom launch executable already configured in Starward. The URL protocol does not download, install, repair, predownload, uninstall, or open external store/launcher-installer URLs for non-HoYoPlay games.
 
 
 ### Start game
@@ -31,7 +39,7 @@ starward://startgame/{game_biz}?install_path={install_path}
 
 |Key|Type|Description|
 |---|---|---|
-|install_path| `string` (Option) | Folder full path of game executable. |
+|install_path| `string` (Option) | Folder full path of game executable. Supported only for HoYoPlay-backed games; other game providers use the install path or custom launch executable already configured in Starward. |
 
 
 ### Record playtime

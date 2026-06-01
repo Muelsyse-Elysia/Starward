@@ -5,6 +5,7 @@ using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Web.WebView2.Core;
+using Starward.Core;
 using Starward.Frameworks;
 using Starward.Helpers;
 using System;
@@ -20,7 +21,10 @@ namespace Starward.Features.GameLauncher;
 public sealed partial class ArknightsAnnouncementWindow : WindowEx
 {
 
-    private static readonly Uri AnnouncementCenterUri = new("https://ak-webview.hypergryph.com/gameBulletin");
+    private static readonly Uri ArknightsWindowsAnnouncementCenterUri = new("https://ak-webview.hypergryph.com/gameBulletin?target=Windows");
+
+
+    private static readonly Uri EndfieldNewsCenterUri = new("https://endfield.hypergryph.com/news");
 
 
     private readonly string _userDataFolder = Path.Combine(Path.GetTempPath(), "Starward", "ArknightsAnnouncementWebView2", Guid.NewGuid().ToString("N"));
@@ -29,14 +33,28 @@ public sealed partial class ArknightsAnnouncementWindow : WindowEx
     private readonly ILogger<ArknightsAnnouncementWindow> _logger = AppConfig.GetLogger<ArknightsAnnouncementWindow>();
 
 
+    private readonly GameBiz _gameBiz;
+
+
+    private readonly Uri _announcementCenterUri;
+
+
     private bool _cancelledNavigation;
 
 
     public nint ParentWindowHandle { get; set; }
 
 
-    public ArknightsAnnouncementWindow()
+    public ArknightsAnnouncementWindow() : this(GameBiz.arknights_cn)
     {
+
+    }
+
+
+    public ArknightsAnnouncementWindow(GameBiz gameBiz)
+    {
+        _gameBiz = gameBiz;
+        _announcementCenterUri = GetAnnouncementCenterUri(gameBiz);
         this.InitializeComponent();
         SystemBackdrop = new TransparentBackdrop();
         InitializeWindow();
@@ -135,7 +153,7 @@ public sealed partial class ArknightsAnnouncementWindow : WindowEx
         webview.CoreWebView2.NavigationStarting += CoreWebView2_NavigationStarting;
         webview.CoreWebView2.NavigationCompleted += CoreWebView2_NavigationCompleted;
         webview.CoreWebView2.NewWindowRequested += CoreWebView2_NewWindowRequested;
-        webview.Source = AnnouncementCenterUri;
+        webview.Source = _announcementCenterUri;
     }
 
 
@@ -176,18 +194,12 @@ public sealed partial class ArknightsAnnouncementWindow : WindowEx
                     return;
                 }
 
-                if (payload.type === "getPlayerToken" || payload.type === "getPlayerInfo") {
+                if (payload.type === "getToken" || payload.type === "getPlayerToken" || payload.type === "getPlayerInfo") {
                     removeCallback(payload.callback);
                     return;
                 }
 
-                if (payload.callback && window.HgGameJsBridge && window.HgGameJsBridge.callback) {
-                    const callbackName = getCallbackName(payload.callback);
-                    const callback = window.HgGameJsBridge.callback[callbackName];
-                    if (typeof callback === "function") {
-                        callback("{}");
-                    }
-                }
+                removeCallback(payload.callback);
             };
 
             document.addEventListener("click", (event) => {
@@ -220,10 +232,7 @@ public sealed partial class ArknightsAnnouncementWindow : WindowEx
         }
         args.Cancel = true;
         _cancelledNavigation = true;
-        if (uri.Scheme is "http" or "https")
-        {
-            await Launcher.LaunchUriAsync(uri);
-        }
+        await LaunchExternalUriIfAllowedAsync(uri);
     }
 
 
@@ -240,9 +249,21 @@ public sealed partial class ArknightsAnnouncementWindow : WindowEx
         }
         else
         {
-            _logger.LogWarning("Load Arknights announcement center failed. Error: {ErrorStatus}", args.WebErrorStatus);
+            _logger.LogWarning("Load Arknights announcement center ({GameBiz}) failed. Error: {ErrorStatus}", _gameBiz, args.WebErrorStatus);
             Close();
         }
+    }
+
+
+
+    private static Uri GetAnnouncementCenterUri(GameBiz gameBiz)
+    {
+        return gameBiz.Value switch
+        {
+            GameBiz.arknights_cn or GameBiz.arknights_bilibili => ArknightsWindowsAnnouncementCenterUri,
+            GameBiz.endfield_cn or GameBiz.endfield_bilibili => EndfieldNewsCenterUri,
+            _ => throw new NotSupportedException($"Unsupported Arknights announcement GameBiz: {gameBiz.Value}"),
+        };
     }
 
 
@@ -259,10 +280,7 @@ public sealed partial class ArknightsAnnouncementWindow : WindowEx
             sender.Navigate(uri.ToString());
             return;
         }
-        if (uri.Scheme is "http" or "https")
-        {
-            await Launcher.LaunchUriAsync(uri);
-        }
+        await LaunchExternalUriIfAllowedAsync(uri);
     }
 
 
@@ -279,9 +297,9 @@ public sealed partial class ArknightsAnnouncementWindow : WindowEx
                 Close();
                 return;
             }
-            if (action is "url" && Uri.TryCreate(param, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https")
+            if (action is "url" && Uri.TryCreate(param, UriKind.Absolute, out Uri? uri))
             {
-                await Launcher.LaunchUriAsync(uri);
+                await LaunchExternalUriIfAllowedAsync(uri);
             }
         }
         catch (Exception ex)
@@ -308,7 +326,21 @@ public sealed partial class ArknightsAnnouncementWindow : WindowEx
             return uri.AbsolutePath.StartsWith("/arknights/webview/", StringComparison.OrdinalIgnoreCase)
                 || uri.AbsolutePath.StartsWith("/announce/images/", StringComparison.OrdinalIgnoreCase);
         }
+        if (string.Equals(uri.Host, "endfield.hypergryph.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return uri.AbsolutePath is "/" or "/news"
+                || uri.AbsolutePath.StartsWith("/news/", StringComparison.OrdinalIgnoreCase);
+        }
         return false;
+    }
+
+
+    private static async Task LaunchExternalUriIfAllowedAsync(Uri uri)
+    {
+        if (HypergryphLauncherContentService.IsAllowedPublicNavigationUri(uri))
+        {
+            await Launcher.LaunchUriAsync(uri);
+        }
     }
 
 

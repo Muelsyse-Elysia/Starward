@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.Web.WebView2.Core;
 using Starward.Core;
+using Starward.Features;
 using Starward.Frameworks;
 using System;
 using System.Linq;
@@ -66,8 +67,15 @@ public sealed partial class LoginPage : PageBase
 
     protected override async void OnLoaded()
     {
+        if (!IsGameRecordPageSupported)
+        {
+            return;
+        }
         await InitializeCoreWebView();
     }
+
+
+    private bool IsGameRecordPageSupported => GameFeatureConfig.FromGameBiz(CurrentGameBiz).SupportedPages.Contains(nameof(GameRecordPage));
 
 
 
@@ -233,12 +241,16 @@ public sealed partial class LoginPage : PageBase
     {
         try
         {
+            if (!IsGameRecordPageSupported)
+            {
+                return;
+            }
             Button_Finish.IsEnabled = false;
             var manager = webview.CoreWebView2.CookieManager;
             var cookies = await manager.GetCookiesAsync(GetGameBizUrl());
             var cookieString = string.Join(";", cookies.Select(x => $"{x.Name}={x.Value}"));
-            var user = await _gameRecordService.AddRecordUserAsync(cookieString);
-            var roles = await _gameRecordService.AddGameRolesAsync(cookieString);
+            var user = await _gameRecordService.AddRecordUserAsync(CurrentGameBiz, cookieString);
+            var roles = await _gameRecordService.AddGameRolesAsync(CurrentGameBiz, cookieString);
             WeakReferenceMessenger.Default.Send(new GameRecordRoleChangedMessage(roles.FirstOrDefault(x => x.GameBiz == CurrentGameBiz.ToString())));
             TextBlock_Tip.Text = string.Format(Lang.LoginPage_AlreadyAddedGameRoles, roles.Count, string.Join("\r\n", roles.Select(x => $"{x.Nickname}  {x.Uid}")));
         }

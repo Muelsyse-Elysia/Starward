@@ -23,6 +23,7 @@ using Starward.Core.GameRecord.ZZZ.DeadlyAssault;
 using Starward.Core.GameRecord.ZZZ.GachaRecord;
 using Starward.Core.GameRecord.ZZZ.InterKnotReport;
 using Starward.Core.GameRecord.ZZZ.ShiyuDefense;
+using Starward.Features;
 using Starward.Features.Database;
 using System;
 using System.Collections.Generic;
@@ -80,6 +81,22 @@ internal class GameRecordService
     }
 
 
+    private static void EnsureGameRecordSupported(GameBiz gameBiz)
+    {
+        if (!GameFeatureConfig.FromGameBiz(gameBiz).SupportedPages.Contains(nameof(GameRecordPage)))
+        {
+            throw new NotSupportedException($"Game record is not supported for {gameBiz}.");
+        }
+    }
+
+
+    private static void EnsureGameRecordSupported(GameRecordRole role)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        EnsureGameRecordSupported(role.GameBiz);
+    }
+
+
 
 
 
@@ -88,8 +105,9 @@ internal class GameRecordService
     /// </summary>
     /// <param name="forceUpdate"></param>
     /// <returns></returns>
-    public async Task UpdateDeviceFpAsync(bool forceUpdate = false, CancellationToken cancellationToken = default)
+    public async Task UpdateDeviceFpAsync(GameBiz gameBiz, bool forceUpdate = false, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(gameBiz);
         if (IsHoyolab)
         {
             return;
@@ -119,8 +137,9 @@ internal class GameRecordService
 
 
 
-    public async Task<GameRecordUser> AddRecordUserAsync(string cookie, CancellationToken cancellationToken = default)
+    public async Task<GameRecordUser> AddRecordUserAsync(GameBiz gameBiz, string cookie, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(gameBiz);
         var user = await _gameRecordClient.GetGameRecordUserAsync(cookie, cancellationToken);
         using var dapper = DatabaseService.CreateConnection();
         dapper.Execute("""
@@ -132,8 +151,9 @@ internal class GameRecordService
 
 
 
-    public List<GameRecordUser> GetRecordUsers()
+    public List<GameRecordUser> GetRecordUsers(GameBiz gameBiz)
     {
+        EnsureGameRecordSupported(gameBiz);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<GameRecordUser>("SELECT * FROM GameRecordUser WHERE IsHoyolab = @IsHoyolab;", new { IsHoyolab });
         return list.ToList();
@@ -141,8 +161,9 @@ internal class GameRecordService
 
 
 
-    public async Task<List<GameRecordRole>> AddGameRolesAsync(string cookie, CancellationToken cancellationToken = default)
+    public async Task<List<GameRecordRole>> AddGameRolesAsync(GameBiz gameBiz, string cookie, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(gameBiz);
         var list = await _gameRecordClient.GetAllGameRolesAsync(cookie, cancellationToken);
         using var dapper = DatabaseService.CreateConnection();
         using var t = dapper.BeginTransaction();
@@ -159,6 +180,7 @@ internal class GameRecordService
 
     public List<GameRecordRole> GetGameRoles(GameBiz gameBiz)
     {
+        EnsureGameRecordSupported(gameBiz);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<GameRecordRole>("SELECT * FROM GameRecordRole WHERE GameBiz = @gameBiz;", new { gameBiz });
         return list.ToList();
@@ -168,6 +190,7 @@ internal class GameRecordService
 
     public GameRecordRole? GetLastSelectGameRecordRoleOrTheFirstOne(GameBiz gameBiz)
     {
+        EnsureGameRecordSupported(gameBiz);
         using var dapper = DatabaseService.CreateConnection();
         var role = dapper.QueryFirstOrDefault<GameRecordRole>("""
             SELECT r.* FROM GameRecordRole r INNER JOIN Setting s ON s.Value = r.Uid WHERE r.GameBiz = @gameBiz AND s.Key = @key LIMIT 1;
@@ -179,6 +202,8 @@ internal class GameRecordService
 
     public void SetLastSelectGameRecordRole(GameBiz gameBiz, GameRecordRole role)
     {
+        EnsureGameRecordSupported(gameBiz);
+        ArgumentNullException.ThrowIfNull(role);
         using var dapper = DatabaseService.CreateConnection();
         dapper.Execute("INSERT OR REPLACE INTO Setting (Key, Value) VALUES (@key, @value);", new { key = $"last_select_game_record_role_{gameBiz}", value = role.Uid.ToString() });
     }
@@ -186,6 +211,7 @@ internal class GameRecordService
 
     public GameRecordRole? GetLastSelectGachaSyncRoleOrTheFirstOne(GameBiz gameBiz)
     {
+        EnsureGameRecordSupported(gameBiz);
         using var dapper = DatabaseService.CreateConnection();
         GameRecordRole? role = dapper.QueryFirstOrDefault<GameRecordRole>("""
             SELECT r.* FROM GameRecordRole r INNER JOIN Setting s ON s.Value = r.Uid WHERE r.GameBiz = @gameBiz AND s.Key = @key LIMIT 1;
@@ -208,6 +234,8 @@ internal class GameRecordService
 
     public void SetLastSelectGachaSyncRole(GameBiz gameBiz, GameRecordRole role)
     {
+        EnsureGameRecordSupported(gameBiz);
+        ArgumentNullException.ThrowIfNull(role);
         using var dapper = DatabaseService.CreateConnection();
         dapper.Execute("INSERT OR REPLACE INTO Setting (Key, Value) VALUES (@key, @value);", new { key = $"last_select_gacha_sync_role_{gameBiz}", value = role.Uid.ToString() });
     }
@@ -219,33 +247,37 @@ internal class GameRecordService
         {
             return null;
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         return dapper.QueryFirstOrDefault<GameRecordUser>("SELECT * FROM GameRecordUser WHERE Cookie = @Cookie LIMIT 1;", new { role.Cookie });
     }
 
 
 
-    public async Task RefreshAllGameRolesInfoAsync()
+    public async Task RefreshAllGameRolesInfoAsync(GameBiz gameBiz)
     {
-        var users = GetRecordUsers();
+        EnsureGameRecordSupported(gameBiz);
+        var users = GetRecordUsers(gameBiz);
         foreach (var user in users)
         {
-            await AddRecordUserAsync(user.Cookie!);
-            await AddGameRolesAsync(user.Cookie!);
+            await AddRecordUserAsync(gameBiz, user.Cookie!);
+            await AddGameRolesAsync(gameBiz, user.Cookie!);
         }
     }
 
 
     public async Task RefreshGameRoleInfoAsync(GameRecordRole role)
     {
-        await AddRecordUserAsync(role.Cookie!);
-        await AddGameRolesAsync(role.Cookie!);
+        EnsureGameRecordSupported(role);
+        await AddRecordUserAsync(role.GameBiz, role.Cookie!);
+        await AddGameRolesAsync(role.GameBiz, role.Cookie!);
     }
 
 
 
     public async Task UpdateGameRoleHeadIconAsync(GameRecordRole role)
     {
+        EnsureGameRecordSupported(role);
         string key = $"game_record_role_head_icon_{role.GameBiz}_{role.Region}_{role.Uid}";
         if (!_memoryCache.TryGetValue(key, out bool _))
         {
@@ -268,6 +300,7 @@ internal class GameRecordService
     /// <returns></returns>
     public bool DeleteGameRole(GameRecordRole role)
     {
+        EnsureGameRecordSupported(role);
         bool deletedUser = false;
         using var dapper = DatabaseService.CreateConnection();
         using var t = dapper.BeginTransaction();
@@ -302,6 +335,7 @@ internal class GameRecordService
     /// <returns></returns>
     public async Task<SpiralAbyssInfo> RefreshSpiralAbyssInfoAsync(GameRecordRole role, int schedule, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         var info = await _gameRecordClient.GetSpiralAbyssInfoAsync(role, schedule);
         var obj = new
         {
@@ -332,6 +366,7 @@ internal class GameRecordService
         {
             return new List<SpiralAbyssInfo>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<SpiralAbyssInfo>("""
             SELECT Uid, ScheduleId, StartTime, EndTime, TotalBattleCount, TotalWinCount, MaxFloor, TotalStar FROM GenshinSpiralAbyssInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
@@ -343,6 +378,7 @@ internal class GameRecordService
 
     public SpiralAbyssInfo? GetSpiralAbyssInfo(GameRecordRole role, int scheduleId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var value = dapper.QueryFirstOrDefault<string>("""
             SELECT Value FROM GenshinSpiralAbyssInfo WHERE Uid = @Uid And ScheduleId = @scheduleId LIMIT 1;
@@ -371,6 +407,7 @@ internal class GameRecordService
 
     public async Task<TravelersDiarySummary> GetTravelersDiarySummaryAsync(GameRecordRole role, int month = 0)
     {
+        EnsureGameRecordSupported(role);
         var summary = await _gameRecordClient.GetTravelsDiarySummaryAsync(role, month);
         if (summary.MonthData is null)
         {
@@ -392,6 +429,7 @@ internal class GameRecordService
         {
             return new List<TravelersDiaryMonthData>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<TravelersDiaryMonthData>("SELECT * FROM GenshinTravelersDiaryMonthData WHERE Uid = @Uid ORDER BY Year DESC, Month DESC;", new { role.Uid });
         return list.ToList();
@@ -401,6 +439,7 @@ internal class GameRecordService
 
     public async Task<int> GetTravelersDiaryDetailAsync(GameRecordRole role, int month, int type, int limit = 100)
     {
+        EnsureGameRecordSupported(role);
         var detail = await _gameRecordClient.GetTravelsDiaryDetailAsync(role, month, type, limit);
         if (detail.List is null || detail.List.Count == 0)
         {
@@ -452,6 +491,7 @@ internal class GameRecordService
     /// <returns></returns>
     public async Task RefreshImaginariumTheaterInfoAsync(GameRecordRole role, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         var infos = await _gameRecordClient.GetImaginariumTheaterInfosAsync(role, cancellationToken);
         if (infos.Count == 0)
         {
@@ -490,6 +530,7 @@ internal class GameRecordService
         {
             return new List<ImaginariumTheaterInfo>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<ImaginariumTheaterInfo>("""
             SELECT Uid, ScheduleId, StartTime, EndTime, DifficultyId, MaxRoundId, Heraldry, MedalNum FROM GenshinImaginariumTheaterInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
@@ -501,6 +542,7 @@ internal class GameRecordService
 
     public ImaginariumTheaterInfo? GetImaginariumTheaterInfo(GameRecordRole role, int scheduleId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var value = dapper.QueryFirstOrDefault<string>("""
             SELECT Value FROM GenshinImaginariumTheaterInfo WHERE Uid = @Uid And ScheduleId = @scheduleId LIMIT 1;
@@ -526,6 +568,7 @@ internal class GameRecordService
 
     public async Task<SimulatedUniverseInfo> GetSimulatedUniverseInfoAsync(GameRecordRole role, bool detail)
     {
+        EnsureGameRecordSupported(role);
         var info = await _gameRecordClient.GetSimulatedUniverseInfoAsync(role, detail);
         if (detail)
         {
@@ -568,6 +611,7 @@ internal class GameRecordService
 
     public List<SimulatedUniverseRecordBasic> GetSimulatedUniverseRecordBasics(GameRecordRole role)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         return dapper.Query<SimulatedUniverseRecordBasic>("""
             SELECT ScheduleId, FinishCount, ScheduleBegin, ScheduleEnd FROM StarRailSimulatedUniverseRecord WHERE Uid=@Uid ORDER BY ScheduleId DESC;
@@ -578,6 +622,7 @@ internal class GameRecordService
 
     public SimulatedUniverseRecord? GetSimulatedUniverseRecord(GameRecordRole role, int scheduleId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var value = dapper.QueryFirstOrDefault<string>("""
             SELECT Value FROM StarRailSimulatedUniverseRecord WHERE Uid=@Uid AND ScheduleId=@scheduleId LIMIT 1;
@@ -602,6 +647,7 @@ internal class GameRecordService
 
     public async Task<ForgottenHallInfo> RefreshForgottenHallInfoAsync(GameRecordRole role, int schedule, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         var info = await _gameRecordClient.GetForgottenHallInfoAsync(role, schedule);
         var obj = new
         {
@@ -631,6 +677,7 @@ internal class GameRecordService
         {
             return new List<ForgottenHallInfo>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<ForgottenHallInfo>("""
             SELECT Uid, ScheduleId, BeginTime, EndTime, StarNum, MaxFloor, BattleNum, HasData FROM StarRailForgottenHallInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
@@ -642,6 +689,7 @@ internal class GameRecordService
 
     public ForgottenHallInfo? GetForgottenHallInfo(GameRecordRole role, int scheduleId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var value = dapper.QueryFirstOrDefault<string>("""
             SELECT Value FROM StarRailForgottenHallInfo WHERE Uid = @Uid And ScheduleId = @scheduleId LIMIT 1;
@@ -666,6 +714,7 @@ internal class GameRecordService
 
     public async Task<PureFictionInfo> RefreshPureFictionInfoAsync(GameRecordRole role, int schedule, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         var info = await _gameRecordClient.GetPureFictionInfoAsync(role, schedule);
         if (info.ScheduleId == 0)
         {
@@ -699,6 +748,7 @@ internal class GameRecordService
         {
             return new List<PureFictionInfo>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<PureFictionInfo>("""
             SELECT Uid, ScheduleId, BeginTime, EndTime, StarNum, MaxFloor, BattleNum, HasData FROM StarRailPureFictionInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
@@ -710,6 +760,7 @@ internal class GameRecordService
 
     public PureFictionInfo? GetPureFictionInfo(GameRecordRole role, int scheduleId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var value = dapper.QueryFirstOrDefault<string>("""
             SELECT Value FROM StarRailPureFictionInfo WHERE Uid = @Uid And ScheduleId = @scheduleId LIMIT 1;
@@ -734,6 +785,7 @@ internal class GameRecordService
 
     public async Task<ApocalypticShadowInfo> RefreshApocalypticShadowInfoAsync(GameRecordRole role, int schedule, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         var info = await _gameRecordClient.GetApocalypticShadowInfoAsync(role, schedule);
         if (info.ScheduleId == 0)
         {
@@ -769,6 +821,7 @@ internal class GameRecordService
         {
             return new List<ApocalypticShadowInfo>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<ApocalypticShadowInfo>("""
             SELECT Uid, ScheduleId, BeginTime, EndTime, UpperBossIcon, LowerBossIcon, StarNum, MaxFloor, BattleNum, HasData FROM StarRailApocalypticShadowInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
@@ -780,6 +833,7 @@ internal class GameRecordService
 
     public ApocalypticShadowInfo? GetApocalypticShadowInfo(GameRecordRole role, int scheduleId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var value = dapper.QueryFirstOrDefault<string>("""
             SELECT Value FROM StarRailApocalypticShadowInfo WHERE Uid = @Uid And ScheduleId = @scheduleId LIMIT 1;
@@ -804,6 +858,7 @@ internal class GameRecordService
 
     public async Task<TrailblazeCalendarSummary> GetTrailblazeCalendarSummaryAsync(GameRecordRole role, string month = "")
     {
+        EnsureGameRecordSupported(role);
         var summary = await _gameRecordClient.GetTrailblazeCalendarSummaryAsync(role, month);
         if (summary.MonthData is null)
         {
@@ -824,6 +879,7 @@ internal class GameRecordService
         {
             return new List<TrailblazeCalendarMonthData>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<TrailblazeCalendarMonthData>("SELECT * FROM StarRailTrailblazeCalendarMonthData WHERE Uid = @Uid ORDER BY Month DESC;", new { role.Uid });
         return list.ToList();
@@ -833,6 +889,7 @@ internal class GameRecordService
 
     public async Task<int> GetTrailblazeCalendarDetailAsync(GameRecordRole role, string month, int type)
     {
+        EnsureGameRecordSupported(role);
         int total = (await _gameRecordClient.GetTrailblazeCalendarDetailByPageAsync(role, month, type, 1, 1)).Total;
         if (total == 0)
         {
@@ -878,6 +935,7 @@ internal class GameRecordService
 
     public async Task<InterKnotReportSummary> GetInterKnotReportSummaryAsync(GameRecordRole role, string month = "")
     {
+        EnsureGameRecordSupported(role);
         var summary = await _gameRecordClient.GetInterKnotReportSummaryAsync(role, month);
         using var dapper = DatabaseService.CreateConnection();
         var obj = new
@@ -899,6 +957,7 @@ internal class GameRecordService
         {
             return new List<InterKnotReportSummary>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<InterKnotReportSummary>("SELECT * FROM ZZZInterKnotReportSummary WHERE Uid = @Uid ORDER BY DataMonth DESC;", new { role.Uid });
         return list.ToList();
@@ -924,6 +983,7 @@ internal class GameRecordService
 
     public async Task<int> GetInterKnotReportDetailAsync(GameRecordRole role, string month, string type)
     {
+        EnsureGameRecordSupported(role);
         int total = (await _gameRecordClient.GetInterKnotReportDetailByPageAsync(role, month, type, 1, 1)).Total;
         if (total == 0)
         {
@@ -958,10 +1018,7 @@ internal class GameRecordService
 
     public async Task<ZZZGachaRecordData> GetZZZGachaRecordAsync(GameRecordRole role, int gachaType, long? endId = null, string? language = null, CancellationToken cancellationToken = default)
     {
-        if (role is null)
-        {
-            throw new ArgumentNullException(nameof(role));
-        }
+        EnsureGameRecordSupported(role);
         bool isHoyolab = role.GameBiz?.EndsWith("_global", StringComparison.OrdinalIgnoreCase) ?? false;
         IsHoyolab = isHoyolab;
         if (isHoyolab && !string.IsNullOrWhiteSpace(language))
@@ -971,7 +1028,7 @@ internal class GameRecordService
         }
         if (!isHoyolab)
         {
-            await UpdateDeviceFpAsync(cancellationToken: cancellationToken);
+            await UpdateDeviceFpAsync(role.GameBiz, cancellationToken: cancellationToken);
         }
         return await _gameRecordClient.GetZZZGachaRecordAsync(role, gachaType, endId, language, cancellationToken);
     }
@@ -990,6 +1047,7 @@ internal class GameRecordService
 
     public async Task<ShiyuDefenseWrapper> RefreshShiyuDefenseInfoAsync(GameRecordRole role, int schedule, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         var wrapper = await _gameRecordClient.GetShiyuDefenseInfoAsync(role, schedule);
         if (wrapper.HadalVer is "v1" && wrapper.InfoV1 is not null)
         {
@@ -1054,6 +1112,7 @@ internal class GameRecordService
         {
             return new List<ShiyuDefenseInfo>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<ShiyuDefenseInfo>("""
             SELECT Uid, ScheduleId, BeginTime, EndTime, Version, HasData, MaxRating, MaxRatingTimes, MaxLayer, V2Score FROM ZZZShiyuDefenseInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
@@ -1065,6 +1124,7 @@ internal class GameRecordService
 
     public ShiyuDefenseInfoBase? GetShiyuDefenseInfo(GameRecordRole role, int scheduleId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         (string version, string value) = dapper.QueryFirstOrDefault<(string Version, string Value)>("""
             SELECT Version, Value FROM ZZZShiyuDefenseInfo WHERE Uid = @Uid And ScheduleId = @scheduleId LIMIT 1;
@@ -1097,6 +1157,7 @@ internal class GameRecordService
 
     public async Task<DeadlyAssaultInfo> RefreshDeadlyAssaultInfoAsync(GameRecordRole role, int schedule, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         var info = await _gameRecordClient.GetDeadlyAssaultInfoAsync(role, schedule);
         if (!info.HasData)
         {
@@ -1130,6 +1191,7 @@ internal class GameRecordService
         {
             return new List<DeadlyAssaultInfo>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<DeadlyAssaultInfo>("""
             SELECT Uid, ZoneId, StartTime, EndTime, HasData, RankPercent, TotalScore, TotalStar FROM ZZZDeadlyAssaultInfo WHERE Uid = @Uid ORDER BY ZoneId DESC;
@@ -1141,6 +1203,7 @@ internal class GameRecordService
 
     public DeadlyAssaultInfo? GetDeadlyAssaultInfo(GameRecordRole role, int zoneId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var value = dapper.QueryFirstOrDefault<string>("""
             SELECT Value FROM ZZZDeadlyAssaultInfo WHERE Uid = @Uid And ZoneId = @zoneId LIMIT 1;
@@ -1165,6 +1228,7 @@ internal class GameRecordService
 
     public async Task<BH3DailyNote> GetBH3DailyNoteAsync(GameRecordRole role, bool forceUpdate = false, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         string key = $"{nameof(BH3DailyNote)}_{role.Region}_{role.Uid}";
         if (forceUpdate || !_memoryCache.TryGetValue(key, out BH3DailyNote? note))
         {
@@ -1178,6 +1242,7 @@ internal class GameRecordService
 
     public async Task<GenshinDailyNote> GetGenshinDailyNoteAsync(GameRecordRole role, bool forceUpdate = false, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         string key = $"{nameof(GenshinDailyNote)}_{role.Region}_{role.Uid}";
         if (forceUpdate || !_memoryCache.TryGetValue(key, out GenshinDailyNote? note))
         {
@@ -1191,6 +1256,7 @@ internal class GameRecordService
 
     public async Task<StarRailDailyNote> GetStarRailDailyNoteAsync(GameRecordRole role, bool forceUpdate = false, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         string key = $"{nameof(StarRailDailyNote)}_{role.Region}_{role.Uid}";
         if (forceUpdate || !_memoryCache.TryGetValue(key, out StarRailDailyNote? note))
         {
@@ -1203,6 +1269,7 @@ internal class GameRecordService
 
     public async Task<ZZZDailyNote> GetZZZDailyNoteAsync(GameRecordRole role, bool forceUpdate = false, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         string key = $"{nameof(ZZZDailyNote)}_{role.Region}_{role.Uid}";
         if (forceUpdate || !_memoryCache.TryGetValue(key, out ZZZDailyNote? note))
         {
@@ -1225,6 +1292,7 @@ internal class GameRecordService
 
     public async Task<List<StygianOnslaughtInfo>> RefreshStygianOnslaughtInfosAsync(GameRecordRole role, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         var infos = await _gameRecordClient.GetStygianOnslaughtInfosAsync(role, cancellationToken);
         if (infos.Count == 0)
         {
@@ -1257,6 +1325,7 @@ internal class GameRecordService
 
     public List<StygianOnslaughtInfo> GetStygianOnslaughtInfoList(GameRecordRole role)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<StygianOnslaughtInfo>("""
             SELECT Uid, ScheduleId, StartDateTime, EndDateTime, Difficulty, Second FROM GenshinStygianOnslaughtInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
@@ -1268,6 +1337,7 @@ internal class GameRecordService
 
     public StygianOnslaughtInfo? GetStygianOnslaughtInfo(GameRecordRole role, int scheduleId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var value = dapper.QueryFirstOrDefault<string>("""
             SELECT Value FROM GenshinStygianOnslaughtInfo WHERE Uid = @Uid And ScheduleId = @scheduleId LIMIT 1;
@@ -1297,6 +1367,7 @@ internal class GameRecordService
         {
             return new List<ChallengePeakData>();
         }
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<ChallengePeakData>("""
             SELECT Uid, GroupId, GameVersion, BossStars, MobStars, BossIcon FROM StarRailChallengePeakData WHERE Uid = @Uid ORDER BY GroupId DESC;
@@ -1308,6 +1379,7 @@ internal class GameRecordService
 
     public async Task RefreshStarRailChallengePeakDataAsync(GameRecordRole role, CancellationToken cancellationToken = default)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
 
         var data = await _gameRecordClient.GetStarRailChallengePeakDataAsync(role, 1, cancellationToken);
@@ -1400,6 +1472,7 @@ internal class GameRecordService
 
     public ChallengePeakData? GetStarRailChallengePeakData(GameRecordRole role, int groupId)
     {
+        EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var queryText = dapper.QueryFirstOrDefault<string>("""
                     SELECT Value FROM StarRailChallengePeakData WHERE Uid = @Uid AND GroupId = @groupId LIMIT 1;

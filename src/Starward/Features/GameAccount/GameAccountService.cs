@@ -4,6 +4,7 @@ using Dapper;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using Starward.Core;
+using Starward.Features;
 using Starward.Features.Database;
 using System;
 using System.Collections.Generic;
@@ -27,8 +28,19 @@ public class GameAccountService
 
 
 
+    private static void EnsureGameAccountSwitcherSupported(GameBiz biz)
+    {
+        if (!GameFeatureConfig.FromGameBiz(biz).SupportGameAccountSwitcher)
+        {
+            throw new NotSupportedException($"Game account switcher is not supported for {biz}.");
+        }
+    }
+
+
+
     public GameAccount? GetGameAccountFromRegistry(GameBiz biz)
     {
+        EnsureGameAccountSwitcherSupported(biz);
         string key = biz.GetGameRegistryKey();
         string keyName = biz.Server switch
         {
@@ -75,6 +87,7 @@ public class GameAccountService
 
     public IEnumerable<GameAccount> GetGameAccountsFromDatabase(GameBiz biz)
     {
+        EnsureGameAccountSwitcherSupported(biz);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<GameAccount>("SELECT * FROM GameAccount WHERE GameBiz = @biz;", new { biz });
         foreach (var item in list)
@@ -88,6 +101,7 @@ public class GameAccountService
 
     public List<GameAccount> GetGameAccounts(GameBiz biz)
     {
+        EnsureGameAccountSwitcherSupported(biz);
         var databaseAccounts = GetGameAccountsFromDatabase(biz).ToList();
         var regAccount = GetGameAccountFromRegistry(biz);
         if (regAccount != null)
@@ -109,6 +123,7 @@ public class GameAccountService
 
     public IEnumerable<int> GetSuggestionUids(GameBiz biz)
     {
+        EnsureGameAccountSwitcherSupported(biz);
         using var dapper = DatabaseService.CreateConnection();
         List<int> uids = dapper.Query<int>("SELECT DISTINCT Uid FROM GameAccount WHERE GameBiz = @biz AND Uid > 0;", new { biz }).ToList();
         return uids.Distinct().Order();
@@ -118,6 +133,8 @@ public class GameAccountService
 
     public void SaveGameAccount(GameAccount account)
     {
+        ArgumentNullException.ThrowIfNull(account);
+        EnsureGameAccountSwitcherSupported(account.GameBiz);
         account.Name ??= "";
         account.IsSaved = true;
         using var dapper = DatabaseService.CreateConnection();
@@ -129,6 +146,8 @@ public class GameAccountService
 
     public void DeleteGameAccount(GameAccount account)
     {
+        ArgumentNullException.ThrowIfNull(account);
+        EnsureGameAccountSwitcherSupported(account.GameBiz);
         using var dapper = DatabaseService.CreateConnection();
         dapper.Execute("DELETE FROM GameAccount WHERE SHA256=@SHA256;", account);
         _logger.LogInformation("Delete account {name} ({biz}) successfully!", account.Name, account.GameBiz);
@@ -138,6 +157,8 @@ public class GameAccountService
 
     public void ChangeGameAccount(GameAccount account)
     {
+        ArgumentNullException.ThrowIfNull(account);
+        EnsureGameAccountSwitcherSupported(account.GameBiz);
         string key = account.GameBiz.GetGameRegistryKey();
         string keyName = account.GameBiz.Server switch
         {

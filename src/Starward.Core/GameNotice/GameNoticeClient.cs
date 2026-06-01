@@ -18,6 +18,18 @@ public class GameNoticeClient
     }
 
 
+    private static void EnsureHoYoGameNoticeSupported(GameBiz biz)
+    {
+        if (biz.Value is not (GameBiz.bh3_cn or GameBiz.bh3_global
+            or GameBiz.hk4e_cn or GameBiz.hk4e_global or GameBiz.hk4e_bilibili
+            or GameBiz.hkrpg_cn or GameBiz.hkrpg_global or GameBiz.hkrpg_bilibili
+            or GameBiz.nap_cn or GameBiz.nap_global or GameBiz.nap_bilibili))
+        {
+            throw new NotSupportedException($"Game notice is not supported for {biz}.");
+        }
+    }
+
+
 
 
     private async Task<T> CommonSendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken = default) where T : class
@@ -42,6 +54,7 @@ public class GameNoticeClient
 
     public static string GetGameNoticeUrl(GameBiz biz, long uid, string? lang = null)
     {
+        EnsureHoYoGameNoticeSupported(biz);
         lang = LanguageUtil.FilterLanguage(lang);
         uid = uid == 0 ? 100000000 : uid;
         return biz.Value switch
@@ -62,6 +75,7 @@ public class GameNoticeClient
 
     public async Task<bool> IsNoticeAlertAsync(GameBiz biz, long uid, string? lang = null, CancellationToken cancellationToken = default)
     {
+        EnsureHoYoGameNoticeSupported(biz);
         lang = LanguageUtil.FilterLanguage(lang);
         uid = uid == 0 ? 100000000 : uid;
         string url = biz.Value switch
@@ -72,7 +86,7 @@ public class GameNoticeClient
             GameBiz.hkrpg_global => $"https://sg-hkrpg-api.hoyoverse.com/common/hkrpg_global/announcement/api/getAlertAnn?bundle_id=hkrpg_global&channel_id=1&game=hkrpg&game_biz=hkrpg_global&lang={lang}&level=1&platform=pc&region=prod_official_asia&uid={uid}",
             GameBiz.bh3_cn => $"https://ann-api.mihoyo.com/common/bh3_cn/announcement/api/getAlertAnn?game=bh3&game_biz=bh3_cn&lang={lang}&bundle_id=bh3_cn&platform=pc&region=android01&level=88&channel_id=1&uid={uid}",
             GameBiz.bh3_global => $"https://sg-public-api.hoyoverse.com/common/bh3_global/announcement/api/getAlertAnn?game=bh3&game_biz=bh3_global&lang={lang}&bundle_id=bh3_os&platform=pc&region=overseas01&level=88&channel_id=1&uid={uid}",
-            GameBiz.nap_cn or GameBiz.hk4e_bilibili => $"https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAlertAnn?bundle_id=nap_cn&channel_id=1&game=nap&game_biz=nap_cn&lang=zh-cn&level=60&platform=pc&region=prod_gf_cn&uid={uid}",
+            GameBiz.nap_cn or GameBiz.nap_bilibili => $"https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAlertAnn?bundle_id=nap_cn&channel_id=1&game=nap&game_biz=nap_cn&lang=zh-cn&level=60&platform=pc&region=prod_gf_cn&uid={uid}",
             GameBiz.nap_global => $"https://sg-announcement-api.hoyoverse.com/common/nap_global/announcement/api/getAlertAnn?bundle_id=nap_global&channel_id=1&game=nap&game_biz=nap_global&lang={lang}&level=60&platform=pc&region=prod_gf_jp&uid={uid}",
             _ => throw new ArgumentOutOfRangeException($"Unknown region {biz}"),
         };

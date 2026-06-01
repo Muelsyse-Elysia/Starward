@@ -47,12 +47,17 @@ public sealed partial class CloudGameGachaWindow : WindowEx
     {
         try
         {
+            if (!IsCloudGameGachaSupported(GameBiz))
+            {
+                Close();
+                return;
+            }
             // todo WinAppSDK 升级到 1.5 后，为云游戏的网页缓存设置单独的文件夹
-            if (GameBiz.ToGame() == GameBiz.hk4e)
+            if (GameBiz.Value is GameBiz.hk4e_cn or GameBiz.hk4e_global)
             {
                 webview.Source = new Uri("https://ys.mihoyo.com/cloud/");
             }
-            if (GameBiz.ToGame() == GameBiz.hkrpg)
+            if (GameBiz.Value is GameBiz.hkrpg_cn)
             {
                 webview.Source = new Uri("https://sr.mihoyo.com/cloud/");
             }
@@ -72,6 +77,11 @@ public sealed partial class CloudGameGachaWindow : WindowEx
     {
         try
         {
+            if (!IsCloudGameGachaSupported(GameBiz))
+            {
+                Close();
+                return;
+            }
             await webview.EnsureCoreWebView2Async();
             string result = await webview.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML");
             string? html = JsonNode.Parse(result)?.ToString();
@@ -104,10 +114,10 @@ public sealed partial class CloudGameGachaWindow : WindowEx
 
     private static string? GetMatchUrl(GameBiz gameBiz, string html)
     {
-        string? prefix = gameBiz.ToGame().Value switch
+        string? prefix = gameBiz.Value switch
         {
-            GameBiz.hk4e => SPAN_WEB_PREFIX_YS_CN,
-            GameBiz.hkrpg => SPAN_WEB_PREFIX_SR_CN,
+            GameBiz.hk4e_cn or GameBiz.hk4e_global => SPAN_WEB_PREFIX_YS_CN,
+            GameBiz.hkrpg_cn => SPAN_WEB_PREFIX_SR_CN,
             _ => null
         };
         if (prefix is not null)
@@ -121,6 +131,12 @@ public sealed partial class CloudGameGachaWindow : WindowEx
             }
         }
         return null;
+    }
+
+
+    private static bool IsCloudGameGachaSupported(GameBiz gameBiz)
+    {
+        return gameBiz.Value is GameBiz.hk4e_cn or GameBiz.hk4e_global or GameBiz.hkrpg_cn;
     }
 
 

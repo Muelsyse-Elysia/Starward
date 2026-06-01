@@ -42,6 +42,11 @@ public sealed partial class GenshinHDRLuminanceSettingDialog : ContentDialog
     {
         try
         {
+            if (!IsGenshinHdrSettingSupported())
+            {
+                this.Hide();
+                return;
+            }
             this.XamlRoot.Changed -= XamlRoot_Changed;
             this.XamlRoot.Changed += XamlRoot_Changed;
             this.XamlRoot.SetWindowDragRectangles([new Rect(0, 0, 10000, 48)]);
@@ -59,6 +64,12 @@ public sealed partial class GenshinHDRLuminanceSettingDialog : ContentDialog
         {
             Debug.WriteLine(ex);
         }
+    }
+
+
+    private bool IsGenshinHdrSettingSupported()
+    {
+        return CurrentGameBiz.Game is GameBiz.hk4e;
     }
 
 
@@ -287,6 +298,11 @@ public sealed partial class GenshinHDRLuminanceSettingDialog : ContentDialog
 
         try
         {
+            if (!IsGenshinHdrSettingSupported())
+            {
+                this.Hide();
+                return;
+            }
             GameSettingService.SetGenshinHDRLuminance(CurrentGameBiz, MaxLuminance, SceneLuminance, UILuminance);
             this.Hide();
         }

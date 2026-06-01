@@ -61,7 +61,11 @@ internal partial class GameFeatureConfig
 
     public static GameFeatureConfig FromGameId(GameId? gameId)
     {
-        return FromGameBiz(gameId?.GameBiz);
+        if (!GameId.IsSupportedHoYoPlayGameId(gameId))
+        {
+            return None;
+        }
+        return FromGameBiz(gameId!.GameBiz);
     }
 
 

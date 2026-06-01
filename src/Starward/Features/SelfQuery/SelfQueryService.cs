@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Starward.Core;
 using Starward.Core.SelfQuery;
 using Starward.Features.Database;
+using Starward.Features;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,17 +36,53 @@ internal class SelfQueryService
     public SelfQueryUserInfo? UserInfo => _selfQueryClient.UserInfo;
 
 
+    private static void EnsureSelfQuerySupported(GameBiz gameBiz)
+    {
+        if (!GameFeatureConfig.FromGameBiz(gameBiz).SupportedPages.Contains(nameof(SelfQueryPage)))
+        {
+            throw new NotSupportedException($"SelfQuery is not supported for {gameBiz}.");
+        }
+    }
+
+
+    private static void EnsureSelfQueryGame(GameBiz gameBiz, GameBiz game)
+    {
+        EnsureSelfQuerySupported(gameBiz);
+        if (gameBiz.ToGame() != game)
+        {
+            throw new NotSupportedException($"{gameBiz} is not supported for {game} SelfQuery data.");
+        }
+    }
+
+
+    private void EnsureSelfQueryInitialized(GameBiz gameBiz, GameBiz game)
+    {
+        EnsureSelfQueryGame(gameBiz, game);
+        _selfQueryClient.EnsureInitialized();
+        if (_selfQueryClient.UserInfo?.GameBiz.ToGame() != gameBiz.ToGame())
+        {
+            throw new InvalidOperationException($"SelfQuery is not initialized for {gameBiz}.");
+        }
+    }
+
+
 
     public async Task<SelfQueryUserInfo> InitializeAsync(string url, GameBiz gameBiz)
     {
+        EnsureSelfQuerySupported(gameBiz);
         return await _selfQueryClient.InitializeAsync(url, gameBiz);
     }
 
 
 
-    public void EnsureInitialized()
+    public void EnsureInitialized(GameBiz gameBiz)
     {
+        EnsureSelfQuerySupported(gameBiz);
         _selfQueryClient.EnsureInitialized();
+        if (_selfQueryClient.UserInfo?.GameBiz.ToGame() != gameBiz.ToGame())
+        {
+            throw new InvalidOperationException($"SelfQuery is not initialized for {gameBiz}.");
+        }
     }
 
 
@@ -60,16 +97,18 @@ internal class SelfQueryService
 
 
 
-    public List<long> GetGenshinUids()
+    public List<long> GetGenshinUids(GameBiz gameBiz)
     {
+        EnsureSelfQueryGame(gameBiz, GameBiz.hk4e);
         using var dapper = DatabaseService.CreateConnection();
         return dapper.Query<long>("SELECT DISTINCT Uid FROM GenshinQueryItem;").ToList();
     }
 
 
 
-    public (long Add, long Sub) GetGenshinQueryItemsNumSum(long uid, GenshinQueryType type)
+    public (long Add, long Sub) GetGenshinQueryItemsNumSum(GameBiz gameBiz, long uid, GenshinQueryType type)
     {
+        EnsureSelfQueryGame(gameBiz, GameBiz.hk4e);
         using var dapper = DatabaseService.CreateConnection();
         long add = dapper.QueryFirstOrDefault<long>("""
             SELECT IFNULL(SUM(AddNum), 0) FROM GenshinQueryItem WHERE Uid=@uid AND Type=@type AND AddNum>0;
@@ -127,9 +166,9 @@ internal class SelfQueryService
 
 
 
-    public async Task<(long Add, long Sub)> UpdateGenshinQueryItemsAsync(GenshinQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
+    public async Task<(long Add, long Sub)> UpdateGenshinQueryItemsAsync(GameBiz gameBiz, GenshinQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
     {
-        _selfQueryClient.EnsureInitialized();
+        EnsureSelfQueryInitialized(gameBiz, GameBiz.hk4e);
         long uid = _selfQueryClient.UserInfo?.Uid ?? 0;
         using var dapper = DatabaseService.CreateConnection();
         long lastId = GetGenshinLastId(uid, type);
@@ -151,7 +190,7 @@ internal class SelfQueryService
             }
         }
         InsertGenshinQueryItems(uid, type, list, all);
-        return GetGenshinQueryItemsNumSum(uid, type);
+        return GetGenshinQueryItemsNumSum(gameBiz, uid, type);
     }
 
 
@@ -165,8 +204,9 @@ internal class SelfQueryService
 
 
 
-    public List<long> GetStarRailUids()
+    public List<long> GetStarRailUids(GameBiz gameBiz)
     {
+        EnsureSelfQueryGame(gameBiz, GameBiz.hkrpg);
         using var dapper = DatabaseService.CreateConnection();
         return dapper.Query<long>("SELECT DISTINCT Uid FROM StarRailQueryItem;").ToList();
     }
@@ -174,8 +214,9 @@ internal class SelfQueryService
 
 
 
-    public (long Add, long Sub) GetStarRailQueryItemsNumSum(long uid, StarRailQueryType type)
+    public (long Add, long Sub) GetStarRailQueryItemsNumSum(GameBiz gameBiz, long uid, StarRailQueryType type)
     {
+        EnsureSelfQueryGame(gameBiz, GameBiz.hkrpg);
         using var dapper = DatabaseService.CreateConnection();
         long add = dapper.QueryFirstOrDefault<long>("""
             SELECT IFNULL(SUM(AddNum), 0) FROM StarRailQueryItem WHERE Uid=@uid AND Type=@type AND AddNum>0;
@@ -230,9 +271,9 @@ internal class SelfQueryService
 
 
 
-    public async Task<(long Add, long Sub)> UpdateStarRailQueryItemsAsync(StarRailQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
+    public async Task<(long Add, long Sub)> UpdateStarRailQueryItemsAsync(GameBiz gameBiz, StarRailQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
     {
-        _selfQueryClient.EnsureInitialized();
+        EnsureSelfQueryInitialized(gameBiz, GameBiz.hkrpg);
         long uid = _selfQueryClient.UserInfo?.Uid ?? 0;
         using var dapper = DatabaseService.CreateConnection();
         long lastId = GetStarRailLastId(uid, type);
@@ -254,7 +295,7 @@ internal class SelfQueryService
             }
         }
         InsertStarRailQueryItems(uid, type, list, all);
-        return GetStarRailQueryItemsNumSum(uid, type);
+        return GetStarRailQueryItemsNumSum(gameBiz, uid, type);
     }
 
 
@@ -270,16 +311,18 @@ internal class SelfQueryService
 
 
 
-    public List<long> GetZZZUids()
+    public List<long> GetZZZUids(GameBiz gameBiz)
     {
+        EnsureSelfQueryGame(gameBiz, GameBiz.nap);
         using var dapper = DatabaseService.CreateConnection();
         return dapper.Query<long>("SELECT DISTINCT Uid FROM ZZZQueryItem;").ToList();
     }
 
 
 
-    public (long Add, long Sub) GetZZZQueryItemsNumSum(long uid, ZZZQueryType type)
+    public (long Add, long Sub) GetZZZQueryItemsNumSum(GameBiz gameBiz, long uid, ZZZQueryType type)
     {
+        EnsureSelfQueryGame(gameBiz, GameBiz.nap);
         using var dapper = DatabaseService.CreateConnection();
         long add = 0, sub = 0;
         if (type is ZZZQueryType.PurchaseGift)
@@ -347,9 +390,9 @@ internal class SelfQueryService
 
 
 
-    public async Task<(long Add, long Sub)> UpdateZZZQueryItemsAsync(ZZZQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
+    public async Task<(long Add, long Sub)> UpdateZZZQueryItemsAsync(GameBiz gameBiz, ZZZQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
     {
-        _selfQueryClient.EnsureInitialized();
+        EnsureSelfQueryInitialized(gameBiz, GameBiz.nap);
         long uid = _selfQueryClient.UserInfo?.Uid ?? 0;
         using var dapper = DatabaseService.CreateConnection();
         long lastId = GetZZZLastId(uid, type);
@@ -371,7 +414,7 @@ internal class SelfQueryService
             }
         }
         InsertZZZQueryItems(uid, type, list, all);
-        return GetZZZQueryItemsNumSum(uid, type);
+        return GetZZZQueryItemsNumSum(gameBiz, uid, type);
     }
 
 

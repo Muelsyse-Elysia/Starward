@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Core.GameRecord;
+using Starward.Features;
 using Starward.Features.GameLauncher;
 using Starward.Features.GameRecord.Genshin;
 using Starward.Features.GameRecord.StarRail;
@@ -54,10 +55,18 @@ public sealed partial class GameRecordPage : PageBase
             GameBiz.nap_bilibili => GameBiz.nap_cn,
             _ => CurrentGameBiz,
         };
+        if (!EnsureGameRecordPageSupported(navigateBack: true))
+        {
+            return;
+        }
         _gameRecordService.IsHoyolab = CurrentGameBiz.IsGlobalServer();
         if (CurrentGameBiz.IsGlobalServer())
         {
             NavigationViewItem_UpdateDeviceInfo.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            NavigationViewItem_UpdateDeviceInfo.Visibility = Visibility.Visible;
         }
         _gameRecordService.Language = System.Globalization.CultureInfo.CurrentUICulture.Name;
         InitializeNavigationViewItemVisibility();
@@ -68,6 +77,10 @@ public sealed partial class GameRecordPage : PageBase
 
     protected override async void OnLoaded()
     {
+        if (!EnsureGameRecordPageSupported(navigateBack: true))
+        {
+            return;
+        }
         if (AppConfig.HoyolabToolboxPaneOpen)
         {
             OpenNavigationViewPane();
@@ -104,6 +117,25 @@ public sealed partial class GameRecordPage : PageBase
         CurrentRole = null;
         GameRoleList = null!;
         _battleChronicleWindow = null;
+    }
+
+
+    private bool IsGameRecordPageSupported => GameFeatureConfig.FromGameBiz(CurrentGameBiz).SupportedPages.Contains(nameof(GameRecordPage));
+
+
+    private bool EnsureGameRecordPageSupported(bool navigateBack = false)
+    {
+        if (IsGameRecordPageSupported)
+        {
+            return true;
+        }
+        CurrentRole = null;
+        GameRoleList = null!;
+        if (navigateBack)
+        {
+            WeakReferenceMessenger.Default.Send(new MainViewNavigateMessage(typeof(GameLauncherPage)));
+        }
+        return false;
     }
 
 
@@ -286,6 +318,10 @@ public sealed partial class GameRecordPage : PageBase
     {
         try
         {
+            if (!EnsureGameRecordPageSupported())
+            {
+                return;
+            }
             if (role != null)
             {
                 _gameRecordService.SetLastSelectGameRecordRole(CurrentGameBiz, role);
@@ -307,6 +343,10 @@ public sealed partial class GameRecordPage : PageBase
     [RelayCommand]
     private void WebLogin()
     {
+        if (!EnsureGameRecordPageSupported())
+        {
+            return;
+        }
         NavigateTo(typeof(LoginPage), CurrentGameBiz);
     }
 
@@ -318,9 +358,13 @@ public sealed partial class GameRecordPage : PageBase
     {
         try
         {
+            if (!EnsureGameRecordPageSupported())
+            {
+                return;
+            }
             if (CurrentRole is null)
             {
-                await _gameRecordService.RefreshAllGameRolesInfoAsync();
+                await _gameRecordService.RefreshAllGameRolesInfoAsync(CurrentGameBiz);
             }
             else
             {
@@ -349,6 +393,10 @@ public sealed partial class GameRecordPage : PageBase
 
     private void ListView_GameRoles_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!EnsureGameRecordPageSupported())
+        {
+            return;
+        }
         if (e.AddedItems.FirstOrDefault() is GameRecordRole role)
         {
             CurrentRole = role;
@@ -403,6 +451,10 @@ public sealed partial class GameRecordPage : PageBase
     {
         try
         {
+            if (!EnsureGameRecordPageSupported())
+            {
+                return;
+            }
             var textbox = new TextBox
             {
                 IsSpellCheckEnabled = false,
@@ -425,8 +477,8 @@ public sealed partial class GameRecordPage : PageBase
                     _logger.LogInformation("Input cookie is null or white space.");
                     return;
                 }
-                var user = await _gameRecordService.AddRecordUserAsync(cookie);
-                var roles = await _gameRecordService.AddGameRolesAsync(cookie);
+                var user = await _gameRecordService.AddRecordUserAsync(CurrentGameBiz, cookie);
+                var roles = await _gameRecordService.AddGameRolesAsync(CurrentGameBiz, cookie);
                 InAppToast.MainWindow?.Success(null, string.Format(Lang.LoginPage_AlreadyAddedGameRoles, roles.Count, string.Join("\r\n", roles.Select(x => $"{x.Nickname}  {x.Uid}"))), 5000);
                 LoadGameRoles(roles.FirstOrDefault(x => x.GameBiz == CurrentGameBiz.ToString()));
             }
@@ -454,6 +506,10 @@ public sealed partial class GameRecordPage : PageBase
     {
         try
         {
+            if (!EnsureGameRecordPageSupported())
+            {
+                return;
+            }
             if (CurrentRole is not null)
             {
                 await _gameRecordService.UpdateGameRoleHeadIconAsync(CurrentRole);
@@ -541,6 +597,14 @@ public sealed partial class GameRecordPage : PageBase
 
     private void ShowBattleChronicleWindow()
     {
+        if (!EnsureGameRecordPageSupported())
+        {
+            return;
+        }
+        if (CurrentRole is null)
+        {
+            return;
+        }
         // 窗口关闭后 AppWindow is null
         if (_battleChronicleWindow?.AppWindow is null)
         {
@@ -580,7 +644,11 @@ public sealed partial class GameRecordPage : PageBase
     {
         try
         {
-            await _gameRecordService.UpdateDeviceFpAsync(forceUpdate);
+            if (!EnsureGameRecordPageSupported())
+            {
+                return;
+            }
+            await _gameRecordService.UpdateDeviceFpAsync(CurrentGameBiz, forceUpdate);
             if (forceUpdate)
             {
                 InAppToast.MainWindow?.Success(Lang.HoyolabToolboxPage_TheDeviceFingerprintIsAlreadyUpdated);

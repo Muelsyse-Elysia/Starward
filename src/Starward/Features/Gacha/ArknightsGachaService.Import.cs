@@ -3,6 +3,7 @@
 using Starward.Core.Gacha.Arknights;
 using Starward.Helpers;
 using Starward.Core;
+using Starward.Language;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -92,7 +93,9 @@ internal partial class ArknightsGachaService
 
     public static string GetImportSourceDisplayText(ArknightsGachaImportSource source)
     {
-        return source is ArknightsGachaImportSource.Xiaoheihe ? "小黑盒格式" : "Starward / 官方格式";
+        return source is ArknightsGachaImportSource.Xiaoheihe
+            ? Lang.GachaLogPage_ArknightsImportSourceXiaoheihe
+            : Lang.GachaLogPage_ArknightsImportSourceOfficial;
     }
 
 
@@ -232,18 +235,18 @@ internal partial class ArknightsGachaService
     {
         if (root.ValueKind is not JsonValueKind.Object)
         {
-            throw new InvalidDataException("Starward / 官方格式必须是 JSON object，且包含 list 数组。");
+            throw new InvalidDataException(Lang.ArknightsGachaService_OfficialImportRequiresObjectWithList);
         }
         ValidateExportApp(root, ArknightsGachaImportSource.Official);
         bool hasList = TryGetProperty(root, "list", out var listElement);
         bool hasData = TryGetProperty(root, "data", out _);
         if (hasList && hasData)
         {
-            throw new InvalidDataException("导入文件同时包含 list 和 data，无法判断来源。");
+            throw new InvalidDataException(Lang.ArknightsGachaService_ImportContainsListAndData);
         }
         if (!hasList || listElement.ValueKind is not JsonValueKind.Array)
         {
-            throw new InvalidDataException("Starward / 官方格式必须包含 list 数组。");
+            throw new InvalidDataException(Lang.ArknightsGachaService_OfficialImportRequiresList);
         }
         if (listElement.GetArrayLength() == 0)
         {
@@ -269,7 +272,7 @@ internal partial class ArknightsGachaService
             {
                 if (invalidIsNew)
                 {
-                    summary.AddWarning("isNew 无法解析，已保存为空");
+                    summary.AddWarning(Lang.ArknightsGachaService_WarningInvalidIsNewSavedNull);
                 }
                 records.Add(new NormalizedArknightsGachaRecord(record, ArknightsGachaImportSource.Official, precision)
                 {
@@ -280,7 +283,7 @@ internal partial class ArknightsGachaService
             else
             {
                 summary.SkippedRecords++;
-                summary.AddWarning($"第 {index} 条{reason}");
+                summary.AddWarning(string.Format(Lang.ArknightsGachaService_WarningOfficialRecordSkippedWithIndex, index, reason));
             }
         }
         return records;
@@ -301,13 +304,13 @@ internal partial class ArknightsGachaService
         {
             if (recordUids.Any(x => x != infoUid))
             {
-                throw new InvalidDataException("info.uid 与记录 UID 不一致，已取消导入。");
+                throw new InvalidDataException(Lang.ArknightsGachaService_InfoUidMismatch);
             }
             return infoUid;
         }
         if (recordUids.Count > 1)
         {
-            throw new InvalidDataException("导入文件包含多个 UID，已取消导入。");
+            throw new InvalidDataException(Lang.ArknightsGachaService_ImportContainsMultipleUid);
         }
         if (recordUids.Count == 1)
         {
@@ -321,7 +324,7 @@ internal partial class ArknightsGachaService
         {
             return 0;
         }
-        throw new InvalidDataException("导入文件缺少 UID。");
+        throw new InvalidDataException(Lang.ArknightsGachaService_ImportMissingUid);
     }
 
 
@@ -337,22 +340,22 @@ internal partial class ArknightsGachaService
         string? charName = GetStrictString(element, "charName", "CharName");
         if (string.IsNullOrWhiteSpace(charName))
         {
-            reason = "缺少 charName";
+            reason = Lang.ArknightsGachaService_SkipReasonMissingCharName;
             return false;
         }
         if (!TryGetProperty(element, ["rarity", "Rarity"], out var rarityElement) || !TryParseRarity(rarityElement, out int rarity))
         {
-            reason = "缺少或无效 rarity";
+            reason = Lang.ArknightsGachaService_SkipReasonMissingOrInvalidRarity;
             return false;
         }
         if (!TryGetProperty(element, ["gachaTs", "GachaTs"], out var gachaTsElement) || !TryParseGachaTs(gachaTsElement, out long gachaTs, out precision))
         {
-            reason = "缺少或无效 gachaTs";
+            reason = Lang.ArknightsGachaService_SkipReasonMissingOrInvalidGachaTs;
             return false;
         }
         if (!TryGetProperty(element, ["pos", "position", "Position"], out var positionElement) || !TryParseNonNegativeLong(positionElement, out long position))
         {
-            reason = "缺少或无效 pos";
+            reason = Lang.ArknightsGachaService_SkipReasonMissingOrInvalidPos;
             return false;
         }
 
@@ -384,16 +387,16 @@ internal partial class ArknightsGachaService
     {
         if (root.ValueKind is not JsonValueKind.Object)
         {
-            throw new InvalidDataException("小黑盒格式必须是 JSON object。");
+            throw new InvalidDataException(Lang.ArknightsGachaService_XiaoheiheImportRequiresObject);
         }
         ValidateExportApp(root, ArknightsGachaImportSource.Xiaoheihe);
         if (TryGetProperty(root, "list", out _))
         {
-            throw new InvalidDataException("小黑盒格式不接受 list 字段。");
+            throw new InvalidDataException(Lang.ArknightsGachaService_XiaoheiheImportRejectsList);
         }
         if (TryGetProperty(root, "records", out _) || TryGetProperty(root, "gacha", out _))
         {
-            throw new InvalidDataException("小黑盒格式不支持 records 或 gacha 等别名字段。");
+            throw new InvalidDataException(Lang.ArknightsGachaService_XiaoheiheImportRejectsAliasFields);
         }
 
         JsonElement infoElement = default;
@@ -407,11 +410,11 @@ internal partial class ArknightsGachaService
         {
             if (dataElement.ValueKind is not JsonValueKind.Object)
             {
-                throw new InvalidDataException("小黑盒 data 必须是 object。");
+                throw new InvalidDataException(Lang.ArknightsGachaService_XiaoheiheDataRequiresObject);
             }
             if (HasRootTimestampGroup(root))
             {
-                throw new InvalidDataException("小黑盒格式不能同时包含 data 和根级时间戳分组。");
+                throw new InvalidDataException(Lang.ArknightsGachaService_XiaoheiheImportRejectsMixedDataAndRootGroups);
             }
             groupRoot = dataElement;
         }
@@ -430,7 +433,7 @@ internal partial class ArknightsGachaService
             if (!TryParseUnixSecondsKey(group.Name, out long unixSeconds))
             {
                 summary.SkippedGroups++;
-                summary.AddWarning("跳过非法时间戳分组");
+                summary.AddWarning(Lang.ArknightsGachaService_WarningSkippedInvalidTimestampGroup);
                 continue;
             }
             if (!TryParseXiaoheiheGroup(group.Value, gameBiz, uid, lang, unixSeconds, records, summary, out string reason))
@@ -441,7 +444,7 @@ internal partial class ArknightsGachaService
         }
         if (records.Count > 0 && uid <= 0)
         {
-            throw new InvalidDataException("导入文件缺少 UID。");
+            throw new InvalidDataException(Lang.ArknightsGachaService_ImportMissingUid);
         }
         return records;
     }
@@ -452,29 +455,29 @@ internal partial class ArknightsGachaService
         reason = "";
         if (group.ValueKind is not JsonValueKind.Object)
         {
-            reason = "跳过非 object 分组";
+            reason = Lang.ArknightsGachaService_SkipReasonNonObjectGroup;
             return false;
         }
         string? poolName = GetStrictString(group, "p");
         if (string.IsNullOrWhiteSpace(poolName))
         {
-            reason = "跳过缺少卡池名分组";
+            reason = Lang.ArknightsGachaService_SkipReasonMissingPoolNameGroup;
             return false;
         }
         if (!TryGetProperty(group, "c", out var charsElement) || charsElement.ValueKind is not JsonValueKind.Array)
         {
-            reason = "跳过缺少干员数组分组";
+            reason = Lang.ArknightsGachaService_SkipReasonMissingCharacterArrayGroup;
             return false;
         }
         int length = charsElement.GetArrayLength();
         if (length == 0)
         {
-            reason = "跳过空干员数组分组";
+            reason = Lang.ArknightsGachaService_SkipReasonEmptyCharacterArrayGroup;
             return false;
         }
         if (length > 10)
         {
-            summary.AddWarning("小黑盒分组干员数量超过 10");
+            summary.AddWarning(Lang.ArknightsGachaService_WarningXiaoheiheGroupHasMoreThanTenCharacters);
         }
 
         int index = 0;
@@ -485,7 +488,7 @@ internal partial class ArknightsGachaService
             {
                 if (invalidIsNew)
                 {
-                    summary.AddWarning("isNew 无法解析，已保存为空");
+                    summary.AddWarning(Lang.ArknightsGachaService_WarningInvalidIsNewSavedNull);
                 }
                 records.Add(new NormalizedArknightsGachaRecord(record, ArknightsGachaImportSource.Xiaoheihe, ArknightsGachaTimestampPrecision.SecondsFallback));
             }
@@ -507,19 +510,19 @@ internal partial class ArknightsGachaService
         reason = "";
         if (item.ValueKind is not JsonValueKind.Array || item.GetArrayLength() < 2)
         {
-            reason = "跳过无效干员记录";
+            reason = Lang.ArknightsGachaService_SkipReasonInvalidCharacterRecord;
             return false;
         }
         var values = item.EnumerateArray().ToArray();
         string? charName = GetStrictStringValue(values[0]);
         if (string.IsNullOrWhiteSpace(charName))
         {
-            reason = "跳过缺少 charName 记录";
+            reason = Lang.ArknightsGachaService_SkipReasonMissingCharNameRecord;
             return false;
         }
         if (!TryParseRarity(values[1], out int rarity))
         {
-            reason = "跳过无效 rarity 记录";
+            reason = Lang.ArknightsGachaService_SkipReasonInvalidRarityRecord;
             return false;
         }
         bool? isNew = null;
@@ -721,22 +724,22 @@ internal partial class ArknightsGachaService
     {
         var parts = new List<string>
         {
-            "没有可导入记录",
-            $"来源：{GetImportSourceDisplayText(summary.Source)}",
+            Lang.ArknightsGachaService_NoImportableRecords,
+            string.Format(Lang.ArknightsGachaService_ImportSummarySource, GetImportSourceDisplayText(summary.Source)),
         };
         if (summary.SkippedGroups > 0)
         {
-            parts.Add($"跳过分组 {summary.SkippedGroups} 个");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummarySkippedGroups, summary.SkippedGroups));
         }
         if (summary.SkippedRecords > 0)
         {
-            parts.Add($"跳过记录 {summary.SkippedRecords} 条");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummarySkippedRecords, summary.SkippedRecords));
         }
         if (summary.WarningReasons.Count > 0)
         {
-            parts.Add("提示：" + string.Join("；", summary.WarningReasons.Take(5).Select(x => $"{x.Key} {x.Value} 次")));
+            parts.Add(FormatImportSummaryWarnings(summary));
         }
-        InAppToast.MainWindow?.Warning(GetImportSourceDisplayText(summary.Source), string.Join("，", parts), 5000);
+        InAppToast.MainWindow?.Warning(GetImportSourceDisplayText(summary.Source), string.Join(Lang.ArknightsGachaService_ImportSummaryPartSeparator, parts), 5000);
     }
 
 
@@ -744,47 +747,56 @@ internal partial class ArknightsGachaService
     {
         var parts = new List<string>
         {
-            $"来源：{GetImportSourceDisplayText(summary.Source)}",
-            $"解析 {summary.ParsedRecords} 条",
-            $"导入/合并 {summary.NormalizedRecords} 条",
+            string.Format(Lang.ArknightsGachaService_ImportSummarySource, GetImportSourceDisplayText(summary.Source)),
+            string.Format(Lang.ArknightsGachaService_ImportSummaryParsedRecords, summary.ParsedRecords),
+            string.Format(Lang.ArknightsGachaService_ImportSummaryImportedOrMergedRecords, summary.NormalizedRecords),
         };
         if (summary.SkippedGroups > 0)
         {
-            parts.Add($"跳过分组 {summary.SkippedGroups} 个");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummarySkippedGroups, summary.SkippedGroups));
         }
         if (summary.SkippedRecords > 0)
         {
-            parts.Add($"跳过记录 {summary.SkippedRecords} 条");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummarySkippedRecords, summary.SkippedRecords));
         }
         if (summary.FileDuplicateCount > 0)
         {
-            parts.Add($"文件内重复合并 {summary.FileDuplicateCount} 条");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummaryFileDuplicates, summary.FileDuplicateCount));
         }
         if (summary.ConflictCount > 0)
         {
-            parts.Add($"冲突保留旧值 {summary.ConflictCount} 处");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummaryConflictsKeptExisting, summary.ConflictCount));
         }
         if (summary.CategoryInferredCount > 0)
         {
-            parts.Add($"推断分类 {summary.CategoryInferredCount} 条");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummaryInferredCategories, summary.CategoryInferredCount));
         }
         if (summary.CategoryMismatchWarningCount > 0)
         {
-            parts.Add($"分类不一致警告 {summary.CategoryMismatchWarningCount} 条");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummaryCategoryMismatchWarnings, summary.CategoryMismatchWarningCount));
         }
         if (summary.TimestampUpgradeCount > 0)
         {
-            parts.Add($"官方毫秒时间升级 {summary.TimestampUpgradeCount} 条");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummaryOfficialTimestampUpgrades, summary.TimestampUpgradeCount));
         }
         if (summary.CategoryOverrideCount > 0)
         {
-            parts.Add($"官方分类覆盖 {summary.CategoryOverrideCount} 处");
+            parts.Add(string.Format(Lang.ArknightsGachaService_ImportSummaryOfficialCategoryOverrides, summary.CategoryOverrideCount));
         }
         if (summary.WarningReasons.Count > 0)
         {
-            parts.Add("提示：" + string.Join("；", summary.WarningReasons.Take(5).Select(x => $"{x.Key} {x.Value} 次")));
+            parts.Add(FormatImportSummaryWarnings(summary));
         }
-        InAppToast.MainWindow?.Success($"Uid {summary.Uid}", string.Join("，", parts), 7000);
+        InAppToast.MainWindow?.Success($"Uid {summary.Uid}", string.Join(Lang.ArknightsGachaService_ImportSummaryPartSeparator, parts), 7000);
+    }
+
+
+    private static string FormatImportSummaryWarnings(ArknightsGachaImportSummary summary)
+    {
+        string warnings = string.Join(
+            Lang.ArknightsGachaService_ImportSummaryWarningSeparator,
+            summary.WarningReasons.Take(5).Select(x => string.Format(Lang.ArknightsGachaService_ImportSummaryWarningItem, x.Key, x.Value)));
+        return string.Format(Lang.ArknightsGachaService_ImportSummaryWarnings, warnings);
     }
 
 
@@ -796,7 +808,7 @@ internal partial class ArknightsGachaService
             bool isXiaoheihe = exportApp.Contains("小黑盒", StringComparison.OrdinalIgnoreCase) || exportApp.Contains("xiaoheihe", StringComparison.OrdinalIgnoreCase) || exportApp.Contains("heybox", StringComparison.OrdinalIgnoreCase);
             if ((source is ArknightsGachaImportSource.Official && isXiaoheihe) || (source is ArknightsGachaImportSource.Xiaoheihe && isStarward))
             {
-                throw new InvalidDataException("导入文件 metadata 显示来源与选择的来源不一致。");
+                throw new InvalidDataException(Lang.ArknightsGachaService_ImportMetadataSourceMismatch);
             }
         }
     }

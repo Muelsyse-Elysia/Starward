@@ -46,7 +46,10 @@
                       ItemsSource="{x:Bind UidList}"
                       SelectedItem="{x:Bind SelectUid, Mode=TwoWay}" />
             <!--  Update  -->
-            <SplitButton Height="32" Command="{x:Bind UpdateGachaLogCommand}">
+            <SplitButton x:Name="SplitButton_UpdateGachaLog"
+                         Height="32"
+                         Command="{x:Bind UpdateGachaLogCommand}"
+                         Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Margin="0,2,0,0"
                               FontSize="14"
@@ -57,13 +60,17 @@
                 <SplitButton.Flyout>
                     <MenuFlyout>
                         <!--  更新 保存的 URL  -->
-                        <MenuFlyoutItem Command="{x:Bind UpdateGachaLogCommand}"
+                        <MenuFlyoutItem x:Name="MenuFlyoutItem_UpdateSavedUrl"
+                                        Command="{x:Bind UpdateGachaLogCommand}"
                                         CommandParameter="cache"
-                                        Text="{x:Bind lang:Lang.GachaLogPage_UpdateSavedURL}" />
+                                        Text="{x:Bind lang:Lang.GachaLogPage_UpdateSavedURL}"
+                                        Visibility="Collapsed" />
                         <!--  更新 全部  -->
-                        <MenuFlyoutItem Command="{x:Bind UpdateGachaLogCommand}"
+                        <MenuFlyoutItem x:Name="MenuFlyoutItem_UpdateAll"
+                                        Command="{x:Bind UpdateGachaLogCommand}"
                                         CommandParameter="all"
-                                        Text="{x:Bind lang:Lang.GachaLogPage_UpdateAll}" />
+                                        Text="{x:Bind lang:Lang.GachaLogPage_UpdateAll}"
+                                        Visibility="Collapsed" />
                         <!--  从 米游社 同步  -->
                         <MenuFlyoutItem x:Name="MenuFlyoutItem_SyncFromMiyoushe"
                                         Command="{x:Bind SyncFromMiyousheCommand}"
@@ -105,10 +112,12 @@
                         <!--  输入 URL  -->
                         <MenuFlyoutItem x:Name="MenuFlyoutItem_InputUrl"
                                         Command="{x:Bind InputUrlCommand}"
-                                        Text="{x:Bind lang:Lang.GachaLogPage_InputURL}" />
+                                        Text="{x:Bind lang:Lang.GachaLogPage_InputURL}"
+                                        Visibility="Collapsed" />
                         <MenuFlyoutItem x:Name="MenuFlyoutItem_CloudGame"
                                         Command="{x:Bind OpenCloudGameWindowCommand}"
-                                        Text="{x:Bind lang:Lang.GachaLogPage_ViaCloudGame}" />
+                                        Text="{x:Bind lang:Lang.GachaLogPage_ViaCloudGame}"
+                                        Visibility="Collapsed" />
                     </MenuFlyout>
                 </SplitButton.Flyout>
             </SplitButton>
@@ -128,7 +137,10 @@
                             <TextBlock FontSize="16" Text="{x:Bind lang:Lang.GachaLogPage_OtherSettings}" />
 
                             <!--  复制 URL  -->
-                            <Button Margin="0,8,0,0" Command="{x:Bind CopyUrlCommand}">
+                            <Button x:Name="Button_CopyUrl"
+                                    Margin="0,8,0,0"
+                                    Command="{x:Bind CopyUrlCommand}"
+                                    Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Name="FontIcon_CopyUrl"
                                               FontSize="16"
@@ -141,8 +153,11 @@
                             <TextBlock x:Name="TextBlock_AuthkeyTimeout"
                                        Margin="0,8,0,0"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       Text="{x:Bind lang:Lang.GachaLogPage_AuthkeyTimeoutAlwaysOccurs}" />
-                            <Button x:Name="Button_ClearGachaCache" Command="{x:Bind DeleteGachaCacheFileCommand}">
+                                       Text="{x:Bind lang:Lang.GachaLogPage_AuthkeyTimeoutAlwaysOccurs}"
+                                       Visibility="Collapsed" />
+                            <Button x:Name="Button_ClearGachaCache"
+                                    Command="{x:Bind DeleteGachaCacheFileCommand}"
+                                    Visibility="Collapsed">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon FontSize="16" Glyph="&#xEA99;" />
                                     <!--  清除 URL 缓存文件  -->
@@ -151,9 +166,11 @@
                             </Button>
 
                             <!--  语言  -->
-                            <StackPanel Margin="0,4,0,0"
+                            <StackPanel x:Name="StackPanel_GachaLanguage"
+                                        Margin="0,4,0,0"
                                         Orientation="Horizontal"
-                                        Spacing="8">
+                                        Spacing="8"
+                                        Visibility="Collapsed">
                                 <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind lang:Lang.GachaLogPage_Language}" />
                                 <Button Padding="1"
                                         VerticalAlignment="Bottom"
@@ -166,7 +183,9 @@
                                     </Button.Flyout>
                                 </Button>
                             </StackPanel>
-                            <Grid ColumnSpacing="12">
+                            <Grid x:Name="Grid_GachaLanguage"
+                                  ColumnSpacing="12"
+                                  Visibility="Collapsed">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition />
                                     <ColumnDefinition Width="Auto" />
@@ -247,7 +266,8 @@
                                             <Button x:Name="Button_UIGF4"
                                                     HorizontalAlignment="Stretch"
                                                     Command="{x:Bind OpenUIGF4WindowCommand}"
-                                                    Content="UIGF v4.0" />
+                                                    Content="UIGF v4.0"
+                                                    Visibility="Collapsed" />
                                         </StackPanel>
                                     </Flyout>
                                 </Button.Flyout>
@@ -316,10 +336,14 @@
             <Image Name="Image_Emoji"
                    Width="160"
                    Height="160" />
-            <TextBlock HorizontalAlignment="Center"
+            <TextBlock Name="TextBlock_EmptyMessage"
+                       HorizontalAlignment="Center"
                        FontSize="16"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       Text="{x:Bind EmptyMessage}" />
+                       MaxWidth="560"
+                       Text="{x:Bind EmptyMessage}"
+                       TextAlignment="Center"
+                       TextWrapping="WrapWholeWords" />
         </StackPanel>
 
 

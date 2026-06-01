@@ -2,6 +2,7 @@
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Dapper;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -10,7 +11,10 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Core.SelfQuery;
+using Starward.Features;
 using Starward.Features.Database;
+using Starward.Features.GameLauncher;
+using Starward.Features.ViewHost;
 using Starward.Frameworks;
 using Starward.Helpers;
 using System;
@@ -55,6 +59,10 @@ public sealed partial class SelfQueryPage : PageBase
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        if (!EnsureSelfQueryPageSupported(navigateBack: true))
+        {
+            return;
+        }
         if (CurrentGameBiz.Game == GameBiz.hk4e)
         {
             ListView_QueryItems_Genshin.Visibility = Visibility.Visible;
@@ -152,9 +160,62 @@ public sealed partial class SelfQueryPage : PageBase
     private CancellationTokenSource tokenSource;
 
 
+    private bool isClearingUnsupportedSelfQueryState;
+
+
+    private bool IsSelfQueryPageSupported => GameFeatureConfig.FromGameBiz(CurrentGameBiz).SupportedPages.Contains(nameof(SelfQueryPage));
+
+
+    private bool EnsureSelfQueryPageSupported(bool navigateBack = false)
+    {
+        if (IsSelfQueryPageSupported)
+        {
+            return true;
+        }
+        ClearUnsupportedSelfQueryState();
+        if (navigateBack)
+        {
+            WeakReferenceMessenger.Default.Send(new MainViewNavigateMessage(typeof(GameLauncherPage)));
+        }
+        return false;
+    }
+
+
+    private void ClearUnsupportedSelfQueryState()
+    {
+        if (isClearingUnsupportedSelfQueryState)
+        {
+            return;
+        }
+        isClearingUnsupportedSelfQueryState = true;
+        try
+        {
+            tokenSource?.Cancel();
+            UidList = null!;
+            SelectUid = null;
+            TypeStatsList = null!;
+            SelectTypeStats = null!;
+            TypeStatsMonthList = null!;
+            SelectTypeStatsMonth = null;
+            GenshinQueryItemList = null;
+            StarRailQueryItemList = null;
+            ZZZQueryItemList = null;
+            QueryUserInfo = null;
+        }
+        finally
+        {
+            isClearingUnsupportedSelfQueryState = false;
+        }
+    }
+
+
 
     protected override async void OnLoaded()
     {
+        if (!EnsureSelfQueryPageSupported(navigateBack: true))
+        {
+            return;
+        }
         tokenSource = new CancellationTokenSource();
         await Task.Delay(16);
         LoadUidList();
@@ -180,17 +241,21 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             if (CurrentGameBiz.ToGame() == GameBiz.hk4e)
             {
-                UidList = new(_selfQueryService.GetGenshinUids());
+                UidList = new(_selfQueryService.GetGenshinUids(CurrentGameBiz));
             }
             if (CurrentGameBiz.ToGame() == GameBiz.hkrpg)
             {
-                UidList = new(_selfQueryService.GetStarRailUids());
+                UidList = new(_selfQueryService.GetStarRailUids(CurrentGameBiz));
             }
             if (CurrentGameBiz.ToGame() == GameBiz.nap)
             {
-                UidList = new(_selfQueryService.GetZZZUids());
+                UidList = new(_selfQueryService.GetZZZUids(CurrentGameBiz));
             }
             var info = _selfQueryService.UserInfo;
             if (info != null && info.GameBiz.ToGame() == CurrentGameBiz.ToGame())
@@ -225,6 +290,10 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (isClearingUnsupportedSelfQueryState || !EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             if (SelectUid is null or 0)
             {
                 return;
@@ -237,7 +306,7 @@ public sealed partial class SelfQueryPage : PageBase
                 foreach (int i in new int[] { 1, 2, 3, 6, 7, 4, 5 })
                 {
                     var type = (GenshinQueryType)i;
-                    (long add, long sub) = _selfQueryService.GetGenshinQueryItemsNumSum(uid, type);
+                    (long add, long sub) = _selfQueryService.GetGenshinQueryItemsNumSum(CurrentGameBiz, uid, type);
                     list.Add(new TypeStats
                     {
                         Type = (int)type,
@@ -256,7 +325,7 @@ public sealed partial class SelfQueryPage : PageBase
                 foreach (var i in Enumerable.Range(1, 5))
                 {
                     var type = (StarRailQueryType)i;
-                    (long add, long sub) = _selfQueryService.GetStarRailQueryItemsNumSum(uid, type);
+                    (long add, long sub) = _selfQueryService.GetStarRailQueryItemsNumSum(CurrentGameBiz, uid, type);
                     list.Add(new TypeStats
                     {
                         Type = (int)type,
@@ -275,7 +344,7 @@ public sealed partial class SelfQueryPage : PageBase
                 foreach (var i in Enumerable.Range(1, 6))
                 {
                     var type = (ZZZQueryType)i;
-                    (long add, long sub) = _selfQueryService.GetZZZQueryItemsNumSum(uid, type);
+                    (long add, long sub) = _selfQueryService.GetZZZQueryItemsNumSum(CurrentGameBiz, uid, type);
                     list.Add(new TypeStats
                     {
                         Type = (int)type,
@@ -304,6 +373,10 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return false;
+            }
             var stackPanel = new StackPanel { Spacing = 4 };
             stackPanel.Children.Add(new TextBlock
             {
@@ -369,6 +442,10 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             if (sender is Button button && button.DataContext is TypeStats stats)
             {
                 if (stats.IsUpdating)
@@ -403,9 +480,13 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             try
             {
-                _selfQueryService.EnsureInitialized();
+                _selfQueryService.EnsureInitialized(CurrentGameBiz);
             }
             catch (Exception ex) when (ex.Message is "Not initialized.")
             {
@@ -415,7 +496,7 @@ public sealed partial class SelfQueryPage : PageBase
                 }
             }
             var progress = new Progress<int>(i => stats.Page = i);
-            (stats.Add, stats.Sub) = await _selfQueryService.UpdateGenshinQueryItemsAsync(type, progress, all, tokenSource.Token);
+            (stats.Add, stats.Sub) = await _selfQueryService.UpdateGenshinQueryItemsAsync(CurrentGameBiz, type, progress, all, tokenSource.Token);
             TypeStatsChanged((int)type);
         }
         catch (TaskCanceledException ex)
@@ -435,9 +516,13 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             try
             {
-                _selfQueryService.EnsureInitialized();
+                _selfQueryService.EnsureInitialized(CurrentGameBiz);
             }
             catch (Exception ex) when (ex.Message is "Not initialized.")
             {
@@ -447,7 +532,7 @@ public sealed partial class SelfQueryPage : PageBase
                 }
             }
             var progress = new Progress<int>(i => stats.Page = i);
-            (stats.Add, stats.Sub) = await _selfQueryService.UpdateStarRailQueryItemsAsync(type, progress, all, tokenSource.Token);
+            (stats.Add, stats.Sub) = await _selfQueryService.UpdateStarRailQueryItemsAsync(CurrentGameBiz, type, progress, all, tokenSource.Token);
             TypeStatsChanged((int)type);
         }
         catch (TaskCanceledException ex)
@@ -467,9 +552,13 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             try
             {
-                _selfQueryService.EnsureInitialized();
+                _selfQueryService.EnsureInitialized(CurrentGameBiz);
             }
             catch (Exception ex) when (ex.Message is "Not initialized.")
             {
@@ -479,7 +568,7 @@ public sealed partial class SelfQueryPage : PageBase
                 }
             }
             var progress = new Progress<int>(i => stats.Page = i);
-            (stats.Add, stats.Sub) = await _selfQueryService.UpdateZZZQueryItemsAsync(type, progress, all, tokenSource.Token);
+            (stats.Add, stats.Sub) = await _selfQueryService.UpdateZZZQueryItemsAsync(CurrentGameBiz, type, progress, all, tokenSource.Token);
             TypeStatsChanged((int)type);
         }
         catch (TaskCanceledException ex)
@@ -500,6 +589,10 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (isClearingUnsupportedSelfQueryState || !EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             MonthAddNum = 0;
             MonthSubNum = 0;
             if (SelectUid is null)
@@ -540,6 +633,10 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             if (SelectUid is null)
             {
                 return;
@@ -592,6 +689,10 @@ public sealed partial class SelfQueryPage : PageBase
     {
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             if (SelectUid is null || SelectTypeStats is null || SelectTypeStatsMonth is null)
             {
                 return;
@@ -661,6 +762,10 @@ public sealed partial class SelfQueryPage : PageBase
 
         try
         {
+            if (!EnsureSelfQueryPageSupported())
+            {
+                return;
+            }
             if (SelectUid is null)
             {
                 return;

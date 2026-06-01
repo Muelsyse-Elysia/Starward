@@ -127,9 +127,14 @@ public partial class App : Application
         {
             GameBiz biz = (GameBiz)config.GetValue<string>("biz");
             GameId? gameId = GameId.FromGameBiz(biz);
+            var gameLauncherService = AppConfig.GetService<GameLauncherService>();
             if (gameId is not null)
             {
-                await AppConfig.GetService<GameLauncherService>().StartGameAsync(gameId);
+                await gameLauncherService.StartGameAsync(gameId);
+            }
+            else if (GameLauncherService.CanDirectLaunchGame(biz))
+            {
+                await gameLauncherService.StartGameAsync(biz);
             }
             Environment.Exit(0);
         }

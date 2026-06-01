@@ -176,7 +176,10 @@
                        HorizontalAlignment="Center"
                        FontSize="16"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       Text="{x:Bind lang:Lang.GameSettingPage_GameNotInstalled}" />
+                       MaxWidth="560"
+                       Text="{x:Bind GameNotInstalledMessage, Mode=OneWay}"
+                       TextAlignment="Center"
+                       TextWrapping="WrapWholeWords" />
         </StackPanel>
 
 

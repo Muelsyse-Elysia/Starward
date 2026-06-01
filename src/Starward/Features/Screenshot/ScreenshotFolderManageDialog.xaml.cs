@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Helpers;
 using System;
@@ -27,6 +28,9 @@ public sealed partial class ScreenshotFolderManageDialog : ContentDialog
 
 
     public GameId? CurrentGameId { get; set; }
+
+
+    public GameBiz CurrentGameBiz { get; set; }
 
 
     public List<ScreenshotFolder> Folders { get; set; }
@@ -180,7 +184,7 @@ public sealed partial class ScreenshotFolderManageDialog : ContentDialog
                             return;
                         }
                     }
-                    _logger.LogWarning("Default screenshot folder is unavailable, cannot backup screenshots. Game: {GameBiz}", CurrentGameId?.GameBiz);
+                    _logger.LogWarning("Default screenshot folder is unavailable, cannot backup screenshots. Game: {GameBiz}", CurrentGameId?.GameBiz ?? CurrentGameBiz);
                     TextBlock_BackupResult.Visibility = Visibility.Visible;
                     TextBlock_BackupResult.Text = Lang.ScreenshotFolderManageDialog_FailedToBackupScreenshots;
                     return;

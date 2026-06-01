@@ -104,7 +104,9 @@
                     </NavigationViewItem.Content>
                 </NavigationViewItem>
                 <!--  工具箱  -->
-                <NavigationViewItem Name="NavigationViewItem_HoyolabToolbox" Tag="GameRecordPage">
+                <NavigationViewItem Name="NavigationViewItem_HoyolabToolbox"
+                                    Tag="GameRecordPage"
+                                    Visibility="Collapsed">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xF133;" />
                     </NavigationViewItem.Icon>
@@ -117,7 +119,8 @@
                 <!--  账号记录  -->
                 <NavigationViewItem Name="NavigationViewItem_SelfQuery"
                                     Tag="SelfQueryPage"
-                                    ToolTipService.ToolTip="{x:Bind lang:Lang.SelfQueryPage_AccountRecords}">
+                                    ToolTipService.ToolTip="{x:Bind lang:Lang.SelfQueryPage_AccountRecords}"
+                                    Visibility="Collapsed">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE8C7;" />
                     </NavigationViewItem.Icon>
@@ -130,7 +133,8 @@
                 <!--  千星奇域颂愿  -->
                 <NavigationViewItem Name="NavigationViewItem_GenshinBeyondGacha"
                                     Tag="GenshinBeyondGachaPage"
-                                    ToolTipService.ToolTip="{x:Bind lang:Lang.GenshinBeyondGachaPage_MiliastraWonderlandOde}">
+                                    ToolTipService.ToolTip="{x:Bind lang:Lang.GenshinBeyondGachaPage_MiliastraWonderlandOde}"
+                                    Visibility="Collapsed">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE776;" />
                     </NavigationViewItem.Icon>

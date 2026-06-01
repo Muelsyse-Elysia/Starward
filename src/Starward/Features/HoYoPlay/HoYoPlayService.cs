@@ -39,14 +39,32 @@ public class HoYoPlayService
 
 
 
+    private static string GetLauncherId(GameId gameId)
+    {
+        ArgumentNullException.ThrowIfNull(gameId);
+
+        GameId expectedGameId = GameId.FromGameBiz(gameId.GameBiz)
+            ?? throw new NotSupportedException($"{gameId.GameBiz} is not a HoYoPlay game.");
+        if (!GameId.IsSupportedHoYoPlayGameId(gameId))
+        {
+            throw new InvalidOperationException($"HoYoPlay game id for {gameId.GameBiz} does not match the verified game id.");
+        }
+
+        return LauncherId.FromGameId(expectedGameId)
+            ?? throw new NotSupportedException($"{gameId.GameBiz} does not have a HoYoPlay launcher id.");
+    }
+
+
+
 
 
     public async Task<GameInfo> GetGameInfoAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
+        string launcherId = GetLauncherId(gameId);
         if (!_memoryCache.TryGetValue($"{nameof(GameInfo)}_{gameId.Id}", out GameInfo? info))
         {
             string lang = CultureInfo.CurrentUICulture.Name;
-            var list = await _client.GetGameInfoAsync(LauncherId.FromGameId(gameId)!, lang, cancellationToken);
+            var list = await _client.GetGameInfoAsync(launcherId, lang, cancellationToken);
             foreach (var item in list)
             {
                 _memoryCache.Set($"{nameof(GameInfo)}_{item.Id}", item, TimeSpan.FromMinutes(10));
@@ -117,7 +135,7 @@ public class HoYoPlayService
                     string url = info.Display.Background.Url;
                     try
                     {
-                        string name = Path.GetFileName(url);
+                        string name = UrlFileName.GetFromUrlPath(url);
                         string path = Path.Combine(bg, name);
                         if (!File.Exists(path))
                         {
@@ -143,10 +161,11 @@ public class HoYoPlayService
 
     public async Task<GameBackgroundInfo> GetGameBackgroundAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
+        string launcherId = GetLauncherId(gameId);
         if (!_memoryCache.TryGetValue($"{nameof(GameBackgroundInfo)}_{gameId.Id}", out GameBackgroundInfo? background))
         {
             string lang = CultureInfo.CurrentUICulture.Name;
-            var list = await _client.GetGameBackgroundAsync(LauncherId.FromGameId(gameId)!, lang, cancellationToken);
+            var list = await _client.GetGameBackgroundAsync(launcherId, lang, cancellationToken);
             foreach (var item in list)
             {
                 _memoryCache.Set($"{nameof(GameBackgroundInfo)}_{item.GameId.Id}", item, TimeSpan.FromMinutes(1));
@@ -160,10 +179,11 @@ public class HoYoPlayService
 
     public async Task<GameContent> GetGameContentAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
+        string launcherId = GetLauncherId(gameId);
         if (!_memoryCache.TryGetValue($"{nameof(GameContent)}_{gameId.Id}", out GameContent? content))
         {
             string lang = CultureInfo.CurrentUICulture.Name;
-            content = await _client.GetGameContentAsync(LauncherId.FromGameId(gameId)!, lang, gameId, cancellationToken);
+            content = await _client.GetGameContentAsync(launcherId, lang, gameId, cancellationToken);
             _memoryCache.Set($"{nameof(GameContent)}_{content.GameId.Id}", content, TimeSpan.FromMinutes(1));
         }
         return content!;
@@ -173,10 +193,11 @@ public class HoYoPlayService
 
     public async Task<GamePackage> GetGamePackageAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
+        string launcherId = GetLauncherId(gameId);
         if (!_memoryCache.TryGetValue($"{nameof(GamePackage)}_{gameId.Id}", out GamePackage? package))
         {
             string lang = CultureInfo.CurrentUICulture.Name;
-            var list = await _client.GetGamePackageAsync(LauncherId.FromGameId(gameId)!, lang, cancellationToken);
+            var list = await _client.GetGamePackageAsync(launcherId, lang, cancellationToken);
             foreach (var item in list)
             {
                 _memoryCache.Set($"{nameof(GamePackage)}_{item.GameId.Id}", item, TimeSpan.FromMinutes(1));
@@ -190,10 +211,11 @@ public class HoYoPlayService
 
     public async Task<GameConfig?> GetGameConfigAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
+        string launcherId = GetLauncherId(gameId);
         if (!_memoryCache.TryGetValue($"{nameof(GameConfig)}_{gameId.Id}", out GameConfig? config))
         {
             string lang = CultureInfo.CurrentUICulture.Name;
-            var list = await _client.GetGameConfigAsync(LauncherId.FromGameId(gameId)!, lang, cancellationToken);
+            var list = await _client.GetGameConfigAsync(launcherId, lang, cancellationToken);
             foreach (var item in list)
             {
                 _memoryCache.Set($"{nameof(GameConfig)}_{item.GameId.Id}", item, TimeSpan.FromMinutes(1));
@@ -212,14 +234,11 @@ public class HoYoPlayService
 
     public async Task<List<GameDeprecatedFile>> GetGameDeprecatedFilesAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
-        var launcherId = LauncherId.FromGameId(gameId);
-        if (launcherId is not null)
+        string launcherId = GetLauncherId(gameId);
+        var fileConfig = await _client.GetGameDeprecatedFileConfigAsync(launcherId, "en-us", gameId, cancellationToken);
+        if (fileConfig != null)
         {
-            var fileConfig = await _client.GetGameDeprecatedFileConfigAsync(launcherId, "en-us", gameId, cancellationToken);
-            if (fileConfig != null)
-            {
-                return fileConfig.DeprecatedFiles;
-            }
+            return fileConfig.DeprecatedFiles;
         }
         return [];
     }
@@ -228,10 +247,11 @@ public class HoYoPlayService
 
     public async Task<GameChannelSDK?> GetGameChannelSDKAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
+        string launcherId = GetLauncherId(gameId);
         if (!_memoryCache.TryGetValue($"{nameof(GameChannelSDK)}_{gameId.Id}", out GameChannelSDK? sdk))
         {
             string lang = CultureInfo.CurrentUICulture.Name;
-            var list = await _client.GetGameChannelSDKAsync(LauncherId.FromGameId(gameId)!, lang, cancellationToken);
+            var list = await _client.GetGameChannelSDKAsync(launcherId, lang, cancellationToken);
             foreach (var item in list)
             {
                 _memoryCache.Set($"{nameof(GameChannelSDK)}_{item.GameId.Id}", item, TimeSpan.FromMinutes(1));
@@ -245,10 +265,11 @@ public class HoYoPlayService
 
     public async Task<GameBranch?> GetGameBranchAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
+        string launcherId = GetLauncherId(gameId);
         if (!_memoryCache.TryGetValue($"{nameof(GameBranch)}_{gameId.Id}", out GameBranch? branch))
         {
             string lang = CultureInfo.CurrentUICulture.Name;
-            var list = await _client.GetGameBranchAsync(LauncherId.FromGameId(gameId)!, lang, cancellationToken);
+            var list = await _client.GetGameBranchAsync(launcherId, lang, cancellationToken);
             foreach (var item in list)
             {
                 _memoryCache.Set($"{nameof(GameBranch)}_{item.GameId.Id}", item, TimeSpan.FromMinutes(1));

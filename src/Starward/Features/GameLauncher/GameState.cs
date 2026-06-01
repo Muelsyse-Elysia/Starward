@@ -31,4 +31,10 @@ public enum GameState
 
     ComingSoon = 8,
 
+
+    LocateGame = 9,
+
+
+    ConfigureLaunch = 10,
+
 }

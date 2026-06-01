@@ -99,13 +99,20 @@ public sealed partial class AppBackground : UserControl
         get; set
         {
             field = value;
-            if (CurrentGameId is null)
+            if (CurrentHoYoPlayGameId is null)
             {
                 InitializeBackgroundImage();
                 _ = UpdateBackgroundAsync();
             }
         }
     }
+
+
+    private GameId? CurrentHoYoPlayGameId => CurrentGameId is not null
+        && CurrentGameId.GameBiz == CurrentGameBiz
+        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+            ? CurrentGameId
+            : GameId.FromGameBiz(CurrentGameBiz);
 
 
     public ImageSource? PlacehoderImageSource { get; set => SetProperty(ref field, value); }
@@ -135,7 +142,8 @@ public sealed partial class AppBackground : UserControl
     {
         try
         {
-            var file = CurrentGameId is null ? BackgroundService.GetCachedBackgroundFile(CurrentGameBiz) : BackgroundService.GetCachedBackgroundFile(CurrentGameId);
+            GameId? currentGameId = CurrentHoYoPlayGameId;
+            var file = currentGameId is null ? BackgroundService.GetCachedBackgroundFile(CurrentGameBiz) : BackgroundService.GetCachedBackgroundFile(currentGameId);
             if (file != null)
             {
                 if (!BackgroundService.FileIsSupportedVideo(file))
@@ -181,16 +189,13 @@ public sealed partial class AppBackground : UserControl
             updateBackgroundCts = new();
             CancellationToken cancellationToken = updateBackgroundCts.Token;
 
-            if (CurrentGameId is null)
+            GameId? currentGameId = CurrentHoYoPlayGameId;
+            if (currentGameId is null)
             {
-                DisposeVideoResource();
-                string? file = BackgroundService.GetCachedBackgroundFile(CurrentGameBiz);
-                BackgroundImageSource = file is null || BackgroundService.FileIsSupportedVideo(file)
-                    ? new BitmapImage(BackgroundService.GetFallbackBackgroundImageUri(CurrentGameBiz))
-                    : new BitmapImage(new Uri(file));
+                await UpdateGameBizBackgroundAsync(background, cancellationToken);
                 return;
             }
-            GameId gameId = CurrentGameId;
+            GameId gameId = currentGameId;
             for (int i = 0; i < 2; i++)
             {
                 bool apiCancelled = false;
@@ -216,7 +221,7 @@ public sealed partial class AppBackground : UserControl
                     }
                     else
                     {
-                        filePath = await _backgroundService.GetBackgroundFileAsync(gameBackground.Background.Url, downloadCancellationToken);
+                        filePath = await _backgroundService.GetBackgroundFileAsync(gameBackground, downloadCancellationToken);
                     }
                 }
                 catch (OperationCanceledException)
@@ -365,6 +370,71 @@ public sealed partial class AppBackground : UserControl
 
 
 
+    private async Task UpdateGameBizBackgroundAsync(GameBackground? selectedBackground, CancellationToken cancellationToken)
+    {
+        DisposeVideoResource();
+        string? filePath = null;
+        GameBackground? gameBackground = null;
+        try
+        {
+            bool timeout = selectedBackground is null;
+            CancellationToken apiCancellationToken = timeout ? new CancellationTokenSource(1000).Token : CancellationToken.None;
+            CancellationToken downloadCancellationToken = timeout ? new CancellationTokenSource(3000).Token : CancellationToken.None;
+            gameBackground = selectedBackground ?? await _backgroundService.GetSuggestedGameBackgroundAsync(CurrentGameBiz, apiCancellationToken);
+            if (gameBackground?.Type is GameBackground.BACKGROUND_TYPE_CUSTOM)
+            {
+                filePath = gameBackground.Background.Url;
+            }
+            else if (gameBackground is not null)
+            {
+                filePath = await _backgroundService.GetBackgroundFileAsync(gameBackground, downloadCancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Update Hypergryph background image failed for {GameBiz}.", CurrentGameBiz);
+        }
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        filePath ??= BackgroundService.GetCachedBackgroundFile(CurrentGameBiz);
+        if (filePath is not null && !BackgroundService.FileIsSupportedVideo(filePath))
+        {
+            await ChangeBackgroundImageAsync(filePath, cancellationToken);
+            _lastBackgroundFile = filePath;
+            CurrentGameBackground = gameBackground;
+            if (gameBackground?.Type is not GameBackground.BACKGROUND_TYPE_CUSTOM)
+            {
+                AppConfig.SetBg(CurrentGameBiz, Path.GetFileName(filePath));
+                AppConfig.SetGameBackgroundIds(CurrentGameBiz, gameBackground?.Id);
+            }
+        }
+        else
+        {
+            await ChangeFallbackBackgroundImageAsync(cancellationToken);
+            CurrentGameBackground = null;
+        }
+    }
+
+
+    private async Task ChangeFallbackBackgroundImageAsync(CancellationToken cancellationToken)
+    {
+        string? fallback = BackgroundService.GetFallbackBackgroundImage(CurrentGameBiz);
+        if (fallback is not null)
+        {
+            await ChangeBackgroundImageAsync(fallback, cancellationToken);
+        }
+        else
+        {
+            BackgroundImageSource = new BitmapImage(BackgroundService.GetFallbackBackgroundImageUri(CurrentGameBiz));
+        }
+    }
+
+
     #region Video
 
 
@@ -431,11 +501,24 @@ public sealed partial class AppBackground : UserControl
         if (BackgroundService.FileIsSupportedVideo(filePath))
         {
             StartMediaPlayer(filePath);
-            _ = PrepareVideoOverlayImageAsync(gameBackground.Theme.Url, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(gameBackground.Theme?.Url))
+            {
+                _ = PrepareVideoOverlayImageAsync(gameBackground.Theme.Url, cancellationToken);
+            }
+            else
+            {
+                _videoOverlayImage?.Dispose();
+                _videoOverlayImage = null;
+            }
             _ = ChangeAccentColorToImageFileAsync(gameBackground.Background.Url, cancellationToken);
         }
         else
         {
+            if (string.IsNullOrWhiteSpace(gameBackground.Theme?.Url))
+            {
+                await ChangeBackgroundImageAsync(filePath, cancellationToken);
+                return;
+            }
             string overlayPath = await _backgroundService.GetBackgroundFileAsync(gameBackground.Theme.Url, cancellationToken);
             using var fs1 = File.OpenRead(filePath);
             using var bitmap = await CanvasBitmap.LoadAsync(CanvasDevice.GetSharedDevice(), fs1.AsRandomAccessStream(), 96);

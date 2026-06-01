@@ -33,11 +33,50 @@ internal class PlayTimeService
     }
 
 
+    private static void EnsureHoYoPlayGame(GameId gameId)
+    {
+        ArgumentNullException.ThrowIfNull(gameId);
+        if (GameId.FromGameBiz(gameId.GameBiz) is null)
+        {
+            throw new NotSupportedException($"{gameId.GameBiz} is not a HoYoPlay game.");
+        }
+        if (!GameId.IsSupportedHoYoPlayGameId(gameId))
+        {
+            throw new InvalidOperationException($"HoYoPlay game id for {gameId.GameBiz} does not match the verified game id.");
+        }
+    }
+
+
+    private static bool IsGameBizPlayTimeWorkerSupported(GameBiz gameBiz)
+    {
+        return GameLauncherService.IsHoYoPlayGame(gameBiz) || GameLauncherService.IsHypergryphGame(gameBiz);
+    }
+
+
+    private static void EnsureHypergryphGameBizPlayTimeSupported(GameBiz gameBiz)
+    {
+        if (!GameLauncherService.IsHypergryphGame(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} playtime is not supported.");
+        }
+    }
+
+
 
     public async Task LogPlayTimeAsync(GameBiz biz, int pid)
     {
         try
         {
+            if (!IsGameBizPlayTimeWorkerSupported(biz))
+            {
+                _logger.LogWarning("Playtime worker is not supported for {biz}.", biz);
+                return;
+            }
+            var process = Process.GetProcessById(pid);
+            if (!IsExpectedGameProcess(biz, process))
+            {
+                return;
+            }
             var instance = AppInstance.FindOrRegisterForKey($"playtime_{pid}");
             if (!instance.IsCurrent)
             {
@@ -45,7 +84,6 @@ internal class PlayTimeService
                 return;
             }
             _logger.LogInformation("Start to log playtime ({biz}, {pid})", biz, pid);
-            var process = Process.GetProcessById(pid);
             LogStartState(biz, process);
             var sw = Stopwatch.StartNew();
             long last = 0;
@@ -79,6 +117,35 @@ internal class PlayTimeService
             Log(biz, pid, PlayTimeState.Error, 0, ex.Message);
             _logger.LogError(ex, "Log play time: GameBiz {biz}, Pid {pid}", biz, pid);
         }
+    }
+
+
+
+    private bool IsExpectedGameProcess(GameBiz biz, Process process)
+    {
+        if (GameLauncherService.IsHoYoPlayGame(biz))
+        {
+            return true;
+        }
+        if (!GameLauncherService.IsHypergryphGame(biz))
+        {
+            _logger.LogWarning("Game process ({biz}, {gamePid}) is not a supported GameBiz.", biz, process.Id);
+            return false;
+        }
+
+        string? exeName = GameLauncherService.GetGameExeName(biz);
+        string? processName = exeName?.Replace(".exe", "");
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            _logger.LogWarning("Game process ({biz}, {gamePid}) has no verified executable identity.", biz, process.Id);
+            return false;
+        }
+        if (process.ProcessName != processName)
+        {
+            _logger.LogWarning("Game process ({biz}, {gamePid}) is not the expected process ({name})", biz, process.Id, process.ProcessName);
+            return false;
+        }
+        return true;
     }
 
 
@@ -409,50 +476,79 @@ internal class PlayTimeService
     {
         try
         {
+            EnsureHoYoPlayGame(gameId);
             var biz = gameId.GameBiz;
             string name = await GetGameExeNameWithoutExtensionAsync(gameId);
-            for (int i = 0; i < 15; i++)
-            {
-                await Task.Delay(2000);
-                var processes = Process.GetProcessesByName(name);
-                if (processes.Length == 0)
-                {
-                    if (i < 5)
-                    {
-                        continue;
-                    }
-                    // 未找到游戏进程
-                    return null;
-                }
-                foreach (var process in processes)
-                {
-                    var instance = App.FindInstanceForKey($"playtime_{process.Id}");
-                    if (instance != null)
-                    {
-                        // 已经有进程在记录该游戏
-                        _logger.LogInformation("Game process ({biz}, {gamePid}) has been recorded by process ({playtimePid})", biz, process.Id, instance.ProcessId);
-                        continue;
-                    }
-                    if (process.SessionId != Process.GetCurrentProcess().SessionId)
-                    {
-                        // 游戏进程不在当前会话
-                        _logger.LogWarning("Game process ({biz}, {gamePid}) is not in the current session", biz, process.Id);
-                        continue;
-                    }
-                    _logger.LogInformation("Start to log playtime ({biz}, {pid})", biz, process.Id);
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = AppConfig.StarwardExecutePath,
-                        Arguments = $"playtime --biz {biz} --pid {process.Id}",
-                        CreateNoWindow = true,
-                    });
-                    return process;
-                }
-            }
+            return await StartProcessToLogAsync(biz, name);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Start process to log play time");
+        }
+        return null;
+    }
+
+
+    /// <summary>
+    /// 启动进程记录游戏时间，返回游戏进程
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <returns></returns>
+    public async Task<Process?> StartProcessToLogAsync(GameBiz gameBiz)
+    {
+        try
+        {
+            EnsureHypergryphGameBizPlayTimeSupported(gameBiz);
+            string name = GetGameExeNameWithoutExtension(gameBiz);
+            return await StartProcessToLogAsync(gameBiz, name);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Start process to log play time: GameBiz {biz}", gameBiz);
+        }
+        return null;
+    }
+
+
+    private async Task<Process?> StartProcessToLogAsync(GameBiz biz, string name)
+    {
+        for (int i = 0; i < 15; i++)
+        {
+            await Task.Delay(2000);
+            var processes = Process.GetProcessesByName(name);
+            if (processes.Length == 0)
+            {
+                if (i < 5)
+                {
+                    continue;
+                }
+                // 未找到游戏进程
+                return null;
+            }
+            foreach (var process in processes)
+            {
+                var instance = App.FindInstanceForKey($"playtime_{process.Id}");
+                if (instance != null)
+                {
+                    // 已经有进程在记录该游戏
+                    _logger.LogInformation("Game process ({biz}, {gamePid}) has been recorded by process ({playtimePid})", biz, process.Id, instance.ProcessId);
+                    continue;
+                }
+                if (process.SessionId != Process.GetCurrentProcess().SessionId)
+                {
+                    // 游戏进程不在当前会话
+                    _logger.LogWarning("Game process ({biz}, {gamePid}) is not in the current session", biz, process.Id);
+                    continue;
+                }
+                _logger.LogInformation("Start to log playtime ({biz}, {pid})", biz, process.Id);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = AppConfig.StarwardExecutePath,
+                    Arguments = $"playtime --biz {biz} --pid {process.Id}",
+                    CreateNoWindow = true,
+                });
+                return process;
+            }
         }
         return null;
     }
@@ -468,33 +564,60 @@ internal class PlayTimeService
     {
         try
         {
-            Process process = Process.GetProcessById(pid);
+            EnsureHoYoPlayGame(gameId);
             var biz = gameId.GameBiz;
             string name = await GetGameExeNameWithoutExtensionAsync(gameId);
-            if (process.ProcessName != name)
-            {
-                _logger.LogWarning("Game process ({biz}, {gamePid}) is not the expected process ({name})", biz, pid, process.ProcessName);
-                return;
-            }
-            var instance = App.FindInstanceForKey($"playtime_{pid}");
-            if (instance != null)
-            {
-                _logger.LogWarning("Game process ({biz}, {gamePid}) has been recorded by process ({playtimePid})", biz, pid, instance.ProcessId);
-                return;
-            }
-
-            Process? p = Process.Start(new ProcessStartInfo
-            {
-                FileName = AppConfig.StarwardExecutePath,
-                Arguments = $"playtime --biz {biz} --pid {process.Id}",
-                CreateNoWindow = true,
-            });
-            _logger.LogInformation("Start process to log play time: GameBiz {biz}, Pid {pid}, ProcessId {processId}", biz, pid, p?.Id);
+            StartProcessToLog(biz, name, pid);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Start process to log play time: GameBiz {biz}, Pid {pid}", gameId.GameBiz, pid);
         }
+    }
+
+
+    /// <summary>
+    /// 启动进程记录游戏时间
+    /// </summary>
+    /// <param name="gameBiz"></param>
+    /// <param name="pid"></param>
+    public void StartProcessToLog(GameBiz gameBiz, int pid)
+    {
+        try
+        {
+            EnsureHypergryphGameBizPlayTimeSupported(gameBiz);
+            string name = GetGameExeNameWithoutExtension(gameBiz);
+            StartProcessToLog(gameBiz, name, pid);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Start process to log play time: GameBiz {biz}, Pid {pid}", gameBiz, pid);
+        }
+    }
+
+
+    private void StartProcessToLog(GameBiz biz, string name, int pid)
+    {
+        Process process = Process.GetProcessById(pid);
+        if (process.ProcessName != name)
+        {
+            _logger.LogWarning("Game process ({biz}, {gamePid}) is not the expected process ({name})", biz, pid, process.ProcessName);
+            return;
+        }
+        var instance = App.FindInstanceForKey($"playtime_{pid}");
+        if (instance != null)
+        {
+            _logger.LogWarning("Game process ({biz}, {gamePid}) has been recorded by process ({playtimePid})", biz, pid, instance.ProcessId);
+            return;
+        }
+
+        Process? p = Process.Start(new ProcessStartInfo
+        {
+            FileName = AppConfig.StarwardExecutePath,
+            Arguments = $"playtime --biz {biz} --pid {process.Id}",
+            CreateNoWindow = true,
+        });
+        _logger.LogInformation("Start process to log play time: GameBiz {biz}, Pid {pid}, ProcessId {processId}", biz, pid, p?.Id);
     }
 
 
@@ -507,6 +630,7 @@ internal class PlayTimeService
     /// <returns></returns>
     public async Task<string> GetGameExeNameWithoutExtensionAsync(GameId gameId)
     {
+        EnsureHoYoPlayGame(gameId);
         string? name = GameLauncherService.GetGameExeName(gameId.GameBiz);
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -514,6 +638,13 @@ internal class PlayTimeService
             name = config?.ExeFileName;
         }
         return name?.Replace(".exe", "") ?? throw new ArgumentOutOfRangeException($"Unknown game ({gameId.Id}, {gameId.GameBiz}).");
+    }
+
+
+    private static string GetGameExeNameWithoutExtension(GameBiz gameBiz)
+    {
+        string? name = GameLauncherService.GetGameExeName(gameBiz);
+        return name?.Replace(".exe", "") ?? throw new ArgumentOutOfRangeException($"Unknown game ({gameBiz}).");
     }
 
 

@@ -8,6 +8,7 @@ using Microsoft.UI;
 using Starward.Codec.ICC;
 using Starward.Core;
 using Starward.Features.Codec;
+using Starward.Features.GameLauncher;
 using Starward.Features.GameSetting;
 using Starward.Features.Overlay;
 using Starward.Helpers;
@@ -308,15 +309,16 @@ internal class ScreenCaptureService
     {
         return await Task.Run(async () =>
         {
+            string folderName = GetScreenshotFolderName(runningGame);
             string screenshotFolder;
             string? targetFolder = AppConfig.ScreenshotFolder;
             if (Directory.Exists(targetFolder))
             {
-                screenshotFolder = Path.GetFullPath(Path.Join(targetFolder, runningGame.Process.ProcessName));
+                screenshotFolder = Path.GetFullPath(Path.Join(targetFolder, folderName));
             }
             else
             {
-                screenshotFolder = Path.GetFullPath(Path.Join(AppConfig.UserDataFolder, "Screenshots", runningGame.Process.ProcessName));
+                screenshotFolder = Path.GetFullPath(Path.Join(AppConfig.UserDataFolder, "Screenshots", folderName));
             }
             Directory.CreateDirectory(screenshotFolder);
 
@@ -327,7 +329,7 @@ internal class ScreenCaptureService
                 (false, _) => "png",
                 (true, _) => "avif",
             };
-            string fileName = $"{runningGame.Process.ProcessName}_{captureItem.FrameTime:yyyyMMdd_HHmmssff}.{extension}";
+            string fileName = $"{folderName}_{captureItem.FrameTime:yyyyMMdd_HHmmssff}.{extension}";
             string filePath = Path.Combine(screenshotFolder, fileName);
             byte[] xmpData = BuildXMPMetadata(captureItem.FrameTime);
 
@@ -376,6 +378,12 @@ internal class ScreenCaptureService
             await ms.CopyToAsync(fs).ConfigureAwait(false);
             return filePath;
         });
+    }
+
+
+    private static string GetScreenshotFolderName(RunningGame runningGame)
+    {
+        return ScreenshotFolderResolver.GetBackupFolderName(runningGame.GameBiz, GameLauncherService.GetGameExeName(runningGame.GameBiz));
     }
 
 

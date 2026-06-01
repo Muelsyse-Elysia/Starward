@@ -133,6 +133,10 @@ internal partial class ArknightsGachaService : GachaLogService
     public async Task<long> GetGachaLogByAccountCenterAsync(ArknightsGachaCredentials credentials, bool _, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credentials);
+        if (!SupportsAccountCenterSync(credentials.GameBiz))
+        {
+            throw new NotSupportedException($"Account Center gacha sync is not verified for {credentials.GameBiz}.");
+        }
         if (credentials.Uid <= 0)
         {
             throw new ArgumentException("Uid cannot be 0.", nameof(credentials));

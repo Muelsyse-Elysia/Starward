@@ -13,6 +13,10 @@ public class CloudGameService
 
     public static Process? GetCloudGameProcess(GameId gameId)
     {
+        if (!GameId.IsSupportedHoYoPlayGameId(gameId))
+        {
+            return null;
+        }
         string? exeName = gameId.GameBiz.Value switch
         {
             GameBiz.hk4e_cn => "Genshin Impact Cloud Game",

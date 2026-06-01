@@ -3,7 +3,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Starward.Core;
 using Starward.Core.GameRecord;
+using Starward.Features;
 using Starward.Frameworks;
 using Windows.Graphics;
 
@@ -54,7 +56,35 @@ public sealed partial class BattleChronicleWindow : WindowEx
 
 
 
-    public GameRecordRole? CurrentRole { get; set => SetProperty(ref field, value); }
+    public GameRecordRole? CurrentRole
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(CurrentRoleGameBiz));
+            }
+        }
+    }
+
+
+    public GameBiz CurrentRoleGameBiz => new(CurrentRole?.GameBiz);
+
+
+    private bool IsGameRecordWindowSupported => CurrentRole is not null
+        && GameFeatureConfig.FromGameBiz(CurrentRoleGameBiz).SupportedPages.Contains(nameof(GameRecordPage));
+
+
+    private bool EnsureGameRecordWindowSupported()
+    {
+        if (IsGameRecordWindowSupported)
+        {
+            return true;
+        }
+        Close();
+        return false;
+    }
 
 
 
@@ -62,6 +92,10 @@ public sealed partial class BattleChronicleWindow : WindowEx
     private void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
         RootGrid.Loaded -= RootGrid_Loaded;
+        if (!EnsureGameRecordWindowSupported())
+        {
+            return;
+        }
         _ = bbsWebBridge.LoadPageAsync();
     }
 

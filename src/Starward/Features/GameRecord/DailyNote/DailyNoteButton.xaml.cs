@@ -42,6 +42,10 @@ public sealed partial class DailyNoteButton : UserControl
         {
             if (SetProperty(ref field, value))
             {
+                if (!IsDailyNoteSupported)
+                {
+                    ClearDailyNoteState();
+                }
                 OnPropertyChanged(nameof(IsBH3Enabled));
                 OnPropertyChanged(nameof(IsGenshinEnabled));
                 OnPropertyChanged(nameof(IsStarRailEnabled));
@@ -49,6 +53,11 @@ public sealed partial class DailyNoteButton : UserControl
             }
         }
     }
+
+
+    private bool IsDailyNoteSupported => CurrentGameId is not null
+        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+        && GameFeatureConfig.FromGameId(CurrentGameId).SupportDailyNote;
 
 
 
@@ -80,12 +89,9 @@ public sealed partial class DailyNoteButton : UserControl
 
     private void Button_DailyNote_Loaded(object sender, RoutedEventArgs e)
     {
-        if (CurrentGameId is null)
+        if (!IsDailyNoteSupported)
         {
-            return;
-        }
-        if (!GameFeatureConfig.FromGameId(CurrentGameId).SupportDailyNote)
-        {
+            ClearDailyNoteState();
             return;
         }
         RefreshDailyNoteCommand.Execute(false);
@@ -95,11 +101,20 @@ public sealed partial class DailyNoteButton : UserControl
 
     private void Button_DailyNote_Unloaded(object sender, RoutedEventArgs e)
     {
+        ClearDailyNoteState();
+    }
+
+
+
+    private void ClearDailyNoteState()
+    {
         GameRecordRole = null;
         BH3DailyNote = null!;
         GenshinDailyNote = null!;
         StarRailDailyNote = null!;
         ZZZDailyNote = null!;
+        ErrorMessage = null;
+        this.Visibility = Visibility.Collapsed;
     }
 
 
@@ -109,15 +124,17 @@ public sealed partial class DailyNoteButton : UserControl
     {
         try
         {
-            if (CurrentGameId is null)
+            GameId? currentGameId = CurrentGameId;
+            if (!IsDailyNoteSupported)
             {
+                ClearDailyNoteState();
                 return;
             }
             if (!forceUpdate.HasValue)
             {
                 forceUpdate = true;
             }
-            GameBiz gameBiz = CurrentGameId.GameBiz;
+            GameBiz gameBiz = currentGameId!.GameBiz;
             if (gameBiz.Server is "bilibili")
             {
                 gameBiz = $"{gameBiz.Game}_cn";
@@ -128,7 +145,7 @@ public sealed partial class DailyNoteButton : UserControl
             {
                 this.Visibility = Visibility.Visible;
                 ErrorMessage = null;
-                await _gameRecordService.UpdateDeviceFpAsync();
+                await _gameRecordService.UpdateDeviceFpAsync(gameBiz);
                 if (IsBH3Enabled)
                 {
                     BH3DailyNote = await _gameRecordService.GetBH3DailyNoteAsync(GameRecordRole, forceUpdate.Value);

@@ -142,6 +142,11 @@ public sealed partial class GameNoticeWindow : WindowEx
     {
         try
         {
+            if (!GameFeatureConfig.FromGameBiz(CurrentGameBiz).InGameNoticesWindow)
+            {
+                Close();
+                return;
+            }
             string lang = CultureInfo.CurrentUICulture.Name;
             string url = _gameNoticeService.GetGameNoticeUrl(CurrentGameBiz);
             try

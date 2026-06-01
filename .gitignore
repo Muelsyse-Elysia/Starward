@@ -10,6 +10,9 @@
 *.userosscache
 *.sln.docstates
 
+# Local tool indexes
+.ace-tool/index.json
+
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
 

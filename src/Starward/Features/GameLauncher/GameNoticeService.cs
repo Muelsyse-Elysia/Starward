@@ -38,6 +38,10 @@ internal class GameNoticeService
 
     public string GetGameNoticeUrl(GameBiz biz)
     {
+        if (!GameFeatureConfig.FromGameBiz(biz).InGameNoticesWindow)
+        {
+            return "";
+        }
         long uid = GetLastUid(biz);
         return GameNoticeClient.GetGameNoticeUrl(biz, uid, CultureInfo.CurrentUICulture.Name);
     }
@@ -47,6 +51,10 @@ internal class GameNoticeService
 
     public async Task<bool> IsNoticeAlertAsync(GameBiz gameBiz, CancellationToken cancellationToken = default)
     {
+        if (!GameFeatureConfig.FromGameBiz(gameBiz).InGameNoticesWindow)
+        {
+            return false;
+        }
         long uid = GetLastUid(gameBiz);
         if (uid is 0)
         {

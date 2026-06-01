@@ -36,18 +36,29 @@ public class GameAuthLoginService
 
 
 
-    public async Task<long?> GetHyperionAidAsync(CancellationToken cancellationToken = default)
+    public async Task<long?> GetHyperionAidAsync(GameId gameId, CancellationToken cancellationToken = default)
+    {
+        if (!IsGameAuthLoginSupported(gameId))
+        {
+            return null;
+        }
+        return await EnsureHyperionAidAsync(gameId, cancellationToken);
+    }
+
+
+
+    private async Task<long?> EnsureHyperionAidAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
         if (!hyperionAid.HasValue)
         {
-            await VerifyStokenAsync(cancellationToken);
+            await VerifyStokenAsync(gameId, cancellationToken);
         }
         return hyperionAid;
     }
 
 
 
-    public async Task VerifyStokenAsync(CancellationToken cancellationToken = default)
+    private async Task VerifyStokenAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(AppConfig.stoken) || string.IsNullOrWhiteSpace(AppConfig.mid))
         {
@@ -71,7 +82,7 @@ public class GameAuthLoginService
         request.Headers.Add("x-rpc-app_id", "ddxf5dufpuyo");
         request.Headers.Add("x-rpc-client_type", "3");
         request.Headers.Add("x-rpc-game_biz", "hyp_cn");
-        await AppConfig.GetService<GameRecordService>().UpdateDeviceFpAsync(false, cancellationToken);
+        await AppConfig.GetService<GameRecordService>().UpdateDeviceFpAsync(gameId.GameBiz, cancellationToken: cancellationToken);
         request.Headers.Add("x-rpc-device_fp", AppConfig.HyperionDeviceFp);
         var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -90,16 +101,26 @@ public class GameAuthLoginService
 
 
 
+    private static bool IsGameAuthLoginSupported(GameId gameId)
+    {
+        ArgumentNullException.ThrowIfNull(gameId);
+        return GameId.IsSupportedHoYoPlayGameId(gameId)
+            && gameId.GameBiz.Server is "cn"
+            && GameFeatureConfig.FromGameId(gameId).SupportGameAccountSwitcher;
+    }
+
+
+
     public async Task<string?> CreateAuthTicketByGameBiz(GameId gameId)
     {
         try
         {
-            if (gameId.GameBiz.Server is not "cn")
+            if (!IsGameAuthLoginSupported(gameId))
             {
                 return null;
             }
             CancellationToken cancellationToken = new CancellationTokenSource(TimeSpan.FromSeconds(3)).Token;
-            long? aid = await GetHyperionAidAsync(cancellationToken);
+            long? aid = await EnsureHyperionAidAsync(gameId, cancellationToken);
             if (!hyperionAid.HasValue)
             {
                 return null;
@@ -119,7 +140,7 @@ public class GameAuthLoginService
             request.Headers.Add("x-rpc-app_id", "ddxf5dufpuyo");
             request.Headers.Add("x-rpc-client_type", "3");
             request.Headers.Add("x-rpc-game_biz", "hyp_cn");
-            await AppConfig.GetService<GameRecordService>().UpdateDeviceFpAsync(false, cancellationToken);
+            await AppConfig.GetService<GameRecordService>().UpdateDeviceFpAsync(gameId.GameBiz, cancellationToken: cancellationToken);
             request.Headers.Add("x-rpc-device_fp", AppConfig.HyperionDeviceFp);
             var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             response.EnsureSuccessStatusCode();

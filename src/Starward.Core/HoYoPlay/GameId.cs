@@ -46,6 +46,45 @@ public class GameId : IEquatable<GameId>
     }
 
 
+    public static bool IsSupportedHoYoPlayGameId(GameId? gameId)
+    {
+        if (gameId is null)
+        {
+            return false;
+        }
+        GameId? expected = FromGameBiz(gameId.GameBiz);
+        if (expected is null)
+        {
+            return false;
+        }
+        if (gameId.Id == expected.Id)
+        {
+            return true;
+        }
+        return gameId.GameBiz == GameBiz.bh3_global && IsBH3GlobalGameServerId(gameId.Id);
+    }
+
+
+    public static GameId? NormalizeHoYoPlayGameId(GameId gameId)
+    {
+        if (IsSupportedHoYoPlayGameId(gameId))
+        {
+            return gameId;
+        }
+        return FromGameBiz(gameId.GameBiz);
+    }
+
+
+    public static bool IsBH3GlobalGameServerId(string id)
+    {
+        return id switch
+        {
+            "g0mMIvshDb" or "uxB4MC7nzC" or "bxPTXSET5t" or "wkE5P5WsIf" => true,
+            _ => false,
+        };
+    }
+
+
 
     public bool IsBilibiliServer()
     {

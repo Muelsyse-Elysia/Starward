@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Core.Hypergryph;
 using Starward.Features.HoYoPlay;
 using Starward.Features.ViewHost;
 using Starward.Helpers;
@@ -49,6 +50,13 @@ public sealed partial class GameBannerAndPost : UserControl
     public GameId? CurrentGameId { get; set; }
 
 
+    private GameId? CurrentHoYoPlayGameId => CurrentGameId is not null
+        && CurrentGameId.GameBiz == CurrentGameBiz
+        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+            ? CurrentGameId
+            : GameId.FromGameBiz(CurrentGameBiz);
+
+
 
     public GameBannerAndPost()
     {
@@ -81,9 +89,7 @@ public sealed partial class GameBannerAndPost : UserControl
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _bannerTimer.Stop();
         _bannerTimer.Tick -= _bannerTimer_Tick;
-        Banners = null;
-        PostGroups = null;
-        UpdatePostLayout();
+        ClearGameContentState();
     }
 
 
@@ -119,13 +125,12 @@ public sealed partial class GameBannerAndPost : UserControl
         // 没有设置取消，网络不好时可能会造成状态异常，懒得写了
         if (AppConfig.EnableBannerAndPost)
         {
-            ShowBannerAndPost = true;
             await UpdateGameContentAsync();
             await UpdateGameNoticeAlertAsync();
         }
         else
         {
-            ShowBannerAndPost = false;
+            ClearGameContentState();
         }
     }
 
@@ -195,15 +200,16 @@ public sealed partial class GameBannerAndPost : UserControl
         {
             if (!AppConfig.EnableBannerAndPost)
             {
-                ShowBannerAndPost = false;
+                ClearGameContentState();
                 return;
             }
-            if (CurrentGameId is not null)
+            GameId? gameId = CurrentHoYoPlayGameId;
+            if (gameId is not null)
             {
-                var content = await _hoYoPlayService.GetGameContentAsync(CurrentGameId);
+                var content = await _hoYoPlayService.GetGameContentAsync(gameId);
                 if (content is null)
                 {
-                    ShowBannerAndPost = false;
+                    ClearGameContentState();
                     return;
                 }
                 Banners = content.Banners;
@@ -214,7 +220,7 @@ public sealed partial class GameBannerAndPost : UserControl
                 GameLauncherFeedContent? content = await _hypergryphLauncherContentService.GetLauncherContentAsync(CurrentGameBiz);
                 if (content is null)
                 {
-                    ShowBannerAndPost = false;
+                    ClearGameContentState();
                     return;
                 }
                 Banners = content.Banners;
@@ -225,9 +231,20 @@ public sealed partial class GameBannerAndPost : UserControl
         }
         catch (Exception ex)
         {
-            ShowBannerAndPost = false;
+            ClearGameContentState();
             _logger.LogError(ex, "Get game launcher content ({CurrentGameBiz}, {CurrentGameId})", CurrentGameBiz, CurrentGameId);
         }
+    }
+
+
+    private void ClearGameContentState()
+    {
+        Banners = null;
+        PostGroups = null;
+        IsGameNoticesAlert = false;
+        UpdatePostLayout();
+        ShowBannerAndPost = false;
+        Button_InGameNotices.Visibility = Visibility.Collapsed;
     }
 
 
@@ -258,15 +275,16 @@ public sealed partial class GameBannerAndPost : UserControl
     {
         try
         {
-            if (CurrentGameId is null)
+            GameId? gameId = CurrentHoYoPlayGameId;
+            if (gameId is null)
             {
                 IsGameNoticesAlert = false;
-                Button_InGameNotices.Visibility = CurrentGameBiz.Value is GameBiz.arknights_cn && HasPostGroups
+                Button_InGameNotices.Visibility = HypergryphGameRegistry.HasCapability(CurrentGameBiz, HypergryphGameCapabilityKind.AnnouncementWindow) && HasPostGroups
                     ? Visibility.Visible
                     : Visibility.Collapsed;
                 return;
             }
-            if (GameFeatureConfig.FromGameId(CurrentGameId).InGameNoticesWindow)
+            if (GameFeatureConfig.FromGameId(gameId).InGameNoticesWindow)
             {
                 Button_InGameNotices.Visibility = Visibility.Visible;
             }
@@ -281,7 +299,7 @@ public sealed partial class GameBannerAndPost : UserControl
             }
             else
             {
-                IsGameNoticesAlert = await _gameNoticeService.IsNoticeAlertAsync(CurrentGameId.GameBiz);
+                IsGameNoticesAlert = await _gameNoticeService.IsNoticeAlertAsync(gameId.GameBiz);
             }
         }
         catch (Exception ex)
@@ -311,9 +329,13 @@ public sealed partial class GameBannerAndPost : UserControl
     {
         try
         {
-            if (sender is FrameworkElement fe && fe.DataContext is GameBanner banner && Uri.TryCreate(banner.Image.Link, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https")
+            if (sender is FrameworkElement fe && fe.DataContext is GameBanner banner && Uri.TryCreate(banner.Image.Link, UriKind.Absolute, out Uri? uri))
             {
-                await Launcher.LaunchUriAsync(uri);
+                if ((CurrentHoYoPlayGameId is not null && uri.Scheme is ("http" or "https"))
+                    || HypergryphLauncherContentService.IsAllowedPublicNavigationUri(uri))
+                {
+                    await Launcher.LaunchUriAsync(uri);
+                }
             }
         }
         catch { }
@@ -382,20 +404,25 @@ public sealed partial class GameBannerAndPost : UserControl
     {
         try
         {
-            if (CurrentGameId is null)
+            GameId? gameId = CurrentHoYoPlayGameId;
+            if (gameId is null)
             {
-                if (CurrentGameBiz.Value is GameBiz.arknights_cn && HasPostGroups)
+                if (HypergryphGameRegistry.HasCapability(CurrentGameBiz, HypergryphGameCapabilityKind.AnnouncementWindow) && HasPostGroups)
                 {
-                    new ArknightsAnnouncementWindow
+                    new ArknightsAnnouncementWindow(CurrentGameBiz)
                     {
                         ParentWindowHandle = (nint)this.XamlRoot.ContentIslandEnvironment.AppWindowId.Value
                     }.Activate();
                 }
                 return;
             }
+            if (!GameFeatureConfig.FromGameId(gameId).InGameNoticesWindow)
+            {
+                return;
+            }
             new GameNoticeWindow
             {
-                CurrentGameBiz = CurrentGameId.GameBiz,
+                CurrentGameBiz = gameId.GameBiz,
                 ParentWindowHandle = (nint)this.XamlRoot.ContentIslandEnvironment.AppWindowId.Value
             }.Activate();
         }

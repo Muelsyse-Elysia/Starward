@@ -47,8 +47,8 @@ public abstract partial class PageBase : Page
     {
         if (e.Parameter is GameId id)
         {
-            CurrentGameId = id;
             CurrentGameBiz = id.GameBiz;
+            CurrentGameId = GameId.NormalizeHoYoPlayGameId(id);
         }
         else if (e.Parameter is GameBiz biz)
         {

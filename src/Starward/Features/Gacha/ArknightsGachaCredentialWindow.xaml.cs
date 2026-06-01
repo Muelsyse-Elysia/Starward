@@ -73,7 +73,7 @@ public sealed partial class ArknightsGachaCredentialWindow : WindowEx
                 : CoreWebView2PreferredColorScheme.Light;
             if (!ArknightsGachaService.SupportsAccountCenterSync(GameBiz))
             {
-                TextBlock_Status.Text = "当前游戏暂未验证官方在线同步接口。";
+                TextBlock_Status.Text = Lang.ArknightsGachaCredentialWindow_OnlineSyncNotVerified;
                 ProgressRing_Capturing.IsActive = false;
                 return;
             }
@@ -118,6 +118,10 @@ public sealed partial class ArknightsGachaCredentialWindow : WindowEx
     private static bool TryGetCredentials(CoreWebView2WebResourceRequestedEventArgs args, GameBiz gameBiz, out ArknightsGachaCredentials credentials)
     {
         credentials = null!;
+        if (!ArknightsGachaService.SupportsAccountCenterSync(gameBiz))
+        {
+            return false;
+        }
         if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri))
         {
             return false;

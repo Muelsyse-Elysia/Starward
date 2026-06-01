@@ -2,13 +2,16 @@
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Core.Gacha.Genshin;
 using Starward.Features.GameLauncher;
+using Starward.Features.ViewHost;
 using Starward.Frameworks;
 using Starward.Helpers;
 using System;
@@ -47,8 +50,62 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     public partial long? SelectUid { get; set; }
     partial void OnSelectUidChanged(long? value)
     {
-        AppConfig.SetLastUidInGachaLogPage("hk4eugc", value ?? 0);
+        if (!isClearingUnsupportedGenshinBeyondGachaState)
+        {
+            AppConfig.SetLastUidInGachaLogPage("hk4eugc", value ?? 0);
+        }
         UpdateGachaTypeStats(value);
+    }
+
+
+
+    private bool isClearingUnsupportedGenshinBeyondGachaState;
+
+
+    private bool IsGenshinBeyondGachaPageSupported => GameFeatureConfig.FromGameBiz(CurrentGameBiz).SupportedPages.Contains(nameof(GenshinBeyondGachaPage));
+
+
+    private bool EnsureGenshinBeyondGachaPageSupported(bool navigateBack = false)
+    {
+        if (IsGenshinBeyondGachaPageSupported)
+        {
+            return true;
+        }
+        ClearUnsupportedGenshinBeyondGachaState();
+        if (navigateBack)
+        {
+            WeakReferenceMessenger.Default.Send(new MainViewNavigateMessage(typeof(GameLauncherPage)));
+        }
+        return false;
+    }
+
+
+    private void ClearUnsupportedGenshinBeyondGachaState()
+    {
+        if (isClearingUnsupportedGenshinBeyondGachaState)
+        {
+            return;
+        }
+        isClearingUnsupportedGenshinBeyondGachaState = true;
+        try
+        {
+            SelectUid = null;
+            UidList = [];
+            GachaStatsType1000 = null;
+            GachaStatsType2000 = null;
+            GachaItemStats = null;
+        }
+        finally
+        {
+            isClearingUnsupportedGenshinBeyondGachaState = false;
+        }
+    }
+
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        EnsureGenshinBeyondGachaPageSupported(navigateBack: true);
     }
 
 
@@ -56,6 +113,10 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
 
     protected override async void OnLoaded()
     {
+        if (!EnsureGenshinBeyondGachaPageSupported(navigateBack: true))
+        {
+            return;
+        }
         await Task.Delay(16);
         Initialize();
         await UpdateGachaInfoAsync();
@@ -76,6 +137,10 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     {
         try
         {
+            if (!EnsureGenshinBeyondGachaPageSupported())
+            {
+                return;
+            }
             SelectUid = null;
             UidList = new(_gachaLogService.GetUids());
             var lastUid = AppConfig.GetLastUidInGachaLogPage("hk4eugc");
@@ -145,6 +210,10 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     {
         try
         {
+            if (!EnsureGenshinBeyondGachaPageSupported())
+            {
+                return;
+            }
             await _gachaLogService.UpdateGachaInfoAsync();
         }
         catch (Exception ex)
@@ -160,6 +229,10 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     {
         try
         {
+            if (!EnsureGenshinBeyondGachaPageSupported(navigateBack: true))
+            {
+                return;
+            }
             string? url = null;
             if (param is "cache")
             {
@@ -177,7 +250,7 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
             }
             else
             {
-                var path = GameLauncherService.GetGameInstallPath(CurrentGameId);
+                var path = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
                 if (!Directory.Exists(path))
                 {
                     // 游戏未安装
@@ -220,6 +293,10 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     {
         try
         {
+            if (!EnsureGenshinBeyondGachaPageSupported(navigateBack: true))
+            {
+                return;
+            }
             var uid = await _gachaLogService.GetUidFromGachaLogUrl(url);
             var cancelSource = new CancellationTokenSource();
             var button = new Button
@@ -301,6 +378,10 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     {
         try
         {
+            if (!EnsureGenshinBeyondGachaPageSupported(navigateBack: true))
+            {
+                return;
+            }
             var textbox = new TextBox();
             var dialog = new ContentDialog
             {
@@ -352,6 +433,10 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     {
         try
         {
+            if (!EnsureGenshinBeyondGachaPageSupported())
+            {
+                return;
+            }
             if (SelectUid is null or 0)
             {
                 return;
@@ -378,7 +463,11 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     {
         try
         {
-            var installPath = GameLauncherService.GetGameInstallPath(CurrentGameId);
+            if (!EnsureGenshinBeyondGachaPageSupported(navigateBack: true))
+            {
+                return;
+            }
+            var installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
             if (Directory.Exists(installPath))
             {
                 var path = GenshinBeyondGachaClient.GetGachaCacheFilePath(CurrentGameBiz, installPath);
@@ -406,7 +495,11 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
     {
         try
         {
-            var installPath = GameLauncherService.GetGameInstallPath(CurrentGameId);
+            if (!EnsureGenshinBeyondGachaPageSupported())
+            {
+                return false;
+            }
+            var installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
             if (Directory.Exists(installPath))
             {
                 var path = GenshinBeyondGachaClient.GetGachaCacheFilePath(CurrentGameBiz, installPath);

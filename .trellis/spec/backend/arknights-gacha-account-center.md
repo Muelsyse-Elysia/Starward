@@ -845,6 +845,21 @@ passport-api.mihoyo.com/account/ma-cn-verifier/app/createAuthTicketByGameBiz
 x-rpc-device_fp
 ```
 
+Current guarded auth-login service shape:
+
+```csharp
+public Task<long?> GameAuthLoginService.GetHyperionAidAsync(GameId gameId, CancellationToken cancellationToken = default);
+public Task<string?> GameAuthLoginService.CreateAuthTicketByGameBiz(GameId gameId);
+public Task GameRecordService.UpdateDeviceFpAsync(GameBiz gameBiz, bool forceUpdate = false, CancellationToken cancellationToken = default);
+public Task<GameRecordUser> GameRecordService.AddRecordUserAsync(GameBiz gameBiz, string cookie, CancellationToken cancellationToken = default);
+public List<GameRecordUser> GameRecordService.GetRecordUsers(GameBiz gameBiz);
+public Task<List<GameRecordRole>> GameRecordService.AddGameRolesAsync(GameBiz gameBiz, string cookie, CancellationToken cancellationToken = default);
+public Task GameRecordService.RefreshAllGameRolesInfoAsync(GameBiz gameBiz);
+
+private Task<long?> GameAuthLoginService.EnsureHyperionAidAsync(GameId gameId, CancellationToken cancellationToken = default);
+private Task GameAuthLoginService.VerifyStokenAsync(GameId gameId, CancellationToken cancellationToken = default);
+```
+
 HoYo account switching is tied to HoYo Unity registry values:
 
 ```text
@@ -871,6 +886,10 @@ Cookie
 - Persist only the current verified Arknights UID and official gacha/history data described in this spec. Do not persist Account Center token, role token, Cookie, device secret, launcher token, private signature, or captured WebView headers.
 - Do not treat Account Center gacha credentials as game login credentials, role-management credentials, auth-ticket credentials, battle-record credentials, daily-note credentials, or SelfQuery credentials.
 - Do not reuse HoYo `stoken`, `mid`, `device_fp`, `DS`, `x-rpc-*`, `GameRecordRole.Cookie`, Miyoushe, HoYoLAB, or SelfQuery URL flows for Arknights.
+- HoYo auth-login public service entry points must require a `GameId` and re-check `GameFeatureConfig.FromGameId(gameId).SupportGameAccountSwitcher` plus CN server scope before calling stoken verification, device-fingerprint refresh, or auth-ticket HTTP.
+- HoYo device-fingerprint refresh must require a `GameBiz` and re-check `GameFeatureConfig.FromGameBiz(gameBiz).SupportedPages.Contains(nameof(GameRecordPage))` before refreshing or persisting `HyperionDeviceFp`.
+- HoYo game-record user and role refresh entry points that accept a raw Cookie must require a `GameBiz` and re-check `GameFeatureConfig.FromGameBiz(gameBiz).SupportedPages.Contains(nameof(GameRecordPage))` before calling `GetGameRecordUserAsync(...)`, `GetAllGameRolesAsync(...)`, or reading persisted HoYo account cookies.
+- HoYo stoken verification helpers without a `GameId`, and device-fingerprint / game-record user / role refresh helpers without a `GameBiz`, must stay private or removed. Do not expose a public `VerifyStokenAsync()`, parameterless public `GetHyperionAidAsync()`, parameterless public `UpdateDeviceFpAsync()`, public `AddRecordUserAsync(string cookie)`, public `AddGameRolesAsync(string cookie)`, public `GetRecordUsers()`, or public `RefreshAllGameRolesInfoAsync()` that a Hypergryph page or future command could call directly.
 - Do not reuse HoYo account switching registry bytes, Unity registry keys, or `GameAccount` opaque account blobs for Arknights.
 - Keep `GameFeatureConfig.arknights_cn` without `SupportGameAccountSwitcher`, `SupportDailyNote`, `GameRecordPage`, and `SelfQueryPage` until separate official Hypergryph contracts are proven.
 - Account Center role/UID discovery is a separate research candidate only if it can use official non-sensitive role/profile data without credential persistence.
@@ -881,6 +900,10 @@ Cookie
 | Condition | Behavior |
 | --- | --- |
 | Existing HoYo auth-ticket code is available | Do not call it for Arknights. |
+| `GameAuthLoginService` receives a forged Hypergryph `GameId` | Return `null` before stoken verification, device-fingerprint refresh, or HoYo auth HTTP. |
+| Caller wants only Hyperion AID / stoken verification | Require a supported HoYo `GameId`; do not expose parameterless public verification. |
+| Caller wants only HoYo device-fingerprint refresh | Require a supported HoYo game-record `GameBiz`; reject Hypergryph values before HoYo device-fingerprint HTTP or config writes. |
+| Caller wants only HoYo game-record user/role refresh from a Cookie | Require a supported HoYo game-record `GameBiz`; reject Hypergryph values before HoYo account HTTP or persisted-cookie reads. |
 | Existing HoYo account switcher can read/write registry bytes | Do not expose it for Arknights. |
 | Account Center gacha WebView captures tokens | Use them only for the current gacha sync request; do not persist or generalize them. |
 | Feature needs token/Cookie/device secret persistence | Treat as unsupported until a separate approved security design exists. |
@@ -891,6 +914,10 @@ Cookie
 
 - Good: Arknights gacha sync captures Account Center headers, syncs records, and persists only UID plus official gacha records.
 - Good: `GameLauncherPage` does not show the HoYo account switcher or auth-ticket toggle for `arknights_cn`.
+- Good: `GameAuthLoginButton` calls `GetHyperionAidAsync(CurrentGameId)` only after confirming `CurrentGameId` is a supported CN HoYo account-switcher target.
+- Good: `GameAuthLoginService.CreateAuthTicketByGameBiz(fakeHypergryphGameId)` and `GetHyperionAidAsync(fakeHypergryphGameId)` return `null` before HoYo auth HTTP.
+- Good: `GameRecordService.UpdateDeviceFpAsync(GameBiz.arknights_cn)` throws unsupported before HoYo device-fingerprint HTTP or `AppConfig.HyperionDeviceFp` writes.
+- Good: `GameRecordService.AddRecordUserAsync(GameBiz.arknights_cn, cookie)`, `AddGameRolesAsync(GameBiz.arknights_cn, cookie)`, `GetRecordUsers(GameBiz.arknights_cn)`, and `RefreshAllGameRolesInfoAsync(GameBiz.arknights_cn)` throw unsupported before HoYo account HTTP or cookie-backed database reads.
 - Good: future role/UID research records only non-sensitive role identity evidence and keeps credentials transient.
 - Bad: storing Account Center `x-account-token`, `x-role-token`, or Cookie in config, SQLite, logs, exports, screenshots, or task artifacts.
 - Bad: using HoYo `createAuthTicketByGameBiz` or `stoken/mid` logic for Arknights.
@@ -904,6 +931,9 @@ Only after future code is added, assert:
 - Capability tests keep Arknights account switching, auth-ticket login, daily note, battle record, and SelfQuery disabled unless a separate verified Hypergryph contract exists.
 - Security review checks that `x-account-token`, `x-role-token`, `Cookie`, device secret, and launcher token values are not persisted or logged.
 - Routing tests prove Arknights does not call `GameAuthLoginService`, `GameAccountService.ChangeGameAccount`, HoYo `GameRecordClient`, or `SelfQueryClient`.
+- Direct service-call tests prove forged Hypergryph `GameId` values cannot make `GameAuthLoginService` verify stoken, refresh HoYo device fingerprint, or create auth tickets.
+- Direct service-call tests prove Hypergryph `GameBiz` values cannot make `GameRecordService.UpdateDeviceFpAsync(...)` refresh or persist HoYo device fingerprints.
+- Direct service-call tests prove Hypergryph `GameBiz` values cannot make `GameRecordService.AddRecordUserAsync(...)`, `AddGameRolesAsync(...)`, `GetRecordUsers(...)`, or `RefreshAllGameRolesInfoAsync(...)` call HoYo account APIs or read persisted HoYo account cookies.
 - Manual WebView validation proves Account Center gacha credentials are unsubscribed and discarded after sync capture.
 
 ### 7. Wrong vs Correct
@@ -911,16 +941,26 @@ Only after future code is added, assert:
 #### Wrong
 
 ```csharp
-string? ticket = await gameAuthLoginService.CreateAuthTicketByGameBiz(hoyoGameId);
+long? aid = await gameAuthLoginService.GetHyperionAidAsync();
+string? ticket = await gameAuthLoginService.CreateAuthTicketByGameBiz(fakeArknightsGameId);
+await gameRecordService.UpdateDeviceFpAsync();
+await gameRecordService.AddRecordUserAsync(cookie);
+await gameRecordService.AddGameRolesAsync(cookie);
 ```
 
 #### Correct
 
 ```csharp
-if (gameBiz == GameBiz.arknights_cn)
+if (!GameFeatureConfig.FromGameId(gameId).SupportGameAccountSwitcher || gameId.GameBiz.Server is not "cn")
 {
-    throw new NotSupportedException("Arknights game login is not supported.");
+    return null;
 }
+
+long? aid = await gameAuthLoginService.GetHyperionAidAsync(gameId, cancellationToken);
+string? ticket = await gameAuthLoginService.CreateAuthTicketByGameBiz(gameId);
+await gameRecordService.UpdateDeviceFpAsync(gameId.GameBiz, cancellationToken: cancellationToken);
+await gameRecordService.AddRecordUserAsync(gameId.GameBiz, cookie, cancellationToken);
+await gameRecordService.AddGameRolesAsync(gameId.GameBiz, cookie, cancellationToken);
 ```
 
 #### Wrong
@@ -1043,6 +1083,22 @@ GenshinQueryType / StarRailQueryType / ZZZQueryType
 GenshinQueryItem / StarRailQueryItem / ZZZQueryItem
 ```
 
+Current guarded SelfQuery service shape:
+
+```csharp
+public Task<SelfQueryUserInfo> SelfQueryService.InitializeAsync(string url, GameBiz gameBiz);
+public void SelfQueryService.EnsureInitialized(GameBiz gameBiz);
+public List<long> SelfQueryService.GetGenshinUids(GameBiz gameBiz);
+public List<long> SelfQueryService.GetStarRailUids(GameBiz gameBiz);
+public List<long> SelfQueryService.GetZZZUids(GameBiz gameBiz);
+public (long Add, long Sub) SelfQueryService.GetGenshinQueryItemsNumSum(GameBiz gameBiz, long uid, GenshinQueryType type);
+public (long Add, long Sub) SelfQueryService.GetStarRailQueryItemsNumSum(GameBiz gameBiz, long uid, StarRailQueryType type);
+public (long Add, long Sub) SelfQueryService.GetZZZQueryItemsNumSum(GameBiz gameBiz, long uid, ZZZQueryType type);
+public Task<(long Add, long Sub)> SelfQueryService.UpdateGenshinQueryItemsAsync(GameBiz gameBiz, GenshinQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default);
+public Task<(long Add, long Sub)> SelfQueryService.UpdateStarRailQueryItemsAsync(GameBiz gameBiz, StarRailQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default);
+public Task<(long Add, long Sub)> SelfQueryService.UpdateZZZQueryItemsAsync(GameBiz gameBiz, ZZZQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default);
+```
+
 Current accepted HoYo self-help URL/API roots are:
 
 ```text
@@ -1072,6 +1128,9 @@ The current public Account Center bundle `https://web.hycdn.cn/arknights/user/in
 - Keep `GameFeatureConfig.arknights_cn.SupportedPages` without `SelfQueryPage` until a separate official Hypergryph self-query contract is proven.
 - Do not treat Account Center `x-account-token`, `x-role-token`, `Cookie`, `/user/api/role/info`, or gacha inquiry endpoints as SelfQuery credentials.
 - Do not persist, log, export, or reuse Account Center credentials for account-history/background refresh.
+- HoYo SelfQuery public service entry points must require a `GameBiz` and re-check `GameFeatureConfig.FromGameBiz(gameBiz).SupportedPages.Contains(nameof(SelfQueryPage))` before HoYo URL initialization, HoYo query HTTP, or HoYo query table reads.
+- HoYo family-specific SelfQuery methods must also verify `gameBiz.ToGame()` matches the target family (`hk4e`, `hkrpg`, or `nap`) before reading or updating that family table.
+- Do not expose public parameterless SelfQuery state/read/update helpers such as `EnsureInitialized()`, `GetGenshinUids()`, `GetStarRailUids()`, `GetZZZUids()`, `Get*QueryItemsNumSum(uid, type)`, or `Update*QueryItemsAsync(type, ...)` that a Hypergryph page or command could call directly.
 - If a future official contract is found, implement it through a Hypergryph-specific provider/model/storage path; do not map it into HoYo query types or HoYo self-help tables.
 
 ### 4. Validation & Error Matrix
@@ -1079,6 +1138,9 @@ The current public Account Center bundle `https://web.hycdn.cn/arknights/user/in
 | Condition | Behavior |
 | --- | --- |
 | `arknights_cn` selected and no verified SelfQuery contract exists | Keep `SelfQueryPage` hidden/disabled. |
+| `SelfQueryService` receives a Hypergryph `GameBiz` | Throw unsupported before HoYo SelfQuery URL parsing, HTTP, or SQLite query-table reads. |
+| Caller wants only cached HoYo SelfQuery UIDs/stats | Require the current supported HoYo `GameBiz`; reject Hypergryph values before creating a DB connection. |
+| Caller wants to update HoYo SelfQuery items | Require the current supported HoYo `GameBiz`; reject Hypergryph values before `_selfQueryClient.EnsureInitialized()` or HoYo query HTTP. |
 | Account Center gacha credentials are captured | Use only for the current gacha sync request; do not start SelfQuery refresh. |
 | `/user/api/role/info` returns UID/name/channelId | Use only as current-session validation/display evidence. |
 | Account Center bundle exposes only role/inquiry/gift/privacy roots | Treat as no SelfQuery contract. |
@@ -1087,9 +1149,12 @@ The current public Account Center bundle `https://web.hycdn.cn/arknights/user/in
 ### 5. Good/Base/Bad Cases
 
 - Good: `MainView` hides and rejects `SelfQueryPage` for Arknights because the page is not in `SupportedPages`.
+- Good: `SelfQueryPage` re-checks `CurrentGameBiz` before navigation/load/input/update/delete paths and routes unsupported direct navigation back to the launcher page.
+- Good: `SelfQueryService.InitializeAsync(GameBiz.arknights_cn)`, `GetGenshinUids(GameBiz.arknights_cn)`, `GetGenshinQueryItemsNumSum(GameBiz.arknights_cn, ...)`, and `UpdateGenshinQueryItemsAsync(GameBiz.arknights_cn, ...)` throw unsupported before HoYo client or DB work.
 - Good: research records no-go status and keeps capability gates closed.
 - Bad: adding `nameof(SelfQueryPage)` to `arknights_cn` without a verified Hypergryph contract.
 - Bad: accepting an Arknights URL in `SelfQueryClient.InitializeAsync(...)` and replaying HoYo query code against it.
+- Bad: using a parameterless public SelfQuery helper to bypass the `SupportedPages` gate from a future Hypergryph page.
 - Bad: converting Account Center role identity or gacha credentials into HoYo self-help auth query state.
 
 ### 6. Tests Required
@@ -1098,6 +1163,8 @@ Only after future code is added, assert:
 
 - Capability tests keep `GameFeatureConfig.arknights_cn.SupportedPages` without `SelfQueryPage` unless a separate verified Hypergryph contract exists.
 - Routing tests prove Arknights does not call HoYo `SelfQueryClient`, `SelfQueryService`, or HoYo query table paths.
+- Source tests prove `SelfQueryPage` has a local `SupportedPages` guard and passes `CurrentGameBiz` into service calls.
+- Direct service-call tests prove Hypergryph `GameBiz` values cannot initialize HoYo SelfQuery, read cached HoYo UIDs/stats, or update HoYo query items.
 - Security review checks `x-account-token`, `x-role-token`, `Cookie`, WebView headers, launcher token, and device secrets are not logged, persisted, or used for background query refresh.
 
 ### 7. Wrong vs Correct
@@ -1107,15 +1174,21 @@ Only after future code is added, assert:
 ```csharp
 SupportedPages = [nameof(GameLauncherPage), nameof(SelfQueryPage)];
 SelfQueryUserInfo info = await _selfQueryService.InitializeAsync(arknightsUrl, GameBiz.arknights_cn);
+List<long> uids = _selfQueryService.GetGenshinUids();
+await _selfQueryService.UpdateGenshinQueryItemsAsync(type, progress, cancellationToken: token);
 ```
 
 #### Correct
 
 ```csharp
-if (gameBiz == GameBiz.arknights_cn)
+if (!GameFeatureConfig.FromGameBiz(gameBiz).SupportedPages.Contains(nameof(SelfQueryPage)))
 {
     throw new NotSupportedException("Arknights SelfQuery is not supported without a verified Hypergryph contract.");
 }
+
+SelfQueryUserInfo info = await _selfQueryService.InitializeAsync(hoyoUrl, gameBiz);
+List<long> uids = _selfQueryService.GetGenshinUids(gameBiz);
+await _selfQueryService.UpdateGenshinQueryItemsAsync(gameBiz, type, progress, cancellationToken: token);
 ```
 
 ## Scenario: Account Center Role / UID Discovery

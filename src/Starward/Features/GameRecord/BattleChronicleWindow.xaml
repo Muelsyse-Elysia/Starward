@@ -29,7 +29,7 @@
 
         <local:BBSWebBridge x:Name="bbsWebBridge"
                             Grid.Row="1"
-                            CurrentGameBiz="{x:Bind CurrentRole.GameBiz}"
+                            CurrentGameBiz="{x:Bind CurrentRoleGameBiz}"
                             GameRecordRole="{x:Bind CurrentRole}" />
 
     </Grid>

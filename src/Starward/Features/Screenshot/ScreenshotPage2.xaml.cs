@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
+using Starward.Core.HoYoPlay;
 using Starward.Features.GameLauncher;
 using Starward.Features.HoYoPlay;
 using Starward.Frameworks;
@@ -37,6 +38,13 @@ public sealed partial class ScreenshotPage2 : PageBase
     private readonly HoYoPlayService _hoyoplayService = AppConfig.GetService<HoYoPlayService>();
 
 
+    private GameId? CurrentHoYoPlayGameId => CurrentGameId is not null
+        && CurrentGameId.GameBiz == CurrentGameBiz
+        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+            ? CurrentGameId
+            : GameId.FromGameBiz(CurrentGameBiz);
+
+
 
 
     public ScreenshotPage2()
@@ -54,6 +62,8 @@ public sealed partial class ScreenshotPage2 : PageBase
             GameBiz.hkrpg => new BitmapImage(AppConfig.EmojiPom),
             GameBiz.bh3 => new BitmapImage(AppConfig.EmojiAI),
             GameBiz.nap => new BitmapImage(AppConfig.EmojiBangboo),
+            GameBiz.arknights => new BitmapImage(new Uri("ms-appx:///Assets/Image/icon_arknights.jpg")),
+            GameBiz.endfield => new BitmapImage(new Uri("ms-appx:///Assets/Image/icon_endfield.jpg")),
             _ => null,
         };
     }
@@ -220,24 +230,19 @@ public sealed partial class ScreenshotPage2 : PageBase
         try
         {
             string? backupFolder = null, screenshotFolder = null;
-            string? name = GameLauncherService.GetGameExeName(CurrentGameBiz)?.Replace(".exe", "");
-            string? relativePath = CurrentGameBiz.Game switch
+            string? name = ScreenshotFolderResolver.GetExecutableFolderName(GameLauncherService.GetGameExeName(CurrentGameBiz));
+            string? relativePath = ScreenshotFolderResolver.GetKnownInGameScreenshotRelativePath(CurrentGameBiz);
+            GameId? currentGameId = CurrentHoYoPlayGameId;
+            if ((name is null || relativePath is null) && currentGameId is not null)
             {
-                GameBiz.hk4e => "ScreenShot",
-                GameBiz.hkrpg => @"StarRail_Data\ScreenShots",
-                GameBiz.bh3 => @"ScreenShot",
-                GameBiz.nap => @"ScreenShot",
-                _ => null,
-            };
-            if ((name is null || relativePath is null) && CurrentGameId is not null)
-            {
-                var config = await _hoyoplayService.GetGameConfigAsync(CurrentGameId);
+                var config = await _hoyoplayService.GetGameConfigAsync(currentGameId);
                 if (config is not null)
                 {
-                    name ??= config.ExeFileName.Replace(".exe", "");
+                    name ??= ScreenshotFolderResolver.GetExecutableFolderName(config.ExeFileName);
                     relativePath ??= config.GameScreenshotDir;
                 }
             }
+            name ??= ScreenshotFolderResolver.GetFallbackFolderName(CurrentGameBiz);
             string? folder = AppConfig.ScreenshotFolder;
             if (!Directory.Exists(folder))
             {
@@ -451,7 +456,8 @@ public sealed partial class ScreenshotPage2 : PageBase
             var dialog = new ScreenshotFolderManageDialog
             {
                 Folders = _folders,
-                CurrentGameId = CurrentGameId,
+                CurrentGameBiz = CurrentGameBiz,
+                CurrentGameId = CurrentHoYoPlayGameId,
                 XamlRoot = this.XamlRoot,
             };
             await dialog.ShowAsync();

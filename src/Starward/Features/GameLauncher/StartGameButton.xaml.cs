@@ -62,6 +62,8 @@ public sealed partial class StartGameButton : UserControl
         GameState.StartGame => Lang.LauncherPage_StartGame,
         GameState.GameIsRunning => Lang.LauncherPage_GameIsRunning,
         GameState.InstallGame => Lang.LauncherPage_InstallGame,
+        GameState.LocateGame => Lang.InstallGameDialog_LocateGame,
+        GameState.ConfigureLaunch => Lang.StartGameButton_ConfigureLaunch,
         GameState.UpdateGame => Lang.LauncherPage_UpdateGame,
         GameState.UpdatePlugin => "Update Plugins",
         GameState.Installing => "",

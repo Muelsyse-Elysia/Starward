@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Starward.Core;
+using Starward.Features;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,14 +44,25 @@ public sealed partial class GameAccountSwitcher : UserControl
 
     private void GameAccountSwitcher_Unloaded(object sender, RoutedEventArgs e)
     {
-        SelectGameAccount = null;
-        GameAccountList = null!;
-        suggestionUids = null!;
+        ClearGameAccountState();
     }
 
 
 
-    public GameBiz CurrentGameBiz { get; set; }
+    public GameBiz CurrentGameBiz
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value) && !IsGameAccountSwitcherSupported)
+            {
+                ClearGameAccountState();
+            }
+        }
+    }
+
+
+    private bool IsGameAccountSwitcherSupported => GameFeatureConfig.FromGameBiz(CurrentGameBiz).SupportGameAccountSwitcher;
 
 
 
@@ -72,10 +84,32 @@ public sealed partial class GameAccountSwitcher : UserControl
     public bool CanChangeGameAccount { get; set => SetProperty(ref field, value); }
 
 
+    private void ClearGameAccountState()
+    {
+        SelectGameAccount = null;
+        GameAccountList = null!;
+        CanChangeGameAccount = false;
+        ClearGameAccountSuggestions();
+    }
+
+
+    private void ClearGameAccountSuggestions()
+    {
+        suggestionUids = null!;
+        AutoSuggestBox_Uid.ItemsSource = null;
+        AutoSuggestBox_Uid.IsSuggestionListOpen = false;
+    }
+
+
     public void UpdateGameAccount()
     {
         try
         {
+            if (!IsGameAccountSwitcherSupported)
+            {
+                ClearGameAccountState();
+                return;
+            }
             GameAccountList = _gameAccountService.GetGameAccounts(CurrentGameBiz);
             SelectGameAccount = GameAccountList.FirstOrDefault();
             CanChangeGameAccount = false;
@@ -92,6 +126,11 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         try
         {
+            if (!IsGameAccountSwitcherSupported)
+            {
+                ClearGameAccountState();
+                return;
+            }
             if (SelectGameAccount is not null)
             {
                 _gameAccountService.ChangeGameAccount(SelectGameAccount);
@@ -110,6 +149,11 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         try
         {
+            if (!IsGameAccountSwitcherSupported)
+            {
+                ClearGameAccountState();
+                return;
+            }
             if (SelectGameAccount is not null)
             {
                 var acc = SelectGameAccount;
@@ -149,6 +193,11 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         try
         {
+            if (!IsGameAccountSwitcherSupported)
+            {
+                ClearGameAccountState();
+                return;
+            }
             if (SelectGameAccount is not null)
             {
                 _gameAccountService.DeleteGameAccount(SelectGameAccount);
@@ -193,6 +242,11 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         try
         {
+            if (!IsGameAccountSwitcherSupported)
+            {
+                ClearGameAccountSuggestions();
+                return;
+            }
             suggestionUids = _gameAccountService.GetSuggestionUids(CurrentGameBiz).Select(x => x.ToString()).ToList();
             UpdateSuggestionUids(AutoSuggestBox_Uid.Text);
         }

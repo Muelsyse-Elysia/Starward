@@ -201,6 +201,25 @@ public abstract class GameRecordClient
     }
 
 
+    protected static void EnsureHoYoGameRecordSupported(GameBiz gameBiz)
+    {
+        if (gameBiz.Value is not (GameBiz.bh3_cn or GameBiz.bh3_global
+            or GameBiz.hk4e_cn or GameBiz.hk4e_global or GameBiz.hk4e_bilibili
+            or GameBiz.hkrpg_cn or GameBiz.hkrpg_global or GameBiz.hkrpg_bilibili
+            or GameBiz.nap_cn or GameBiz.nap_global or GameBiz.nap_bilibili))
+        {
+            throw new NotSupportedException($"Game record is not supported for {gameBiz}.");
+        }
+    }
+
+
+    protected static void EnsureHoYoGameRecordSupported(GameRecordRole role)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        EnsureHoYoGameRecordSupported(role.GameBiz);
+    }
+
+
     #endregion
 
 
@@ -254,6 +273,7 @@ public abstract class GameRecordClient
     /// <returns></returns>
     public async Task<GameRecordRole> UpdateGameRoleHeadIconAsync(GameRecordRole role, CancellationToken cancellationToken = default)
     {
+        EnsureHoYoGameRecordSupported(role);
         role.HeadIcon = await GetGameRoleHeadIconAsync(role, cancellationToken);
         return role;
     }
