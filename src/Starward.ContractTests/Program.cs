@@ -82,6 +82,7 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertRpcInstallServiceRejectsForgedTaskIdentityBeforeDirectoryCreation();
         AssertRpcInstallServiceDoesNotTrustPreplannedHypergryphTaskFiles();
         AssertRpcHypergryphPackagePlanningUsesOfficialMetadata();
+        AssertRpcHypergryphIncrementalPatchPlanningUsesOfficialMetadata();
         AssertRpcPackagePlanningLogsDoNotExposeSignedPackageUrls();
         AssertAppInstallServiceRejectsForgedRpcTaskIdentity();
         AssertAppInstallServiceRejectsUnsupportedPackageOperations();
@@ -4671,6 +4672,100 @@ internal sealed class HypergryphCapabilityContractChecks
     }
 
 
+    private static void AssertRpcHypergryphIncrementalPatchPlanningUsesOfficialMetadata()
+    {
+        Assembly rpcAssembly = LoadRpcAssembly();
+        Type packageServiceType = AssertNotNull(
+            rpcAssembly.GetType("Starward.RPC.GameInstall.GamePackageService", throwOnError: false),
+            "GamePackageService type should be available.");
+
+        const string packageUrl = "https://example.invalid/official/full-production.zip.001";
+        const string packageMd5 = "0123456789abcdef0123456789abcdef";
+        const long packageSize = 4096;
+        const long packageTotalSize = 32768;
+        const string patch1Url = "https://example.invalid/official/73.0.0/patch.zip.001?auth_key=secret#fragment";
+        const string patch1Md5 = "11111111111111111111111111111111";
+        const long patch1Size = 1024;
+        const string patch2Url = "https://example.invalid/official/73.0.0/patch.zip.002";
+        const string patch2Md5 = "22222222222222222222222222222222";
+        const long patch2Size = 2048;
+        const long patchTotalSize = 8192;
+
+        string json = CreateLatestGameInfoJson(
+            versionJson: @"""74.0.0""",
+            packageJson: CreatePackageJson(
+                packsJson: $"[{CreatePackJson(packageUrl, packageMd5, packageSize.ToString())}]",
+                totalSizeJson: packageTotalSize.ToString()),
+            patchJson: CreatePatchJson(
+                patchesJson: $"[{CreatePackJson(patch1Url, patch1Md5, patch1Size.ToString())}, {CreatePackJson(patch2Url, patch2Md5, patch2Size.ToString())}]",
+                totalSizeJson: patchTotalSize.ToString()));
+        var handler = new HypergryphLatestGameJsonHandler(json, expectedVersion: "73.0.0");
+        object packageService = CreateRpcService(packageServiceType, handler);
+        object context = CreateRpcGameInstallContext(rpcAssembly, GameBiz.arknights_cn, "Update");
+        string installPath = Path.Join(Path.GetTempPath(), "StarwardContractTests", "hypergryph-incremental", Guid.NewGuid().ToString("N"));
+        SetProperty(context, "InstallPath", installPath);
+        Directory.CreateDirectory(installPath);
+        File.WriteAllText(Path.Join(installPath, "config.ini"), "game_version=73.0.0");
+
+        MethodInfo method = AssertNotNull(
+            packageService.GetType().GetMethod("PrepareGamePackageAsync", BindingFlags.Public | BindingFlags.Instance),
+            "GamePackageService.PrepareGamePackageAsync should be available.");
+        AwaitReflectedTask(method.Invoke(packageService, [context, CancellationToken.None]));
+
+        AssertEqual(1, handler.RequestCount, "Hypergryph incremental planning should fetch one official latest package response.");
+        AssertEqual("73.0.0", handler.RequestVersions.Single(), "Hypergryph incremental planning should pass local config.ini game_version to get_latest.");
+        AssertEqual("73.0.0", GetNullableString(context, "LocalGameVersion"), "Hypergryph update local version should come from config.ini.");
+        AssertEqual("74.0.0", GetNullableString(context, "LatestGameVersion"), "Hypergryph update latest version should come from official response.");
+        AssertEqual("CompressedPackage", GetProperty(context, "DownloadMode").ToString(), "Hypergryph patch planning should use compressed package mode.");
+
+        object gamePackage = AssertNotNull(GetNullableObject(context, "GamePackage"), "Hypergryph GamePackage should be planned for update.");
+        object main = AssertNotNull(GetNullableObject(gamePackage, "Main"), "Hypergryph GamePackage.Main should exist for update.");
+        object major = AssertNotNull(GetNullableObject(main, "Major"), "Hypergryph GamePackage.Main.Major should exist for display metadata.");
+        AssertEqual("74.0.0", GetString(major, "Version"), "Hypergryph full package display version should remain latest version.");
+        AssertPackageFiles(
+            AssertObjectList(GetNullableObject(major, "GamePackages"), "Hypergryph full packages should remain available for display/fallback."),
+            [new(packageUrl, packageMd5, packageSize, packageTotalSize)],
+            "Hypergryph full package display metadata should use official pkg.packs.");
+
+        IReadOnlyList<object> patches = AssertObjectList(GetNullableObject(main, "Patches"), "Hypergryph patch resources should be planned.");
+        AssertEqual(1, patches.Count, "Hypergryph update with a local version should expose one official patch resource.");
+        AssertEqual("73.0.0", GetString(patches[0], "Version"), "Hypergryph patch resource should be keyed by the local version.");
+        AssertPackageFiles(
+            AssertObjectList(GetNullableObject(patches[0], "GamePackages"), "Hypergryph patch packages should be planned."),
+            [
+                new(patch1Url, patch1Md5, patch1Size, patchTotalSize),
+                new(patch2Url, patch2Md5, patch2Size, 0),
+            ],
+            "Hypergryph patch metadata should mirror official patch.patches.");
+
+        IReadOnlyList<object> taskFiles = AssertObjectList(GetNullableObject(context, "TaskFiles"), "Hypergryph update task files should be planned.");
+        AssertEqual(1, taskFiles.Count, "Hypergryph incremental update should produce one compressed patch task file.");
+        AssertEqual(patch1Size + patch2Size, GetLong(taskFiles[0], "Size"), "Hypergryph patch task size should be the sum of official patch fragments.");
+        AssertPackageFiles(
+            AssertObjectList(GetNullableObject(taskFiles[0], "CompressedPackages"), "Hypergryph patch task packages should be planned."),
+            [
+                new(patch1Url, patch1Md5, patch1Size, patchTotalSize),
+                new(patch2Url, patch2Md5, patch2Size, 0),
+            ],
+            "Hypergryph update task packages should prefer official patch.patches.");
+
+        object fallbackContext = CreateRpcGameInstallContext(rpcAssembly, GameBiz.arknights_cn, "Update");
+        SetProperty(fallbackContext, "InstallPath", Path.Join(Path.GetTempPath(), "StarwardContractTests", "hypergryph-fallback", Guid.NewGuid().ToString("N")));
+        var fallbackHandler = new HypergryphLatestGameJsonHandler(json, expectedVersion: "");
+        object fallbackPackageService = CreateRpcService(packageServiceType, fallbackHandler);
+        AwaitReflectedTask(method.Invoke(fallbackPackageService, [fallbackContext, CancellationToken.None]));
+
+        AssertEqual(1, fallbackHandler.RequestCount, "Hypergryph update without local version should still fetch official metadata once.");
+        AssertEqual("", fallbackHandler.RequestVersions.Single(), "Hypergryph update without config.ini should request get_latest with an empty version.");
+        IReadOnlyList<object> fallbackTaskFiles = AssertObjectList(GetNullableObject(fallbackContext, "TaskFiles"), "Hypergryph fallback task files should be planned.");
+        AssertEqual(1, fallbackTaskFiles.Count, "Hypergryph update without local version should fall back to one full-package task file.");
+        AssertPackageFiles(
+            AssertObjectList(GetNullableObject(fallbackTaskFiles[0], "CompressedPackages"), "Hypergryph fallback compressed packages should be planned."),
+            [new(packageUrl, packageMd5, packageSize, packageTotalSize)],
+            "Hypergryph update without local version should use official full pkg.packs.");
+    }
+
+
     private static void AssertSignedPackageUrlQueryDoesNotLeakIntoLocalPath(IReadOnlyList<object> packages)
     {
         string packagePath = GetString(packages[0], "FullPath");
@@ -6484,10 +6579,19 @@ internal sealed class HypergryphCapabilityContractChecks
             new("non-http pack url", CreateLatestGameInfoJson(packageJson: CreatePackageJson(packJson: CreatePackJson(url: "ftp://example.invalid/package.zip.001")))),
             new("zero pack size", CreateLatestGameInfoJson(packageJson: CreatePackageJson(packJson: CreatePackJson(packageSizeJson: "0")))),
             new("non-hex pack md5", CreateLatestGameInfoJson(packageJson: CreatePackageJson(packJson: CreatePackJson(md5: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")))),
+            new("non-http patch url", CreateLatestGameInfoJson(patchJson: CreatePatchJson(url: "ftp://example.invalid/patch.zip"))),
+            new("zero patch size", CreateLatestGameInfoJson(patchJson: CreatePatchJson(packageSizeJson: "0"))),
+            new("non-hex patch md5", CreateLatestGameInfoJson(patchJson: CreatePatchJson(md5: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"))),
+            new("missing patch packs", CreateLatestGameInfoJson(patchJson: CreatePatchJson(includePatches: false))),
+            new("empty patch packs", CreateLatestGameInfoJson(patchJson: CreatePatchJson(patchesJson: "[]"))),
+            new("zero patch total size", CreateLatestGameInfoJson(patchJson: CreatePatchJson(totalSizeJson: "0"))),
+            new("non-http patch pack url", CreateLatestGameInfoJson(patchJson: CreatePatchJson(patchJson: CreatePackJson(url: "ftp://example.invalid/patch.zip.001")))),
+            new("zero patch pack size", CreateLatestGameInfoJson(patchJson: CreatePatchJson(patchJson: CreatePackJson(packageSizeJson: "0")))),
+            new("non-hex patch pack md5", CreateLatestGameInfoJson(patchJson: CreatePatchJson(patchJson: CreatePackJson(md5: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")))),
         ];
     }
 
-    private static string CreateLatestGameInfoJson(string? versionJson = @"""73.0.0""", string? packageJson = null)
+    private static string CreateLatestGameInfoJson(string? versionJson = @"""73.0.0""", string? packageJson = null, string? patchJson = null, string? requestVersionJson = null)
     {
         var properties = new List<string>
         {
@@ -6499,7 +6603,15 @@ internal sealed class HypergryphCapabilityContractChecks
         {
             properties.Add($@"""version"": {versionJson}");
         }
+        if (requestVersionJson is not null)
+        {
+            properties.Add($@"""request_version"": {requestVersionJson}");
+        }
         properties.Add($@"""pkg"": {packageJson ?? CreatePackageJson()}");
+        if (patchJson is not null)
+        {
+            properties.Add($@"""patch"": {patchJson}");
+        }
         return "{ " + string.Join(", ", properties) + " }";
     }
 
@@ -6520,6 +6632,29 @@ internal sealed class HypergryphCapabilityContractChecks
         string packageSizeJson = "1024")
     {
         return $@"{{ ""url"": ""{url}"", ""md5"": ""{md5}"", ""package_size"": {packageSizeJson} }}";
+    }
+
+    private static string CreatePatchJson(
+        string url = "https://example.invalid/patch.zip",
+        string md5 = "abcdef0123456789abcdef0123456789",
+        string packageSizeJson = "1024",
+        string totalSizeJson = "2048",
+        bool includePatches = true,
+        string? patchesJson = null,
+        string? patchJson = null)
+    {
+        var properties = new List<string>
+        {
+            $@"""url"": ""{url}""",
+            $@"""md5"": ""{md5}""",
+            $@"""package_size"": {packageSizeJson}",
+            $@"""total_size"": {totalSizeJson}",
+        };
+        if (includePatches)
+        {
+            properties.Add($@"""patches"": {patchesJson ?? $"[{patchJson ?? CreatePackJson("https://example.invalid/patch.zip.001")}]"}");
+        }
+        return "{ " + string.Join(", ", properties) + " }";
     }
 
     private static void SetProperty(object target, string propertyName, object? value)
@@ -7213,9 +7348,11 @@ internal sealed class HypergryphCapabilityContractChecks
 
     private sealed record ExpectedPackageFile(string Url, string Md5, long Size, long DecompressedSize);
 
-    private sealed class HypergryphLatestGameJsonHandler(string json) : HttpMessageHandler
+    private sealed class HypergryphLatestGameJsonHandler(string json, string? expectedVersion = null) : HttpMessageHandler
     {
         public int RequestCount { get; private set; }
+
+        public List<string> RequestVersions { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -7227,11 +7364,34 @@ internal sealed class HypergryphCapabilityContractChecks
                 throw new InvalidOperationException($"Unexpected Hypergryph latest package request: {request.Method} {request.RequestUri}");
             }
 
+            string version = GetQueryValue(request.RequestUri, "version");
+            RequestVersions.Add(version);
+            if (expectedVersion is not null)
+            {
+                AssertEqual(expectedVersion, version, "Hypergryph latest package request version query mismatch.");
+            }
+
             var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
             };
             return Task.FromResult(response);
+        }
+
+        private static string GetQueryValue(Uri uri, string name)
+        {
+            string query = uri.Query.TrimStart('?');
+            foreach (string pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = pair.Split('=', 2);
+                string key = Uri.UnescapeDataString(parts[0].Replace("+", " "));
+                if (key == name)
+                {
+                    string value = parts.Length > 1 ? parts[1] : "";
+                    return Uri.UnescapeDataString(value.Replace("+", " "));
+                }
+            }
+            return "";
         }
     }
 

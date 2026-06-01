@@ -236,27 +236,36 @@ internal partial class GamePackageService
             throw new NotSupportedException($"{context.GameId.GameBiz} package install/update is not supported.");
         }
 
-        HypergryphLatestGameInfo latest = await _hypergryphClient.GetLatestGameAsync(gameId, cancellationToken: cancellationToken);
-        context.GamePackage = HypergryphGamePackageConverter.ToGamePackage(latest, context.GameId);
+        string? localVersion = null;
+        if (context.Operation is GameInstallOperation.Update)
+        {
+            localVersion = (await GetLocalGameVersionAsync(context.InstallPath))?.ToString();
+            context.LocalGameVersion = localVersion;
+        }
+
+        HypergryphLatestGameInfo latest = await _hypergryphClient.GetLatestGameAsync(gameId, localVersion, cancellationToken);
+        context.GamePackage = HypergryphGamePackageConverter.ToGamePackage(latest, context.GameId, localVersion);
         context.LatestGameVersion = latest.Version;
         context.PredownloadVersion = null;
-        context.DownloadMode = GameInstallDownloadMode.CompressedPackage;
-        context.TaskFiles =
-        [
-            GameInstallFile.FromGamePackageResource(context.GamePackage.Main.Major!, context.InstallPath),
-        ];
+        await PrepareGameInstallContextFilesAsync(context, localVersion, cancellationToken);
 
         _logger.LogInformation("""
             Prepare Hypergryph game package ({GameBiz}) finished:
             Operation: {Operation}
+            LocalGameVersion: {LocalGameVersion}
             LatestGameVersion: {LatestGameVersion}
             PackageCount: {PackageCount}
+            PatchPackageCount: {PatchPackageCount}
+            TaskFileCount: {TaskFileCount}
             DownloadMode: {DownloadMode}
             """,
             context.GameId.GameBiz,
             context.Operation,
+            context.LocalGameVersion,
             context.LatestGameVersion,
             context.GamePackage.Main.Major?.GamePackages.Count,
+            context.GamePackage.Main.Patches.FirstOrDefault(x => x.Version == localVersion)?.GamePackages.Count,
+            context.TaskFiles?.Count,
             context.DownloadMode);
     }
 
@@ -555,9 +564,9 @@ internal partial class GamePackageService
                 }
             }
         }
-        else if (context.Operation is GameInstallOperation.Install)
+        else if (context.Operation is GameInstallOperation.Install or GameInstallOperation.Update)
         {
-            // 安装
+            // 安装，或无法读取本地版本时使用完整包更新
             if (context.GameSophonChunkBuild is not null)
             {
                 context.DownloadMode = GameInstallDownloadMode.Chunk;

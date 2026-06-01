@@ -292,8 +292,9 @@ public class HypergryphLatestGameInfo
 {
     public int Action { get; set; }
     public string Version { get; set; }
+    public string? RequestVersion { get; set; }
     public HypergryphGamePackage Package { get; set; }
-    public JsonElement? Patch { get; set; }
+    public HypergryphGamePatchPackage? Patch { get; set; }
     public int State { get; set; }
     public int LauncherAction { get; set; }
 }
@@ -304,6 +305,15 @@ public class HypergryphGamePackage
     public long TotalSize { get; set; }
     public string? FilePath { get; set; }
     public string? GameFilesMD5 { get; set; }
+}
+
+public class HypergryphGamePatchPackage
+{
+    public string? Url { get; set; }
+    public string? MD5 { get; set; }
+    public long PackageSize { get; set; }
+    public long TotalSize { get; set; }
+    public List<HypergryphGamePackagePack> Patches { get; set; }
 }
 
 public class HypergryphGamePackagePack
@@ -334,6 +344,10 @@ public class HypergryphGamePackagePack
 - `device_id` must remain empty for the verified direct request unless a future official contract requires a non-sensitive value. Do not copy a user's launcher device id from logs.
 - Execution requires non-empty `Version`, positive `Package.TotalSize`, non-empty `Package.Packs`, and every pack must have an official `http`/`https` URL, positive `PackageSize`, and 32-hex-character MD5.
 - `HypergryphClient.GetLatestGameAsync(...)` performs this metadata shape validation before package view or task planning conversion.
+- Update planning must read local `config.ini` `game_version` when available and pass that value into `GetLatestGameAsync(gameId, version, cancellationToken)`. Install and update-without-local-version flows must call the same official endpoint with an empty `version` query and plan from full `pkg.packs[]`.
+- When `GameInstallOperation.Update` has a local version and the official response has valid `patch.patches[]` with `latest.Version > localVersion`, task planning must prefer the patch fragments over full `pkg.packs[]`. The full `pkg.packs[]` metadata remains the latest-package display/fallback source.
+- Patch execution requires positive `patch.package_size`, positive `patch.total_size`, non-empty `patch.patches`, and every patch fragment must have an official `http`/`https` URL, positive `package_size`, and 32-hex-character MD5. Malformed selected patch metadata must fail before download planning; do not silently claim incremental support.
+- Patch support is official-package-fragment support only. Do not invent custom binary diff logic, guessed patch URLs, or non-official mirrors; use only endpoint-returned patch URLs, sizes, and MD5 values.
 - Package URLs must come from the live official response. Do not hard-code observed `ak.hycdn.cn` or `beyond.hycdn.cn` URLs, copy local launcher log URLs, or synthesize split package names.
 - CN Endfield package URLs currently include signed query strings. Execution may keep live URLs in the in-memory task plan and user-triggered package-view copy action, but logs must not include full signed package URLs.
 - Local download/cache/display file names for signed package URLs must use `UrlFileName.GetFromUrlPath(...)` and be derived from the URL path component only. Query strings and fragments must never be included in `FullPath`, extracted file names, display names, logs, or cleanup paths.
@@ -359,7 +373,9 @@ public class HypergryphGamePackagePack
 | Any pack `MD5` is empty or not 32 hexadecimal characters | Reject metadata/task planning before download |
 | `Package.TotalSize <= 0` | Reject metadata/task planning before display/execution |
 | Downloaded pack MD5 mismatch | Stop task before extraction and report checksum failure |
-| `patch` is null/unverified | Keep patch, repair, and predownload flows disabled |
+| `patch` is null or no local update version is available | Fall back to full `pkg.packs[]` for install/update planning; do not invent patch support |
+| `patch` exists but patch URL/size/MD5, `patch.total_size`, or any `patch.patches[]` URL/size/MD5 is malformed | Reject metadata/task planning before download |
+| `patch.patches[]` exists but `latest.Version <= localVersion` or versions cannot be parsed | Do not select the patch; fall back to full `pkg.packs[]` |
 | Endpoint starts requiring token/device secret/private auth | Disable capability until an auth/security design is approved |
 
 ### 5. Good/Base/Bad Cases
@@ -367,6 +383,8 @@ public class HypergryphGamePackagePack
 - Good: package view fetches `get_latest`, displays version/package count/size, and records that execution still refetches before planning.
 - Good: install/update/refetch path validates `Version`, `TotalSize`, every split pack URL, positive size, and 32-hex MD5 before creating `TaskFiles`.
 - Good: install converts the live `pkg.packs[]` into Starward package files with URL, size, and MD5, then verifies every split pack before extraction.
+- Good: Arknights CN update with local `config.ini` `game_version=73.0.0` requests `get_latest?version=73.0.0` and plans official `patch.patches[]` fragments for the `73.0.0 -> 74.0.0` update instead of the much larger full `pkg.packs[]` set.
+- Good: update with no readable local version, no valid patch, or non-newer latest version uses the full official `pkg.packs[]` fallback.
 - Good: signed URL `https://.../production.zip.001?auth_key=...` downloads with the signed URL but stores locally as `production.zip.001`.
 - Good: `endfield_cn` package view/install/update refetches `get_latest`, validates 46 observed Windows split package entries for the current `1.2.5` sample, and keeps repair/predownload/account capabilities disabled.
 - Good: `arknights_global`, `endfield_global`, and `endfield_bilibili` are visible or launch-only while package management remains gated; unsupported actions surface a provider-not-verified message instead of falling through to HoYoPlay config-null behavior.
@@ -383,8 +401,9 @@ public class HypergryphGamePackagePack
 - Capability tests: only `arknights_cn`, `arknights_bilibili`, and `endfield_cn` have verified package/package-view support; repair and predownload are false for all Hypergryph values until proven.
 - Registry tests or review checks: unverified package-provider games such as `arknights_global`, `endfield_global`, and `endfield_bilibili` are known but have no effective package/repair/predownload capability. `endfield_global` may have a launcher-feed `HypergryphGameId`, but package task validators must reject it while `PackageMetadata=false`.
 - Planning tests: execution path refetches metadata and rejects stale cache-only package plans.
+- Incremental update tests: local `config.ini` version is sent as the official `version` query; valid `patch.patches[]` is preferred for update; install/update-without-local-version still uses full `pkg.packs[]`.
 - Path-safety tests: signed package URL query/fragment values do not appear in planned package `FullPath`, package-view display names, or any package-planning log template.
-- Validation tests: missing version, empty packs, missing MD5, invalid size, and unsupported game all fail before RPC task creation.
+- Validation tests: missing version, empty packs, missing MD5, invalid size, malformed patch URL/size/MD5, and unsupported game all fail before RPC task creation.
 - Checksum tests: MD5 mismatch stops before extraction.
 - Manual validation with a real official split package before marking install/update complete, because payload size may make CI impractical.
 - Regression tests or review checks that HoYoPlay `GameId`/launcher paths are not called for Hypergryph games.

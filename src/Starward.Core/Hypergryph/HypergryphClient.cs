@@ -72,20 +72,56 @@ public class HypergryphClient
         {
             throw new InvalidDataException($"Hypergryph latest game package total size is invalid for {gameBiz}.");
         }
-        for (int i = 0; i < data.Package.Packs.Count; i++)
+        ValidatePackagePacks(data.Package.Packs, gameBiz, "package");
+        if (data.Patch is not null)
         {
-            HypergryphGamePackagePack pack = data.Package.Packs[i];
+            ValidatePatchPackage(data.Patch, gameBiz);
+        }
+    }
+
+
+    private static void ValidatePatchPackage(HypergryphGamePatchPackage patch, GameBiz gameBiz)
+    {
+        if (!IsValidPackageUrl(patch.Url))
+        {
+            throw new InvalidDataException($"Hypergryph latest game patch url is invalid for {gameBiz}.");
+        }
+        if (patch.PackageSize <= 0)
+        {
+            throw new InvalidDataException($"Hypergryph latest game patch size is invalid for {gameBiz}.");
+        }
+        if (!IsMd5(patch.MD5))
+        {
+            throw new InvalidDataException($"Hypergryph latest game patch md5 is invalid for {gameBiz}.");
+        }
+        if (patch.Patches is not { Count: > 0 })
+        {
+            throw new InvalidDataException($"Can not parse Hypergryph latest game patch for {gameBiz}.");
+        }
+        if (patch.TotalSize <= 0)
+        {
+            throw new InvalidDataException($"Hypergryph latest game patch total size is invalid for {gameBiz}.");
+        }
+        ValidatePackagePacks(patch.Patches, gameBiz, "patch");
+    }
+
+
+    private static void ValidatePackagePacks(List<HypergryphGamePackagePack> packs, GameBiz gameBiz, string kind)
+    {
+        for (int i = 0; i < packs.Count; i++)
+        {
+            HypergryphGamePackagePack pack = packs[i];
             if (!IsValidPackageUrl(pack.Url))
             {
-                throw new InvalidDataException($"Hypergryph package pack url is invalid for {gameBiz} at index {i}.");
+                throw new InvalidDataException($"Hypergryph {kind} pack url is invalid for {gameBiz} at index {i}.");
             }
             if (pack.PackageSize <= 0)
             {
-                throw new InvalidDataException($"Hypergryph package pack size is invalid for {gameBiz} at index {i}.");
+                throw new InvalidDataException($"Hypergryph {kind} pack size is invalid for {gameBiz} at index {i}.");
             }
             if (!IsMd5(pack.MD5))
             {
-                throw new InvalidDataException($"Hypergryph package pack md5 is invalid for {gameBiz} at index {i}.");
+                throw new InvalidDataException($"Hypergryph {kind} pack md5 is invalid for {gameBiz} at index {i}.");
             }
         }
     }
