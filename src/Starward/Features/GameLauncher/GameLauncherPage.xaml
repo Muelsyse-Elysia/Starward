@@ -511,7 +511,7 @@
                                  HorizontalAlignment="Left"
                                  VerticalAlignment="Bottom"
                                  CurrentGameBiz="{x:Bind CurrentGameBiz}"
-                                 CurrentGameId="{x:Bind CurrentGameId}" />
+                                 CurrentGameId="{x:Bind CurrentHoYoPlayGameId}" />
 
         <!--  右下角按键  -->
         <Grid Margin="0,0,40,0"
@@ -630,18 +630,62 @@
             <sfc:CloudGameButton x:Name="Button_CloudGame"
                                  Width="40"
                                  Height="40"
-                                 CurrentGameId="{x:Bind CurrentGameId}"
+                                 CurrentGameId="{x:Bind CurrentHoYoPlayGameId}"
                                  Visibility="Collapsed" />
+            <!--  官网  -->
+            <Button Width="40"
+                    Height="40"
+                    Command="{x:Bind OpenOfficialWebsiteCommand}"
+                    Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind lang:Lang.GameLauncherPage_OfficialWebsite}"
+                    Visibility="{x:Bind IsOfficialWebsiteVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                <FontIcon FontSize="18"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                          Glyph="&#xE774;" />
+            </Button>
+            <!--  鹰角公告  -->
+            <Button Width="40"
+                    Height="40"
+                    Command="{x:Bind OpenHypergryphAnnouncementWindowCommand}"
+                    Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind lang:Lang.MainPage_GameNotices}"
+                    Visibility="{x:Bind IsStandaloneHypergryphAnnouncementVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                <FontIcon FontSize="18"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                          Glyph="&#xE789;" />
+            </Button>
+            <!--  森空岛  -->
+            <Button Width="40"
+                    Height="40"
+                    Command="{x:Bind OpenSklandCommunityCommand}"
+                    Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind lang:Lang.GameLauncherPage_SklandCommunity}"
+                    Visibility="{x:Bind IsSklandCommunityVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                <FontIcon FontSize="18"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                          Glyph="&#xE8F2;" />
+            </Button>
+            <!--  鹰角本地切服  -->
+            <Button Width="40"
+                    Height="40"
+                    Command="{x:Bind OpenHypergryphServerSwitchSettingCommand}"
+                    Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind lang:Lang.GameLauncherPage_ServerSwitchPayload}"
+                    Visibility="{x:Bind IsHypergryphServerSwitchVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                <FontIcon FontSize="18"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                          Glyph="&#xE8B7;" />
+            </Button>
             <!--  每日便笺  -->
             <sfgd:DailyNoteButton Width="40"
                                   Height="40"
-                                  CurrentGameId="{x:Bind CurrentGameId}"
-                                  Visibility="{x:Bind CurrentGameId, Converter={StaticResource ObjectToVisibilityConverter}}" />
+                                  CurrentGameId="{x:Bind CurrentHoYoPlayGameId}"
+                                  Visibility="{x:Bind CurrentHoYoPlayGameId, Converter={StaticResource ObjectToVisibilityConverter}}" />
             <!--  通行证授权登录  -->
             <local:GameAuthLoginButton Width="40"
                                        Height="40"
-                                       CurrentGameId="{x:Bind CurrentGameId}"
-                                       Visibility="{x:Bind CurrentGameId, Converter={StaticResource ObjectToVisibilityConverter}}" />
+                                       CurrentGameId="{x:Bind CurrentHoYoPlayGameId}"
+                                       Visibility="{x:Bind CurrentHoYoPlayGameId, Converter={StaticResource ObjectToVisibilityConverter}}" />
         </StackPanel>
 
     </Grid>

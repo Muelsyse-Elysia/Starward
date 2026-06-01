@@ -9,6 +9,11 @@ namespace Starward.Core.Hypergryph;
 [JsonSerializable(typeof(HypergryphLauncherBatchProxyResponse))]
 [JsonSerializable(typeof(HypergryphLauncherBannerResponse))]
 [JsonSerializable(typeof(HypergryphLauncherAnnouncementResponse))]
+[JsonSerializable(typeof(HypergryphLauncherMainBackgroundImageResponse))]
+[JsonSerializable(typeof(GryphlineOfficialNewsResponse))]
+[JsonSerializable(typeof(GryphlineOfficialVideoResponse))]
+[JsonSerializable(typeof(YostarOfficialNewsResponse))]
+[JsonSerializable(typeof(YostarOfficialVersionResponse))]
 internal partial class HypergryphJsonContext : JsonSerializerContext
 {
 

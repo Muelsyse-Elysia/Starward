@@ -149,7 +149,394 @@ namespace Starward.Language {
                 return ResourceManager.GetString("ArknightsGachaService_ImportHeadhuntingRecordsSuccessfully", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   查找类似 Starward / official format must be a JSON object with a list array. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_OfficialImportRequiresObjectWithList {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_OfficialImportRequiresObjectWithList", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The import file contains both list and data, so the source cannot be determined. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportContainsListAndData {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportContainsListAndData", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Starward / official format must contain a list array. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_OfficialImportRequiresList {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_OfficialImportRequiresList", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 info.uid does not match the record UID. Import canceled. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_InfoUidMismatch {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_InfoUidMismatch", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The import file contains multiple UIDs. Import canceled. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportContainsMultipleUid {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportContainsMultipleUid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The import file is missing a UID. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportMissingUid {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportMissingUid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Xiaoheihe format must be a JSON object. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_XiaoheiheImportRequiresObject {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_XiaoheiheImportRequiresObject", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Xiaoheihe format does not accept the list field. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_XiaoheiheImportRejectsList {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_XiaoheiheImportRejectsList", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Xiaoheihe format does not support alias fields such as records or gacha. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_XiaoheiheImportRejectsAliasFields {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_XiaoheiheImportRejectsAliasFields", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Xiaoheihe data must be an object. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_XiaoheiheDataRequiresObject {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_XiaoheiheDataRequiresObject", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Xiaoheihe format cannot contain both data and root-level timestamp groups. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_XiaoheiheImportRejectsMixedDataAndRootGroups {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_XiaoheiheImportRejectsMixedDataAndRootGroups", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The import file metadata source does not match the selected source. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportMetadataSourceMismatch {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportMetadataSourceMismatch", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 isNew could not be parsed and was saved as empty 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_WarningInvalidIsNewSavedNull {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_WarningInvalidIsNewSavedNull", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Record {0}: {1} 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_WarningOfficialRecordSkippedWithIndex {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_WarningOfficialRecordSkippedWithIndex", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped invalid timestamp group 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_WarningSkippedInvalidTimestampGroup {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_WarningSkippedInvalidTimestampGroup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Xiaoheihe group contains more than 10 characters 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_WarningXiaoheiheGroupHasMoreThanTenCharacters {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_WarningXiaoheiheGroupHasMoreThanTenCharacters", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 missing charName 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonMissingCharName {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonMissingCharName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 missing or invalid rarity 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonMissingOrInvalidRarity {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonMissingOrInvalidRarity", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 missing or invalid gachaTs 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonMissingOrInvalidGachaTs {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonMissingOrInvalidGachaTs", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 missing or invalid pos 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonMissingOrInvalidPos {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonMissingOrInvalidPos", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped non-object group 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonNonObjectGroup {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonNonObjectGroup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped group missing pool name 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonMissingPoolNameGroup {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonMissingPoolNameGroup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped group missing character array 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonMissingCharacterArrayGroup {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonMissingCharacterArrayGroup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped group with empty character array 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonEmptyCharacterArrayGroup {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonEmptyCharacterArrayGroup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped invalid character record 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonInvalidCharacterRecord {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonInvalidCharacterRecord", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped record missing charName 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonMissingCharNameRecord {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonMissingCharNameRecord", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped record with invalid rarity 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_SkipReasonInvalidRarityRecord {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_SkipReasonInvalidRarityRecord", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 No importable records 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_NoImportableRecords {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_NoImportableRecords", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Source: {0} 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummarySource {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummarySource", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped {0} group(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummarySkippedGroups {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummarySkippedGroups", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Skipped {0} record(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummarySkippedRecords {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummarySkippedRecords", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Parsed {0} record(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryParsedRecords {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryParsedRecords", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Imported/merged {0} record(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryImportedOrMergedRecords {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryImportedOrMergedRecords", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Merged {0} duplicate record(s) in file 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryFileDuplicates {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryFileDuplicates", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Kept existing values for {0} conflict(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryConflictsKeptExisting {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryConflictsKeptExisting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Inferred categories for {0} record(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryInferredCategories {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryInferredCategories", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 {0} category mismatch warning(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryCategoryMismatchWarnings {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryCategoryMismatchWarnings", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Upgraded {0} official millisecond timestamp(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryOfficialTimestampUpgrades {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryOfficialTimestampUpgrades", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Overrode {0} official category value(s) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryOfficialCategoryOverrides {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryOfficialCategoryOverrides", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Notes: {0} 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryWarnings {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryWarnings", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 {0} ({1} time(s)) 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryWarningItem {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryWarningItem", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 ,  的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryPartSeparator {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryPartSeparator", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 ;  的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaService_ImportSummaryWarningSeparator {
+            get {
+                return ResourceManager.GetString("ArknightsGachaService_ImportSummaryWarningSeparator", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   查找类似 Verify successfully! 的本地化字符串。
         /// </summary>
@@ -2223,6 +2610,150 @@ namespace Starward.Language {
         }
 
         /// <summary>
+        ///   查找类似 The current game does not support HoYo-style URL or cache-file gacha record updates. Use Account Center sync or import instead. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_HoYoGachaUrlFlowNotSupported {
+            get {
+                return ResourceManager.GetString("GachaLogPage_HoYoGachaUrlFlowNotSupported", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Official online sync has not been verified for the current game. Import records first to view local gacha history. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ArknightsOnlineSyncNotVerified {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ArknightsOnlineSyncNotVerified", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Official online sync has not been verified for the current game. 的本地化字符串。
+        /// </summary>
+        public static string ArknightsGachaCredentialWindow_OnlineSyncNotVerified {
+            get {
+                return ResourceManager.GetString("ArknightsGachaCredentialWindow_OnlineSyncNotVerified", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The current game does not support changing gacha record language. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_GachaLanguageConversionNotSupported {
+            get {
+                return ResourceManager.GetString("GachaLogPage_GachaLanguageConversionNotSupported", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The current game does not support UIGF v4.0. Use this page's JSON import and export instead. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_UIGF4NotSupportedUseJsonImportExport {
+            get {
+                return ResourceManager.GetString("GachaLogPage_UIGF4NotSupportedUseJsonImportExport", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Official - official fields only 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ArknightsExportModeOfficial {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ArknightsExportModeOfficial", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Derived - official fields plus Starward-derived fields 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ArknightsExportModeDerived {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ArknightsExportModeDerived", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Arknights export mode 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_SelectArknightsExportMode {
+            get {
+                return ResourceManager.GetString("GachaLogPage_SelectArknightsExportMode", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Select the Arknights headhunting record export mode. Official includes only Hypergryph Account Center fields. Derived adds gacha_type, gacha_pool_id, rank_type, and time. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_SelectArknightsExportModeDescription {
+            get {
+                return ResourceManager.GetString("GachaLogPage_SelectArknightsExportModeDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Starward / official format 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ArknightsImportSourceOfficial {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ArknightsImportSourceOfficial", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Xiaoheihe format 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ArknightsImportSourceXiaoheihe {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ArknightsImportSourceXiaoheihe", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Arknights import source 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_SelectArknightsImportSource {
+            get {
+                return ResourceManager.GetString("GachaLogPage_SelectArknightsImportSource", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Select the source of the Arknights headhunting record JSON. The selected source is validated strictly; Starward will not auto-convert or fall back. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_SelectArknightsImportSourceDescription {
+            get {
+                return ResourceManager.GetString("GachaLogPage_SelectArknightsImportSourceDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The import file is missing a UID. Select or sync an Arknights UID first. 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ArknightsImportMissingUid {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ArknightsImportMissingUid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Confirm import UID 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ConfirmImportUid {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ConfirmImportUid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The import file contains Arknights headhunting records without a UID. Import them to the currently selected UID {0}? 的本地化字符串。
+        /// </summary>
+        public static string GachaLogPage_ConfirmImportArknightsToCurrentUid {
+            get {
+                return ResourceManager.GetString("GachaLogPage_ConfirmImportArknightsToCurrentUid", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   查找类似 Manual token sync all 的本地化字符串。
         /// </summary>
         public static string GachaLogPage_InputAllArknightsCredentials {
@@ -2590,6 +3121,15 @@ namespace Starward.Language {
                 return ResourceManager.GetString("GameLauncherPage_Gallery", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   查找类似 Official Website 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherPage_OfficialWebsite {
+            get {
+                return ResourceManager.GetString("GameLauncherPage_OfficialWebsite", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   查找类似 The current server does not support pre-download. Please complete pre-download in the target server of the hard link. 的本地化字符串。
@@ -2635,6 +3175,60 @@ namespace Starward.Language {
                 return ResourceManager.GetString("GameLauncherPage_PleaseRestartAsAdministrator", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   查找类似 Skland 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherPage_SklandCommunity {
+            get {
+                return ResourceManager.GetString("GameLauncherPage_SklandCommunity", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Server switch payload 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherPage_ServerSwitchPayload {
+            get {
+                return ResourceManager.GetString("GameLauncherPage_ServerSwitchPayload", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Select a local payload folder for this server. Starward will overlay these files into the game root after confirmation before starting the game. 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherPage_ServerSwitchPayloadDescription {
+            get {
+                return ResourceManager.GetString("GameLauncherPage_ServerSwitchPayloadDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Starward will overlay {0} file(s) ({1}) from: 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherPage_ServerSwitchConfirm {
+            get {
+                return ResourceManager.GetString("GameLauncherPage_ServerSwitchConfirm", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Server files switched: {0} file(s). 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherPage_ServerSwitchFinished {
+            get {
+                return ResourceManager.GetString("GameLauncherPage_ServerSwitchFinished", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Server files switched by copy fallback: {0} file(s). 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherPage_ServerSwitchCopyFallbackFinished {
+            get {
+                return ResourceManager.GetString("GameLauncherPage_ServerSwitchCopyFallbackFinished", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   查找类似 Arknights currently only supports manually setting the install path and a custom launcher executable. Downloading, updating, pre-download, repair, and game package information are not available yet. 的本地化字符串。
@@ -2646,11 +3240,20 @@ namespace Starward.Language {
         }
 
         /// <summary>
-        ///   查找类似 Installation and updates for this channel are not supported yet. You can configure a custom launcher executable. 的本地化字符串。
+        ///   查找类似 The official Hypergryph package provider for this channel has not been verified for Starward built-in installation or updates. Use the official website when available, or configure a custom launcher executable. 的本地化字符串。
         /// </summary>
         public static string GameLauncher_HypergryphUnsupportedFeatures {
             get {
                 return ResourceManager.GetString("GameLauncher_HypergryphUnsupportedFeatures", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Built-in installation and updates are supported for this Hypergryph channel. Repair and pre-download are not available yet because their official file-manifest and staged-package contracts have not been verified. 的本地化字符串。
+        /// </summary>
+        public static string GameLauncher_HypergryphAdvancedUnsupportedFeatures {
+            get {
+                return ResourceManager.GetString("GameLauncher_HypergryphAdvancedUnsupportedFeatures", resourceCulture);
             }
         }
 
@@ -7104,6 +7707,15 @@ namespace Starward.Language {
         public static string StartGameButton_Install {
             get {
                 return ResourceManager.GetString("StartGameButton_Install", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Set Startup 的本地化字符串。
+        /// </summary>
+        public static string StartGameButton_ConfigureLaunch {
+            get {
+                return ResourceManager.GetString("StartGameButton_ConfigureLaunch", resourceCulture);
             }
         }
         

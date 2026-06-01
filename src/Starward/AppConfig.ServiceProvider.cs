@@ -65,6 +65,7 @@ public static partial class AppConfig
             sc.AddSingleton<BackgroundService>();
             sc.AddSingleton<GameLauncherService>();
             sc.AddSingleton<HypergryphLauncherContentService>();
+            sc.AddSingleton<HypergryphServerSwitchService>();
             sc.AddSingleton<GamePackageService>();
             sc.AddSingleton<PlayTimeService>();
             sc.AddSingleton<GameNoticeService>();

@@ -29,6 +29,16 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
     public string ServerName { get; set => SetProperty(ref field, value); }
 
+    public bool ShowServerTextBadge => HypergryphGameRegistry.IsKnown(GameBiz);
+
+    public string ServerTextBadge => GameBiz.Server switch
+    {
+        "cn" => "CN",
+        "global" => "GL",
+        "bilibili" => "B",
+        _ => "",
+    };
+
     public double MaskOpacity { get; set => SetProperty(ref field, value); } = 1.0;
 
     public bool IsPinned { get; set => SetProperty(ref field, value); }
@@ -76,7 +86,7 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
     public GameBizIcon(GameInfo gameInfo)
     {
-        GameId = gameInfo;
+        GameId = GameId.NormalizeHoYoPlayGameId(gameInfo);
         GameBiz = gameInfo.GameBiz;
         GameIcon = gameInfo.Display.Icon.Url;
         ServerIcon = GameBizToServerIcon(gameInfo.GameBiz);
@@ -92,17 +102,21 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
         ServerIcon = GameBizToServerIcon(GameBiz);
         GameName = GameBiz.ToGameName();
         ServerName = GameBiz.ToGameServerName();
+        OnPropertyChanged(nameof(ShowServerTextBadge));
+        OnPropertyChanged(nameof(ServerTextBadge));
     }
 
 
     public void UpdateInfo(GameInfo gameInfo)
     {
-        GameId = gameInfo;
+        GameId = GameId.NormalizeHoYoPlayGameId(gameInfo);
         GameBiz = gameInfo.GameBiz;
         GameIcon = gameInfo.Display.Icon.Url;
         ServerIcon = GameBizToServerIcon(gameInfo.GameBiz);
         GameName = gameInfo.Display.Name;
         ServerName = gameInfo.GameBiz.ToGameServerName();
+        OnPropertyChanged(nameof(ShowServerTextBadge));
+        OnPropertyChanged(nameof(ServerTextBadge));
     }
 
 
@@ -116,6 +130,7 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
             GameBiz.hkrpg => "ms-appx:///Assets/Image/icon_sr.jpg",
             GameBiz.nap => "ms-appx:///Assets/Image/icon_zzz.jpg",
             GameBiz.arknights => "ms-appx:///Assets/Image/icon_arknights.jpg",
+            GameBiz.endfield => "ms-appx:///Assets/Image/icon_endfield.jpg",
             _ => "ms-appx:///Assets/Image/Transparent.png",
         };
     }
@@ -123,7 +138,7 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
     private static string GameBizToServerIcon(GameBiz gameBiz)
     {
-        if (HypergryphGameId.IsKnownGameBiz(gameBiz))
+        if (HypergryphGameRegistry.IsKnown(gameBiz))
         {
             return "ms-appx:///Assets/Image/Transparent.png";
         }

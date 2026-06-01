@@ -9,6 +9,8 @@ public sealed class HypergryphGameId
 
     public string AppCode { get; init; } = "";
 
+    public string LauncherApiBaseUrl { get; init; } = HypergryphClient.HypergryphLauncherApiBaseUrl;
+
     public int Channel { get; init; }
 
     public int SubChannel { get; init; }
@@ -29,6 +31,7 @@ public sealed class HypergryphGameId
         return new()
         {
             GameBiz = descriptor.GameBiz,
+            LauncherApiBaseUrl = identity.LauncherApiBaseUrl,
             AppCode = identity.AppCode,
             Channel = identity.Channel,
             SubChannel = identity.SubChannel,

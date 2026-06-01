@@ -35,6 +35,15 @@ using Windows.System;
 
 namespace Starward.Features.GameLauncher;
 
+public enum GameLauncherSettingDialogPage
+{
+    BasicInformation = 0,
+    StartupArguments = 1,
+    CustomBackground = 2,
+    GamePackages = 3,
+}
+
+
 [INotifyPropertyChanged]
 public sealed partial class GameLauncherSettingDialog : ContentDialog
 {
@@ -72,6 +81,16 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
 
 
     public GameBiz CurrentGameBiz { get; set; }
+
+
+    public GameLauncherSettingDialogPage InitialPage { get; set; }
+
+
+    private GameId? CurrentHoYoPlayGameId => CurrentGameId is not null
+        && CurrentGameId.GameBiz == CurrentGameBiz
+        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+            ? CurrentGameId
+            : GameId.FromGameBiz(CurrentGameBiz);
 
 
     private bool IsHoYoPlayGame => GameLauncherService.IsHoYoPlayGame(CurrentGameBiz);
@@ -150,8 +169,14 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
 
     private async void GameLauncherSettingDialog_Loaded(object sender, RoutedEventArgs e)
     {
-        CurrentGameBiz = CurrentGameId?.GameBiz ?? CurrentGameBiz;
-        GameAnnouncementSettingVisibility = GameFeatureConfig.FromGameBiz(CurrentGameBiz).InGameNoticesWindow ? Visibility.Visible : Visibility.Collapsed;
+        if (!CurrentGameBiz.IsKnown() && CurrentGameId is not null)
+        {
+            CurrentGameBiz = CurrentGameId.GameBiz;
+        }
+        bool hasHoYoPlayNoticeWindow = GameFeatureConfig.FromGameBiz(CurrentGameBiz).InGameNoticesWindow;
+        bool hasHypergryphAnnouncementWindow = HypergryphGameRegistry.HasCapability(CurrentGameBiz, HypergryphGameCapabilityKind.AnnouncementWindow);
+        GameAnnouncementSettingVisibility = hasHoYoPlayNoticeWindow || hasHypergryphAnnouncementWindow ? Visibility.Visible : Visibility.Collapsed;
+        GameNoticeRedHotSettingVisibility = hasHoYoPlayNoticeWindow ? Visibility.Visible : Visibility.Collapsed;
         CheckCanRepairGame();
         await InitializeBasicInfoAsync();
         InitializeStartArgument();
@@ -164,14 +189,30 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
         else
         {
             NavigationViewItem_GamePackages.Visibility = Visibility.Collapsed;
+            ClearGamePackageState();
+        }
+        SelectInitialPage();
+    }
+
+
+    private void SelectInitialPage()
+    {
+        int target = Math.Clamp((int)InitialPage, 0, FlipView_Settings.Items.Count - 1);
+        if (target == (int)GameLauncherSettingDialogPage.GamePackages && NavigationViewItem_GamePackages.Visibility is not Visibility.Visible)
+        {
+            target = (int)GameLauncherSettingDialogPage.BasicInformation;
+        }
+        FlipView_Settings.SelectedIndex = target;
+        if (target < NavigationView_Settings.MenuItems.Count)
+        {
+            NavigationView_Settings.SelectedItem = NavigationView_Settings.MenuItems[target];
         }
     }
 
 
     private void GameLauncherSettingDialog_Unloaded(object sender, RoutedEventArgs e)
     {
-        LatestPackageGroups = null!;
-        PreInstallPackageGroups = null!;
+        ClearGamePackageState();
         FlipView_Settings.Items.Clear();
     }
 
@@ -203,7 +244,27 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     /// <summary>
     /// 安装路径
     /// </summary>
-    public string? InstallPath { get; set => SetProperty(ref field, value); }
+    public string? InstallPath
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(LocateGameButtonVisibility));
+                OnPropertyChanged(nameof(RelocateGameButtonVisibility));
+            }
+        }
+    }
+
+
+    private bool CanLocateGameInstallFolder => !GameLauncherService.ShouldConfigureCustomLaunch(CurrentGameBiz);
+
+
+    public Visibility LocateGameButtonVisibility => CanLocateGameInstallFolder && string.IsNullOrWhiteSpace(InstallPath) ? Visibility.Visible : Visibility.Collapsed;
+
+
+    public Visibility RelocateGameButtonVisibility => CanLocateGameInstallFolder && !string.IsNullOrWhiteSpace(InstallPath) ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// 文件夹大小
@@ -273,6 +334,9 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     public Visibility GameAnnouncementSettingVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
 
 
+    public Visibility GameNoticeRedHotSettingVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+
 
 
     private async Task InitializeBasicInfoAsync()
@@ -322,19 +386,20 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            if (CurrentGameId is null || !IsHoYoPlayGame)
+            GameId? gameId = CurrentHoYoPlayGameId;
+            if (gameId is null || !IsHoYoPlayGame)
             {
                 _hasAudioPackages = false;
                 return;
             }
-            GameConfig? config = await _hoyoPlayService.GetGameConfigAsync(CurrentGameId);
+            GameConfig? config = await _hoyoPlayService.GetGameConfigAsync(gameId);
             if (config is not null)
             {
                 if (!string.IsNullOrWhiteSpace(config.AudioPackageScanDir))
                 {
                     _hasAudioPackages = true;
                     Segmented_SelectLanguage.SelectedItems.Clear();
-                    AudioLanguage audioLanguage = await _gamePackageService.GetAudioLanguageAsync(CurrentGameId, InstallPath);
+                    AudioLanguage audioLanguage = await _gamePackageService.GetAudioLanguageAsync(gameId, InstallPath);
                     if (audioLanguage.HasFlag(AudioLanguage.Chinese))
                     {
                         Segmented_SelectLanguage.SelectedItems.Add(SegmentedItem_Chinese);
@@ -412,6 +477,10 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
+            if (!CanLocateGameInstallFolder)
+            {
+                return;
+            }
             string? previousInstallPath = InstallPath;
             string? folder = await FileDialogHelper.PickFolderAsync(this.XamlRoot);
             if (!string.IsNullOrWhiteSpace(folder))
@@ -454,11 +523,12 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
         }
         Button_RepairGame.Visibility = Visibility.Visible;
         CanRepairGame = true;
-        if (CurrentGameId is null)
+        GameId? gameId = CurrentHoYoPlayGameId;
+        if (gameId is null)
         {
             return;
         }
-        if (_gameInstallService.GetGameInstallTask(CurrentGameId) is GameInstallContext task)
+        if (_gameInstallService.GetGameInstallTask(gameId) is GameInstallContext task)
         {
             if (task.State is not GameInstallState.Stop and not GameInstallState.Finish)
             {
@@ -504,7 +574,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            if (CurrentGameId is null || !GameLauncherService.CanRepairGame(CurrentGameBiz))
+            GameId? gameId = CurrentHoYoPlayGameId;
+            if (gameId is null || !GameLauncherService.CanRepairGame(CurrentGameBiz))
             {
                 ShowUnsupportedFeatureMessage();
                 return;
@@ -525,7 +596,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
                     _ => AudioLanguage.None,
                 };
             }
-            GameInstallContext? task = await _gameInstallService.StartRepairAsync(CurrentGameId, InstallPath, audio);
+            GameInstallContext? task = await _gameInstallService.StartRepairAsync(gameId, InstallPath, audio);
             if (task is not null && task.State is not GameInstallState.Stop and not GameInstallState.Error)
             {
                 WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
@@ -550,6 +621,11 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
+            if (!GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
+            {
+                ShowUnsupportedFeatureMessage();
+                return;
+            }
             if (Directory.Exists(InstallPath))
             {
                 string installPath = Path.GetFullPath(InstallPath);
@@ -597,6 +673,12 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
         try
         {
             UninstallError = null;
+            if (!GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
+            {
+                ShowUnsupportedFeatureMessage();
+                await InitializeBasicInfoAsync();
+                return;
+            }
             if (await GetGameProcessAsync() is not null)
             {
                 UninstallError = Lang.LauncherPage_GameIsRunning;
@@ -672,8 +754,9 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
 
     private async Task<System.Diagnostics.Process?> GetGameProcessAsync()
     {
-        return CurrentGameId is not null
-            ? await _gameLauncherService.GetGameProcessAsync(CurrentGameId)
+        GameId? gameId = CurrentHoYoPlayGameId;
+        return gameId is not null
+            ? await _gameLauncherService.GetGameProcessAsync(gameId)
             : await _gameLauncherService.GetGameProcessAsync(CurrentGameBiz);
     }
 
@@ -749,16 +832,41 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
 
 
 
+    public Visibility ServerSwitchPayloadVisibility => HypergryphServerSwitchService.IsSupported(CurrentGameBiz) ? Visibility.Visible : Visibility.Collapsed;
+
+
+    /// <summary>
+    /// Hypergryph 本地切服 payload 目录
+    /// </summary>
+    [ObservableProperty]
+    public string? _ServerSwitchPayloadPath;
+    partial void OnServerSwitchPayloadPathChanged(string? value)
+    {
+        AppConfig.SetHypergryphServerSwitchPayloadPath(CurrentGameBiz, value);
+    }
+
+
     private void InitializeStartArgument()
     {
         _StartGameArgument = AppConfig.GetStartArgument(CurrentGameBiz);
-        _EnableThirdPartyTool = GameLauncherService.IsHypergryphGame(CurrentGameBiz)
+        bool enableThirdPartyTool = GameLauncherService.IsHypergryphGame(CurrentGameBiz)
             ? AppConfig.GetEnableCustomLaunch(CurrentGameBiz)
             : AppConfig.GetEnableThirdPartyTool(CurrentGameBiz);
         _ThirdPartyToolPath = GameLauncherService.GetThirdPartyToolPath(CurrentGameBiz);
+        _ServerSwitchPayloadPath = AppConfig.GetHypergryphServerSwitchPayloadPath(CurrentGameBiz);
         OnPropertyChanged(nameof(StartGameArgument));
-        OnPropertyChanged(nameof(EnableThirdPartyTool));
         OnPropertyChanged(nameof(ThirdPartyToolPath));
+        OnPropertyChanged(nameof(ServerSwitchPayloadPath));
+        OnPropertyChanged(nameof(ServerSwitchPayloadVisibility));
+        if (InitialPage is GameLauncherSettingDialogPage.StartupArguments && GameLauncherService.ShouldConfigureCustomLaunch(CurrentGameBiz))
+        {
+            EnableThirdPartyTool = true;
+        }
+        else
+        {
+            _EnableThirdPartyTool = enableThirdPartyTool;
+            OnPropertyChanged(nameof(EnableThirdPartyTool));
+        }
     }
 
 
@@ -817,6 +925,59 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     private void DeleteThirdPartyToolPath()
     {
         ThirdPartyToolPath = null;
+    }
+
+
+    /// <summary>
+    /// 修改 Hypergryph 本地切服 payload 目录
+    /// </summary>
+    /// <returns></returns>
+    [RelayCommand]
+    private async Task ChangeServerSwitchPayloadPathAsync()
+    {
+        try
+        {
+            string? folder = await FileDialogHelper.PickFolderAsync(this.XamlRoot);
+            if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+            {
+                ServerSwitchPayloadPath = folder;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Change Hypergryph server switch payload path ({GameBiz})", CurrentGameBiz);
+        }
+    }
+
+
+    /// <summary>
+    /// 打开 Hypergryph 本地切服 payload 目录
+    /// </summary>
+    /// <returns></returns>
+    [RelayCommand]
+    private async Task OpenServerSwitchPayloadFolderAsync()
+    {
+        try
+        {
+            if (Directory.Exists(ServerSwitchPayloadPath))
+            {
+                await Launcher.LaunchFolderPathAsync(ServerSwitchPayloadPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Open Hypergryph server switch payload folder {Path}", ServerSwitchPayloadPath);
+        }
+    }
+
+
+    /// <summary>
+    /// 删除 Hypergryph 本地切服 payload 目录
+    /// </summary>
+    [RelayCommand]
+    private void DeleteServerSwitchPayloadPath()
+    {
+        ServerSwitchPayloadPath = null;
     }
 
 
@@ -1070,6 +1231,11 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     /// </summary>
     public List<PackageGroup> PreInstallPackageGroups { get; set => SetProperty(ref field, value); }
 
+    /// <summary>
+    /// 是否显示预下载包体页
+    /// </summary>
+    public bool IsPreInstallPackageVisible { get; set => SetProperty(ref field, value); }
+
 
 
 
@@ -1077,6 +1243,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
+            ClearGamePackageState();
             if (!GameLauncherService.CanCheckGamePackage(CurrentGameBiz))
             {
                 return;
@@ -1087,16 +1254,18 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
                 var hypergryphPackage = HypergryphGamePackageConverter.ToGamePackage(latest, HypergryphGamePackageConverter.CreateGameId(hypergryphGameId));
                 LatestVersion = hypergryphPackage.Main.Major!.Version;
                 LatestPackageGroups = GetGameResourcePackageGroups(hypergryphPackage.Main);
+                IsPreInstallPackageVisible = false;
                 return;
             }
-            if (CurrentGameId is null)
+            GameId? gameId = CurrentHoYoPlayGameId;
+            if (gameId is null)
             {
                 return;
             }
-            var gamePackage = await _hoyoPlayService.GetGamePackageAsync(CurrentGameId);
+            var gamePackage = await _hoyoPlayService.GetGamePackageAsync(gameId);
             LatestVersion = gamePackage.Main.Major!.Version;
             var list = GetGameResourcePackageGroups(gamePackage.Main);
-            var sdk = await _hoyoPlayService.GetGameChannelSDKAsync(CurrentGameId);
+            var sdk = await _hoyoPlayService.GetGameChannelSDKAsync(gameId);
             if (sdk is not null)
             {
                 list.Add(new PackageGroup
@@ -1104,7 +1273,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
                     Name = "Channel SDK",
                     Items = [new PackageItem
                     {
-                        FileName = Path.GetFileName(sdk.ChannelSDKPackage.Url),
+                        FileName = UrlFileName.GetFromUrlPath(sdk.ChannelSDKPackage.Url),
                         Url = sdk.ChannelSDKPackage.Url,
                         Md5 = sdk.ChannelSDKPackage.MD5,
                         PackageSize = sdk.ChannelSDKPackage.Size,
@@ -1118,12 +1287,24 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
             {
                 PreInstallVersion = gamePackage.PreDownload.Major.Version;
                 PreInstallPackageGroups = GetGameResourcePackageGroups(gamePackage.PreDownload);
+                IsPreInstallPackageVisible = true;
             }
         }
         catch (Exception ex)
         {
+            ClearGamePackageState();
             _logger.LogError(ex, "Get game resource failed, gameBiz: {gameBiz}", CurrentGameBiz);
         }
+    }
+
+
+    private void ClearGamePackageState()
+    {
+        LatestVersion = "";
+        LatestPackageGroups = null!;
+        PreInstallVersion = "";
+        PreInstallPackageGroups = null!;
+        IsPreInstallPackageVisible = false;
     }
 
 
@@ -1140,7 +1321,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
         {
             fullPackageGroup.Items.Add(new PackageItem
             {
-                FileName = Path.GetFileName(item.Url),
+                FileName = UrlFileName.GetFromUrlPath(item.Url),
                 Url = item.Url,
                 Md5 = item.MD5,
                 PackageSize = item.Size,
@@ -1151,7 +1332,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
         {
             fullPackageGroup.Items.Add(new PackageItem
             {
-                FileName = Path.GetFileName(item.Url),
+                FileName = UrlFileName.GetFromUrlPath(item.Url),
                 Url = item.Url,
                 Md5 = item.MD5,
                 PackageSize = item.Size,
@@ -1171,7 +1352,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
             {
                 diffPackageGroup.Items.Add(new PackageItem
                 {
-                    FileName = Path.GetFileName(item.Url),
+                    FileName = UrlFileName.GetFromUrlPath(item.Url),
                     Url = item.Url,
                     Md5 = item.MD5,
                     PackageSize = item.Size,
@@ -1182,7 +1363,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
             {
                 diffPackageGroup.Items.Add(new PackageItem
                 {
-                    FileName = Path.GetFileName(item.Url),
+                    FileName = UrlFileName.GetFromUrlPath(item.Url),
                     Url = item.Url,
                     Md5 = item.MD5,
                     PackageSize = item.Size,
@@ -1193,7 +1374,6 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
         }
         return list;
     }
-
 
 
     private async void Button_CopyUrl_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)

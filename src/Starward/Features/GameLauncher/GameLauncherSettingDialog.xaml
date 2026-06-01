@@ -105,7 +105,8 @@
           Padding="24,24,24,0">
 
 
-        <NavigationView IsBackButtonVisible="Collapsed"
+        <NavigationView x:Name="NavigationView_Settings"
+                        IsBackButtonVisible="Collapsed"
                         IsPaneToggleButtonVisible="False"
                         IsSettingsVisible="False"
                         ItemInvoked="NavigationView_ItemInvoked"
@@ -140,6 +141,7 @@
                 <NavigationViewItem x:Name="NavigationViewItem_GamePackages"
                                     Content="{x:Bind lang:Lang.GameLauncherSettingDialog_GamePackages}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Visibility="Collapsed"
                                     Tag="3" />
             </NavigationView.MenuItems>
 
@@ -171,11 +173,25 @@
                                 <sc:CachedImage Width="40"
                                                 Height="40"
                                                 Source="{x:Bind CurrentGameBizIcon.GameIcon, FallbackValue={x:Null}}" />
-                                <sc:CachedImage Width="20"
-                                                Height="20"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Bottom"
-                                                Source="{x:Bind CurrentGameBizIcon.ServerIcon, FallbackValue={x:Null}}" />
+                                <Grid Width="20"
+                                      Height="20"
+                                      HorizontalAlignment="Right"
+                                      VerticalAlignment="Bottom">
+                                    <sc:CachedImage Source="{x:Bind CurrentGameBizIcon.ServerIcon, FallbackValue={x:Null}}" />
+                                    <Border Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Visibility="{x:Bind CurrentGameBizIcon.ShowServerTextBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <TextBlock HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   FontSize="9"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                   IsTextScaleFactorEnabled="False"
+                                                   Text="{x:Bind CurrentGameBizIcon.ServerTextBadge}" />
+                                    </Border>
+                                </Grid>
                             </Grid>
                             <!--  游戏名  -->
                             <TextBlock Grid.Column="1"
@@ -188,7 +204,7 @@
                                     Command="{x:Bind LocateGameCommand}"
                                     CornerRadius="8"
                                     Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
-                                    Visibility="{x:Bind InstallPath, Converter={StaticResource ObjectToVisibilityReversedConverter}}">
+                                    Visibility="{x:Bind LocateGameButtonVisibility}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Width="20"
                                               Height="20"
@@ -316,7 +332,7 @@
                                     Command="{x:Bind LocateGameCommand}"
                                     CornerRadius="8"
                                     Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
-                                    Visibility="{x:Bind InstallPath, Converter={StaticResource ObjectToVisibilityConverter}}">
+                                    Visibility="{x:Bind RelocateGameButtonVisibility}">
                                 <TextBlock Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Text="{x:Bind lang:Lang.GameLauncherSettingDialog_RelocateGame}" />
                             </Button>
                             <!--  修复游戏  -->
@@ -371,7 +387,7 @@
                                       IsOn="{x:Bind DisableGameNoticeRedHot, Mode=TwoWay}"
                                       OffContent="{x:Bind lang:Lang.ExperienceSettingPage_DisableRedDotReminderForGameNotices}"
                                       OnContent="{x:Bind lang:Lang.ExperienceSettingPage_DisableRedDotReminderForGameNotices}"
-                                      Visibility="{x:Bind GameAnnouncementSettingVisibility, Mode=OneWay}" />
+                                      Visibility="{x:Bind GameNoticeRedHotSettingVisibility, Mode=OneWay}" />
 
                         <!--  使用 CMD 启动游戏  -->
                         <StackPanel Margin="0,-12,0,0"
@@ -493,6 +509,66 @@
                                 </Button>
                             </Grid>
                         </Grid>
+
+                        <!--  Hypergryph 本地切服 payload 目录  -->
+                        <StackPanel Spacing="6" Visibility="{x:Bind ServerSwitchPayloadVisibility}">
+                            <TextBlock Margin="0,8,0,0"
+                                       FontSize="14"
+                                       Text="{x:Bind lang:Lang.GameLauncherPage_ServerSwitchPayload}" />
+                            <TextBlock FontSize="12"
+                                       Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                       Text="{x:Bind lang:Lang.GameLauncherPage_ServerSwitchPayloadDescription}"
+                                       TextWrapping="Wrap" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <Button Height="36"
+                                        BorderThickness="0"
+                                        Command="{x:Bind ChangeServerSwitchPayloadPathCommand}"
+                                        CornerRadius="8"
+                                        Style="{ThemeResource AccentButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE838;" />
+                                        <TextBlock Text="{x:Bind lang:Lang.Common_Select}" />
+                                    </StackPanel>
+                                </Button>
+                                <Grid Grid.Column="1"
+                                      Height="36"
+                                      HorizontalAlignment="Left"
+                                      CornerRadius="8"
+                                      Visibility="{x:Bind ServerSwitchPayloadPath, Converter={StaticResource ObjectToVisibilityConverter}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Height="36"
+                                            Padding="16,0,8,1"
+                                            BorderThickness="0"
+                                            Command="{x:Bind OpenServerSwitchPayloadFolderCommand}"
+                                            CornerRadius="0">
+                                        <TextBlock VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   IsTextTrimmedChanged="TextBlock_IsTextTrimmedChanged"
+                                                   MaxLines="2"
+                                                   Text="{x:Bind ServerSwitchPayloadPath}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="Wrap" />
+                                    </Button>
+                                    <Button Grid.Column="1"
+                                            Height="36"
+                                            BorderThickness="0"
+                                            Command="{x:Bind DeleteServerSwitchPayloadPathCommand}"
+                                            CornerRadius="0">
+                                        <FontIcon Margin="0,2,2,0"
+                                                  FontSize="16"
+                                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                  Glyph="&#xE711;" />
+                                    </Button>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
 
                     </StackPanel>
                 </FlipViewItem>
@@ -665,7 +741,8 @@
                         </PivotItem>
 
                         <!--  预下载  -->
-                        <PivotItem Margin="0,-8,0,0">
+                        <PivotItem Margin="0,-8,0,0"
+                                   Visibility="{x:Bind IsPreInstallPackageVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                             <PivotItem.Header>
                                 <TextBlock>
                                     <Run Text="{x:Bind lang:Lang.LauncherPage_PreInstall}" />

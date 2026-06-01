@@ -11,6 +11,12 @@ public sealed record HypergryphGameCapability
 
     public bool LauncherFeed { get; init; }
 
+    public bool LauncherVisualAssets { get; init; }
+
+    public bool OfficialNewsFeed { get; init; }
+
+    public bool OfficialVisualAssets { get; init; }
+
     public bool Repair { get; init; }
 
     public bool Predownload { get; init; }
@@ -27,6 +33,9 @@ public sealed record HypergryphGameCapability
             HypergryphGameCapabilityKind.PackageMetadata => PackageMetadata,
             HypergryphGameCapabilityKind.PackageInstall => PackageInstall,
             HypergryphGameCapabilityKind.LauncherFeed => LauncherFeed,
+            HypergryphGameCapabilityKind.LauncherVisualAssets => LauncherVisualAssets,
+            HypergryphGameCapabilityKind.OfficialNewsFeed => OfficialNewsFeed,
+            HypergryphGameCapabilityKind.OfficialVisualAssets => OfficialVisualAssets,
             HypergryphGameCapabilityKind.Repair => Repair,
             HypergryphGameCapabilityKind.Predownload => Predownload,
             HypergryphGameCapabilityKind.AnnouncementWindow => AnnouncementWindow,
@@ -43,6 +52,9 @@ public enum HypergryphGameCapabilityKind
     PackageMetadata,
     PackageInstall,
     LauncherFeed,
+    LauncherVisualAssets,
+    OfficialNewsFeed,
+    OfficialVisualAssets,
     Repair,
     Predownload,
     AnnouncementWindow,

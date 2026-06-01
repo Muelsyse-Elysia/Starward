@@ -26,6 +26,8 @@ public static class HypergryphGameRegistry
             PackageMetadata = true,
             PackageInstall = true,
             LauncherFeed = true,
+            LauncherVisualAssets = true,
+            AnnouncementWindow = true,
         },
     };
 
@@ -33,35 +35,100 @@ public static class HypergryphGameRegistry
     private static readonly HypergryphGameDescriptor arknights_global = new()
     {
         GameBiz = GameBiz.arknights_global,
-        Capability = new(),
+        Capability = new()
+        {
+            OfficialNewsFeed = true,
+            OfficialVisualAssets = true,
+        },
     };
 
 
     private static readonly HypergryphGameDescriptor arknights_bilibili = new()
     {
         GameBiz = GameBiz.arknights_bilibili,
-        Capability = new(),
+        LauncherIdentity = new()
+        {
+            AppCode = HypergryphClient.ArknightsAppCode,
+            Channel = 2,
+            SubChannel = 2,
+            LauncherAppCode = HypergryphClient.HypergryphLauncherAppCode,
+            LauncherSubChannel = 1,
+        },
+        LocalIdentity = new()
+        {
+            ExecutableName = "Arknights.exe",
+            DefaultInstallFolderName = GameBiz.arknights_bilibili,
+        },
+        Capability = new()
+        {
+            PackageMetadata = true,
+            PackageInstall = true,
+            AnnouncementWindow = true,
+        },
     };
 
 
     private static readonly HypergryphGameDescriptor endfield_cn = new()
     {
         GameBiz = GameBiz.endfield_cn,
-        Capability = new(),
+        LauncherIdentity = new()
+        {
+            AppCode = HypergryphClient.EndfieldCnAppCode,
+            Channel = 1,
+            SubChannel = 1,
+            LauncherAppCode = HypergryphClient.HypergryphLauncherAppCode,
+            LauncherSubChannel = 1,
+        },
+        LocalIdentity = new()
+        {
+            ExecutableName = "Endfield.exe",
+            DefaultInstallFolderName = GameBiz.endfield_cn,
+        },
+        Capability = new()
+        {
+            PackageMetadata = true,
+            PackageInstall = true,
+            LauncherFeed = true,
+            OfficialNewsFeed = true,
+            OfficialVisualAssets = true,
+            AnnouncementWindow = true,
+        },
     };
 
 
     private static readonly HypergryphGameDescriptor endfield_global = new()
     {
         GameBiz = GameBiz.endfield_global,
-        Capability = new(),
+        LauncherIdentity = new()
+        {
+            LauncherApiBaseUrl = HypergryphClient.GryphlineLauncherApiBaseUrl,
+            AppCode = HypergryphClient.GryphlineEndfieldAppCode,
+            Channel = 6,
+            SubChannel = 6,
+            LauncherAppCode = HypergryphClient.GryphlineLauncherAppCode,
+            LauncherSubChannel = 6,
+        },
+        LocalIdentity = new()
+        {
+            ExecutableName = "Endfield.exe",
+            DefaultInstallFolderName = GameBiz.endfield_global,
+        },
+        Capability = new()
+        {
+            LauncherFeed = true,
+            OfficialNewsFeed = true,
+            OfficialVisualAssets = true,
+        },
     };
 
 
     private static readonly HypergryphGameDescriptor endfield_bilibili = new()
     {
         GameBiz = GameBiz.endfield_bilibili,
-        Capability = new(),
+        Capability = new()
+        {
+            AnnouncementWindow = true,
+        },
     };
 
 
@@ -89,14 +156,24 @@ public static class HypergryphGameRegistry
     public static bool HasCapability(GameBiz gameBiz, HypergryphGameCapabilityKind capability)
     {
         HypergryphGameDescriptor? descriptor = FromGameBiz(gameBiz);
-        if (descriptor?.LauncherIdentity is null || !descriptor.Capability.Has(capability))
+        if (descriptor is null)
         {
             return false;
         }
+        bool hasLauncherIdentity = descriptor.LauncherIdentity is not null;
         return capability switch
         {
-            HypergryphGameCapabilityKind.PackageInstall => descriptor.Capability.PackageMetadata,
-            _ => true,
+            HypergryphGameCapabilityKind.PackageMetadata => descriptor.Capability.PackageMetadata && hasLauncherIdentity,
+            HypergryphGameCapabilityKind.PackageInstall => descriptor.Capability.PackageInstall && descriptor.Capability.PackageMetadata && hasLauncherIdentity,
+            HypergryphGameCapabilityKind.LauncherFeed => descriptor.Capability.LauncherFeed && hasLauncherIdentity,
+            HypergryphGameCapabilityKind.LauncherVisualAssets => descriptor.Capability.LauncherVisualAssets && hasLauncherIdentity,
+            HypergryphGameCapabilityKind.OfficialNewsFeed => descriptor.Capability.OfficialNewsFeed,
+            HypergryphGameCapabilityKind.OfficialVisualAssets => descriptor.Capability.OfficialVisualAssets,
+            HypergryphGameCapabilityKind.Repair => descriptor.Capability.Repair && descriptor.Capability.PackageMetadata && hasLauncherIdentity,
+            HypergryphGameCapabilityKind.Predownload => descriptor.Capability.Predownload && descriptor.Capability.PackageMetadata && hasLauncherIdentity,
+            HypergryphGameCapabilityKind.AnnouncementRedDot => descriptor.Capability.AnnouncementRedDot && hasLauncherIdentity,
+            HypergryphGameCapabilityKind.AnnouncementWindow => descriptor.Capability.AnnouncementWindow,
+            _ => false,
         };
     }
 

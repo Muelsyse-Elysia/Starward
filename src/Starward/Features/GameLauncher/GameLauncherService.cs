@@ -51,6 +51,29 @@ internal partial class GameLauncherService
     }
 
 
+    private static void EnsureHoYoPlayGame(GameId gameId)
+    {
+        ArgumentNullException.ThrowIfNull(gameId);
+        if (!IsHoYoPlayGame(gameId.GameBiz))
+        {
+            throw new NotSupportedException($"{gameId.GameBiz} is not a HoYoPlay game.");
+        }
+        if (!GameId.IsSupportedHoYoPlayGameId(gameId))
+        {
+            throw new InvalidOperationException($"HoYoPlay game id for {gameId.GameBiz} does not match the verified game id.");
+        }
+    }
+
+
+    private static void EnsureGameBizDirectLaunchSupported(GameBiz gameBiz)
+    {
+        if (!IsHypergryphGame(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} direct launch is not supported.");
+        }
+    }
+
+
 
     public static bool IsArknights(GameBiz gameBiz)
     {
@@ -93,14 +116,68 @@ internal partial class GameLauncherService
 
     public static bool CanDirectLaunchGame(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz) || (IsHypergryphGame(gameBiz) && AppConfig.GetEnableCustomLaunch(gameBiz));
+        if (IsHoYoPlayGame(gameBiz))
+        {
+            return true;
+        }
+        if (!IsHypergryphGame(gameBiz))
+        {
+            return false;
+        }
+        if (AppConfig.GetEnableCustomLaunch(gameBiz) && !string.IsNullOrWhiteSpace(GetThirdPartyToolPath(gameBiz)))
+        {
+            return true;
+        }
+        string? installPath = GetGameInstallPath(gameBiz);
+        string? exeName = GetGameExeName(gameBiz);
+        return !string.IsNullOrWhiteSpace(installPath)
+            && !string.IsNullOrWhiteSpace(exeName)
+            && File.Exists(Path.Join(installPath, exeName));
+    }
+
+
+    public static string? GetSelectableGameInstallPath(GameBiz gameBiz)
+    {
+        string? installPath = GetGameInstallPath(gameBiz);
+        if (string.IsNullOrWhiteSpace(installPath))
+        {
+            return null;
+        }
+        if (IsHoYoPlayGame(gameBiz) || CanInstallGamePackage(gameBiz))
+        {
+            return installPath;
+        }
+        string? exeName = HypergryphGameRegistry.FromGameBiz(gameBiz)?.LocalIdentity?.ExecutableName;
+        if (!string.IsNullOrWhiteSpace(exeName) && File.Exists(Path.Join(installPath, exeName)))
+        {
+            return installPath;
+        }
+        return null;
+    }
+
+
+    public static bool ShouldConfigureCustomLaunch(GameBiz gameBiz)
+    {
+        return IsHypergryphGame(gameBiz)
+            && !CanInstallGamePackage(gameBiz)
+            && HypergryphGameRegistry.FromGameBiz(gameBiz)?.LocalIdentity?.ExecutableName is null;
     }
 
 
 
     public static string? GetUnsupportedGameFeatureMessage(GameBiz gameBiz)
     {
-        return IsHypergryphGame(gameBiz) ? Lang.GameLauncher_HypergryphUnsupportedFeatures : null;
+        if (!IsHypergryphGame(gameBiz))
+        {
+            return null;
+        }
+        if (!CanInstallGamePackage(gameBiz))
+        {
+            return IsArknights(gameBiz)
+                ? Lang.GameLauncher_ArknightsUnsupportedFeatures
+                : Lang.GameLauncher_HypergryphUnsupportedFeatures;
+        }
+        return Lang.GameLauncher_HypergryphAdvancedUnsupportedFeatures;
     }
 
 
@@ -114,6 +191,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetGameInstallPath(GameId gameId)
     {
+        EnsureHoYoPlayGame(gameId);
         return GetGameInstallPath(gameId.GameBiz);
     }
 
@@ -156,6 +234,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetGameInstallPath(GameId gameId, out bool storageRemoved)
     {
+        EnsureHoYoPlayGame(gameId);
         return GetGameInstallPath(gameId.GameBiz, out storageRemoved);
     }
 
@@ -201,6 +280,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<Version?> GetLocalGameVersionAsync(GameId gameId, string? installPath = null)
     {
+        EnsureHoYoPlayGame(gameId);
         return await GetLocalGameVersionAsync(gameId.GameBiz, installPath);
     }
 
@@ -251,6 +331,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<(Version? Latest, Version? Predownload)> GetLatestGameVersionAsync(GameId gameId)
     {
+        EnsureHoYoPlayGame(gameId);
         GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId);
         if (config is null)
         {
@@ -313,6 +394,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<string> GetGameExeNameAsync(GameId gameId)
     {
+        EnsureHoYoPlayGame(gameId);
         string? name = GetGameExeName(gameId.GameBiz);
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -360,6 +442,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<bool> IsGameExeExistsAsync(GameId gameId, string? installPath = null)
     {
+        EnsureHoYoPlayGame(gameId);
         installPath ??= GetGameInstallPath(gameId);
         if (!string.IsNullOrWhiteSpace(installPath))
         {
@@ -397,6 +480,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<Process?> GetGameProcessAsync(GameId gameId)
     {
+        EnsureHoYoPlayGame(gameId);
         int currentSessionId = Process.GetCurrentProcess().SessionId;
         var name = (await GetGameExeNameAsync(gameId)).Replace(".exe", "");
         return Process.GetProcessesByName(name).Where(x => x.SessionId == currentSessionId && !IsProcessPending(x)).FirstOrDefault();
@@ -410,14 +494,15 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public Task<Process?> GetGameProcessAsync(GameBiz gameBiz)
     {
+        EnsureGameBizDirectLaunchSupported(gameBiz);
         string? exeName = GetGameExeName(gameBiz);
-        if (string.IsNullOrWhiteSpace(exeName))
+        string? processName = exeName?.Replace(".exe", "");
+        if (string.IsNullOrWhiteSpace(processName))
         {
             return Task.FromResult<Process?>(null);
         }
         int currentSessionId = Process.GetCurrentProcess().SessionId;
-        string name = exeName.Replace(".exe", "");
-        Process? process = Process.GetProcessesByName(name).Where(x => x.SessionId == currentSessionId && !IsProcessPending(x)).FirstOrDefault();
+        Process? process = Process.GetProcessesByName(processName).Where(x => x.SessionId == currentSessionId && !IsProcessPending(x)).FirstOrDefault();
         return Task.FromResult(process);
     }
 
@@ -457,6 +542,10 @@ internal partial class GameLauncherService
 
     public async Task<Process?> StartGameAsync(GameBiz gameBiz)
     {
+        if (!CanDirectLaunchGame(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} direct launch is not supported.");
+        }
         const int ERROR_CANCELLED = 0x000004C7;
         try
         {
@@ -516,12 +605,11 @@ internal partial class GameLauncherService
             });
             if (process is not null && GameId.FromGameBiz(gameBiz) is null)
             {
-                GameId gameId = new() { Id = gameBiz.Value, GameBiz = gameBiz };
                 if (thirdPartyTool || AppConfig.StartGameWithCMD)
                 {
-                    return await _playTimeService.StartProcessToLogAsync(gameId);
+                    return string.IsNullOrWhiteSpace(exeName) ? null : await _playTimeService.StartProcessToLogAsync(gameBiz);
                 }
-                await _playTimeService.StartProcessToLogAsync(gameId, process.Id);
+                _playTimeService.StartProcessToLog(gameBiz, process.Id);
             }
             return process;
         }
@@ -540,6 +628,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<Process?> StartGameAsync(GameId gameId, string? installPath = null)
     {
+        EnsureHoYoPlayGame(gameId);
         const int ERROR_CANCELLED = 0x000004C7;
         try
         {
@@ -585,7 +674,7 @@ internal partial class GameLauncherService
                 }
             }
             arg = AppConfig.GetStartArgument(gameId.GameBiz)?.Trim();
-            if (AppConfig.EnableLoginAuthTicket is true)
+            if (AppConfig.EnableLoginAuthTicket is true && GameFeatureConfig.FromGameId(gameId).SupportGameAccountSwitcher)
             {
                 string? ticket = await _gameAuthLoginService.CreateAuthTicketByGameBiz(gameId);
                 if (!string.IsNullOrWhiteSpace(ticket))
@@ -649,6 +738,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? ChangeGameInstallPath(GameId gameId, string? path)
     {
+        EnsureHoYoPlayGame(gameId);
         return ChangeGameInstallPath(gameId.GameBiz, path);
     }
 
@@ -750,6 +840,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetThirdPartyToolPath(GameId gameId)
     {
+        EnsureHoYoPlayGame(gameId);
         return GetThirdPartyToolPath(gameId.GameBiz);
     }
 
@@ -793,6 +884,7 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? SetThirdPartyToolPath(GameId gameId, string? path)
     {
+        EnsureHoYoPlayGame(gameId);
         return SetThirdPartyToolPath(gameId.GameBiz, path);
     }
 

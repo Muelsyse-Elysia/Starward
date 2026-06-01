@@ -359,6 +359,85 @@
     <value>無法找到 Uid {0} 已儲存的抽卡記錄。</value>
     <comment>{0} = {uid}</comment>
   </data>
+  <data name="GachaLogPage_ArknightsCredentialsDescription" xml:space="preserve">
+    <value>需要鷹角個人中心目前帳號與角色 token。token 僅用於本次同步，不會儲存到本機設定。官方尋訪記錄僅提供 90 日內資料，結果可能延遲約 30 分鐘。</value>
+  </data>
+  <data name="GachaLogPage_ArknightsTokensRequired" xml:space="preserve">
+    <value>請輸入 x-account-token 與 x-role-token。</value>
+  </data>
+  <data name="GachaLogPage_InvalidArknightsUid" xml:space="preserve">
+    <value>請輸入有效的明日方舟 UID。</value>
+  </data>
+  <data name="GachaLogPage_HoYoGachaUrlFlowNotSupported" xml:space="preserve">
+    <value>目前遊戲不支援透過 HoYo 風格的 URL 或快取檔案更新抽卡記錄，請改用帳號中心同步或匯入功能。</value>
+  </data>
+  <data name="GachaLogPage_ArknightsOnlineSyncNotVerified" xml:space="preserve">
+    <value>目前遊戲尚未驗證官方線上同步介面，請先使用匯入功能查看本機抽卡記錄。</value>
+  </data>
+  <data name="ArknightsGachaCredentialWindow_OnlineSyncNotVerified" xml:space="preserve">
+    <value>目前遊戲尚未驗證官方線上同步介面。</value>
+  </data>
+  <data name="GachaLogPage_GachaLanguageConversionNotSupported" xml:space="preserve">
+    <value>目前遊戲暫不支援切換抽卡記錄語言。</value>
+  </data>
+  <data name="GachaLogPage_UIGF4NotSupportedUseJsonImportExport" xml:space="preserve">
+    <value>目前遊戲不支援 UIGF v4.0，請使用本頁的 JSON 匯入匯出功能。</value>
+  </data>
+  <data name="GachaLogPage_ArknightsExportModeOfficial" xml:space="preserve">
+    <value>Official - 僅官方欄位</value>
+  </data>
+  <data name="GachaLogPage_ArknightsExportModeDerived" xml:space="preserve">
+    <value>Derived - 官方欄位 + Starward 派生欄位</value>
+  </data>
+  <data name="GachaLogPage_SelectArknightsExportMode" xml:space="preserve">
+    <value>明日方舟匯出模式</value>
+  </data>
+  <data name="GachaLogPage_SelectArknightsExportModeDescription" xml:space="preserve">
+    <value>請選擇明日方舟尋訪記錄匯出模式。Official 只包含鷹角個人中心欄位，Derived 會追加 gacha_type、gacha_pool_id、rank_type 與 time。</value>
+  </data>
+  <data name="GachaLogPage_ArknightsImportSourceOfficial" xml:space="preserve">
+    <value>Starward / 官方格式</value>
+  </data>
+  <data name="GachaLogPage_ArknightsImportSourceXiaoheihe" xml:space="preserve">
+    <value>小黑盒格式</value>
+  </data>
+  <data name="GachaLogPage_SelectArknightsImportSource" xml:space="preserve">
+    <value>明日方舟匯入來源</value>
+  </data>
+  <data name="GachaLogPage_SelectArknightsImportSourceDescription" xml:space="preserve">
+    <value>請選擇明日方舟尋訪記錄 JSON 的來源。選擇錯誤會依所選來源嚴格校驗，不會自動轉換或回退。</value>
+  </data>
+  <data name="GachaLogPage_ArknightsImportMissingUid" xml:space="preserve">
+    <value>匯入檔案缺少 UID，請先選擇或同步一個明日方舟 UID。</value>
+  </data>
+  <data name="GachaLogPage_ConfirmImportUid" xml:space="preserve">
+    <value>確認匯入 UID</value>
+  </data>
+  <data name="GachaLogPage_ConfirmImportArknightsToCurrentUid" xml:space="preserve">
+    <value>匯入檔案中存在缺少 UID 的明日方舟尋訪記錄。是否將這些記錄匯入到目前選取的 UID {0}？</value>
+  </data>
+  <data name="GachaLogPage_InputAllArknightsCredentials" xml:space="preserve">
+    <value>手動輸入 Token 同步全部</value>
+  </data>
+  <data name="GachaLogPage_InputArknightsCredentials" xml:space="preserve">
+    <value>手動輸入 Token 同步</value>
+  </data>
+  <data name="GachaLogPage_SyncAllFromArknights" xml:space="preserve">
+    <value>從鷹角個人中心同步全部</value>
+  </data>
+  <data name="GachaLogPage_SyncArknightsGachaRecords" xml:space="preserve">
+    <value>同步明日方舟尋訪記錄</value>
+  </data>
+  <data name="GachaLogPage_SyncFromArknights" xml:space="preserve">
+    <value>從鷹角個人中心同步</value>
+  </data>
+  <data name="ArknightsGachaCredentialWindow_CapturedUid" xml:space="preserve">
+    <value>已擷取 UID {0} 的同步憑證。</value>
+    <comment>{0} = {uid}</comment>
+  </data>
+  <data name="ArknightsGachaCredentialWindow_OpenHeadhuntingRecords" xml:space="preserve">
+    <value>登入鷹角個人中心並開啟尋訪記錄。</value>
+  </data>
   <data name="GachaLogPage_GameNotInstalled" xml:space="preserve">
     <value>遊戲未安裝</value>
   </data>
@@ -424,6 +503,138 @@
   </data>
   <data name="StarRailGachaService_ImportWarpRecordsSuccessfully" xml:space="preserve">
     <value>成功匯入 {0} 條躍遷記錄</value>
+  </data>
+  <data name="ArknightsGachaService_ImportHeadhuntingRecordsSuccessfully" xml:space="preserve">
+    <value>成功匯入 {0} 條尋訪記錄</value>
+  </data>
+  <data name="ArknightsGachaService_OfficialImportRequiresObjectWithList" xml:space="preserve">
+    <value>Starward / 官方格式必須是 JSON object，且包含 list 陣列。</value>
+  </data>
+  <data name="ArknightsGachaService_ImportContainsListAndData" xml:space="preserve">
+    <value>匯入檔案同時包含 list 和 data，無法判斷來源。</value>
+  </data>
+  <data name="ArknightsGachaService_OfficialImportRequiresList" xml:space="preserve">
+    <value>Starward / 官方格式必須包含 list 陣列。</value>
+  </data>
+  <data name="ArknightsGachaService_InfoUidMismatch" xml:space="preserve">
+    <value>info.uid 與記錄 UID 不一致，已取消匯入。</value>
+  </data>
+  <data name="ArknightsGachaService_ImportContainsMultipleUid" xml:space="preserve">
+    <value>匯入檔案包含多個 UID，已取消匯入。</value>
+  </data>
+  <data name="ArknightsGachaService_ImportMissingUid" xml:space="preserve">
+    <value>匯入檔案缺少 UID。</value>
+  </data>
+  <data name="ArknightsGachaService_XiaoheiheImportRequiresObject" xml:space="preserve">
+    <value>小黑盒格式必須是 JSON object。</value>
+  </data>
+  <data name="ArknightsGachaService_XiaoheiheImportRejectsList" xml:space="preserve">
+    <value>小黑盒格式不接受 list 欄位。</value>
+  </data>
+  <data name="ArknightsGachaService_XiaoheiheImportRejectsAliasFields" xml:space="preserve">
+    <value>小黑盒格式不支援 records 或 gacha 等別名欄位。</value>
+  </data>
+  <data name="ArknightsGachaService_XiaoheiheDataRequiresObject" xml:space="preserve">
+    <value>小黑盒 data 必須是 object。</value>
+  </data>
+  <data name="ArknightsGachaService_XiaoheiheImportRejectsMixedDataAndRootGroups" xml:space="preserve">
+    <value>小黑盒格式不能同時包含 data 和根級時間戳分組。</value>
+  </data>
+  <data name="ArknightsGachaService_ImportMetadataSourceMismatch" xml:space="preserve">
+    <value>匯入檔案 metadata 顯示來源與選擇的來源不一致。</value>
+  </data>
+  <data name="ArknightsGachaService_WarningInvalidIsNewSavedNull" xml:space="preserve">
+    <value>isNew 無法解析，已儲存為空</value>
+  </data>
+  <data name="ArknightsGachaService_WarningOfficialRecordSkippedWithIndex" xml:space="preserve">
+    <value>第 {0} 條{1}</value>
+  </data>
+  <data name="ArknightsGachaService_WarningSkippedInvalidTimestampGroup" xml:space="preserve">
+    <value>跳過非法時間戳分組</value>
+  </data>
+  <data name="ArknightsGachaService_WarningXiaoheiheGroupHasMoreThanTenCharacters" xml:space="preserve">
+    <value>小黑盒分組幹員數量超過 10</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonMissingCharName" xml:space="preserve">
+    <value>缺少 charName</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonMissingOrInvalidRarity" xml:space="preserve">
+    <value>缺少或無效 rarity</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonMissingOrInvalidGachaTs" xml:space="preserve">
+    <value>缺少或無效 gachaTs</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonMissingOrInvalidPos" xml:space="preserve">
+    <value>缺少或無效 pos</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonNonObjectGroup" xml:space="preserve">
+    <value>跳過非 object 分組</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonMissingPoolNameGroup" xml:space="preserve">
+    <value>跳過缺少卡池名分組</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonMissingCharacterArrayGroup" xml:space="preserve">
+    <value>跳過缺少幹員陣列分組</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonEmptyCharacterArrayGroup" xml:space="preserve">
+    <value>跳過空幹員陣列分組</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonInvalidCharacterRecord" xml:space="preserve">
+    <value>跳過無效幹員記錄</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonMissingCharNameRecord" xml:space="preserve">
+    <value>跳過缺少 charName 記錄</value>
+  </data>
+  <data name="ArknightsGachaService_SkipReasonInvalidRarityRecord" xml:space="preserve">
+    <value>跳過無效 rarity 記錄</value>
+  </data>
+  <data name="ArknightsGachaService_NoImportableRecords" xml:space="preserve">
+    <value>沒有可匯入記錄</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummarySource" xml:space="preserve">
+    <value>來源：{0}</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummarySkippedGroups" xml:space="preserve">
+    <value>跳過分組 {0} 個</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummarySkippedRecords" xml:space="preserve">
+    <value>跳過記錄 {0} 條</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryParsedRecords" xml:space="preserve">
+    <value>解析 {0} 條</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryImportedOrMergedRecords" xml:space="preserve">
+    <value>匯入/合併 {0} 條</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryFileDuplicates" xml:space="preserve">
+    <value>檔案內重複合併 {0} 條</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryConflictsKeptExisting" xml:space="preserve">
+    <value>衝突保留舊值 {0} 處</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryInferredCategories" xml:space="preserve">
+    <value>推斷分類 {0} 條</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryCategoryMismatchWarnings" xml:space="preserve">
+    <value>分類不一致警告 {0} 條</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryOfficialTimestampUpgrades" xml:space="preserve">
+    <value>官方毫秒時間升級 {0} 條</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryOfficialCategoryOverrides" xml:space="preserve">
+    <value>官方分類覆蓋 {0} 處</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryWarnings" xml:space="preserve">
+    <value>提示：{0}</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryWarningItem" xml:space="preserve">
+    <value>{0} {1} 次</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryPartSeparator" xml:space="preserve">
+    <value>，</value>
+  </data>
+  <data name="ArknightsGachaService_ImportSummaryWarningSeparator" xml:space="preserve">
+    <value>；</value>
   </data>
   <data name="DownloadGameService_AlreadyTheLatestVersion" xml:space="preserve">
     <value>已是最新版本</value>
@@ -1660,6 +1871,9 @@
   <data name="StartGameButton_ResumeDownload" xml:space="preserve">
     <value>繼續下載</value>
   </data>
+  <data name="StartGameButton_ConfigureLaunch" xml:space="preserve">
+    <value>設定啟動</value>
+  </data>
   <data name="StartGameButton_Waiting" xml:space="preserve">
     <value>等待中</value>
   </data>
@@ -1698,6 +1912,15 @@
   </data>
   <data name="GameSelector_StorageSpaceSavedByHardLinks" xml:space="preserve">
     <value>通過硬連結節省存儲空間</value>
+  </data>
+  <data name="GameLauncher_ArknightsUnsupportedFeatures" xml:space="preserve">
+    <value>明日方舟目前僅支援手動設定安裝路徑和自訂啟動程式，暫不支援下載、更新、預下載、修復和遊戲包體資訊。</value>
+  </data>
+  <data name="GameLauncher_HypergryphUnsupportedFeatures" xml:space="preserve">
+    <value>目前渠道尚未驗證可用於 Starward 內建安裝或更新的鷹角官方包體能力；可使用右側官網入口，或設定自訂啟動程式。</value>
+  </data>
+  <data name="GameLauncher_HypergryphAdvancedUnsupportedFeatures" xml:space="preserve">
+    <value>目前鷹角渠道已支援 Starward 內建安裝和更新；修復和預下載仍暫不支援，因為官方檔案清單和預下載包體契約尚未驗證。</value>
   </data>
   <data name="GameLauncherSettingDialog_CannotDecodeFile" xml:space="preserve">
     <value>無法解碼檔案。</value>
@@ -2641,6 +2864,27 @@
   </data>
   <data name="GameLauncherPage_Gallery" xml:space="preserve">
     <value>相簿</value>
+  </data>
+  <data name="GameLauncherPage_ServerSwitchPayload" xml:space="preserve">
+    <value>切服素材目錄</value>
+  </data>
+  <data name="GameLauncherPage_ServerSwitchPayloadDescription" xml:space="preserve">
+    <value>為目前伺服器選擇本機素材目錄。啟動遊戲前，Starward 會在確認後將這些檔案覆蓋到遊戲根目錄。</value>
+  </data>
+  <data name="GameLauncherPage_ServerSwitchConfirm" xml:space="preserve">
+    <value>Starward 將從以下目錄覆蓋 {0} 個檔案（{1}）：
+{2}
+
+目標遊戲根目錄：
+{3}
+
+已存在的目標檔案：{4} 個。這是使用者提供的本機切服素材，不是官方安裝包。</value>
+  </data>
+  <data name="GameLauncherPage_ServerSwitchFinished" xml:space="preserve">
+    <value>切服檔案已處理完成：{0} 個檔案。</value>
+  </data>
+  <data name="GameLauncherPage_ServerSwitchCopyFallbackFinished" xml:space="preserve">
+    <value>切服檔案已透過複製備援處理完成：{0} 個檔案。</value>
   </data>
   <data name="BackgroundViewPage_DeleteDuplicateFiles" xml:space="preserve">
     <value>刪除重複檔案</value>

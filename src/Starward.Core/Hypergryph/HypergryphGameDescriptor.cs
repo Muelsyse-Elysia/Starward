@@ -19,6 +19,8 @@ public sealed record HypergryphGameDescriptor
 public sealed record HypergryphLauncherIdentity
 {
 
+    public string LauncherApiBaseUrl { get; init; } = HypergryphClient.HypergryphLauncherApiBaseUrl;
+
     public required string AppCode { get; init; }
 
     public required int Channel { get; init; }

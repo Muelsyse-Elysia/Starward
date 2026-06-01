@@ -515,6 +515,17 @@ public static partial class AppConfig
     }
 
 
+    public static string? GetHypergryphServerSwitchPayloadPath(GameBiz biz)
+    {
+        return GetValue<string>(default, $"hypergryph_server_switch_payload_path_{biz}");
+    }
+
+    public static void SetHypergryphServerSwitchPayloadPath(GameBiz biz, string? value)
+    {
+        SetValue(value, $"hypergryph_server_switch_payload_path_{biz}");
+    }
+
+
     public static string? GetStartArgument(GameBiz biz)
     {
         return GetValue<string>(default, $"start_argument_{biz}");

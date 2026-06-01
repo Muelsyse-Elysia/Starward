@@ -60,13 +60,27 @@
                                     Style="{ThemeResource NoAnimationImageExStyle}"
                                     Visibility="{x:Bind IsPinned, Converter={StaticResource BoolToVisibilityReversedConverter}}" />
                     <!--  服务器图标  -->
-                    <sc:CachedImage Width="20"
-                                    Height="20"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Bottom"
-                                    Source="{x:Bind CurrentGameBizIcon.ServerIcon, FallbackValue={x:Null}}"
-                                    Style="{ThemeResource NoAnimationImageExStyle}"
-                                    Visibility="{x:Bind IsPinned, Converter={StaticResource BoolToVisibilityReversedConverter}}" />
+                    <Grid Width="20"
+                          Height="20"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Bottom"
+                          Visibility="{x:Bind IsPinned, Converter={StaticResource BoolToVisibilityReversedConverter}}">
+                        <sc:CachedImage Source="{x:Bind CurrentGameBizIcon.ServerIcon, FallbackValue={x:Null}}"
+                                        Style="{ThemeResource NoAnimationImageExStyle}" />
+                        <Border Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Visibility="{x:Bind CurrentGameBizIcon.ShowServerTextBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       FontSize="9"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                       IsTextScaleFactorEnabled="False"
+                                       Text="{x:Bind CurrentGameBizIcon.ServerTextBadge}" />
+                        </Border>
+                    </Grid>
                 </Grid>
             </Button>
         </Border>
@@ -234,7 +248,22 @@
                                                                 <Border Width="24"
                                                                         Height="24"
                                                                         CornerRadius="4">
-                                                                    <Image Source="{x:Bind ServerIcon}" />
+                                                                    <Grid>
+                                                                        <Image Source="{x:Bind ServerIcon}" />
+                                                                        <Border Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                                                                BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                                BorderThickness="1"
+                                                                                CornerRadius="4"
+                                                                                Visibility="{x:Bind ShowServerTextBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                            <TextBlock HorizontalAlignment="Center"
+                                                                                       VerticalAlignment="Center"
+                                                                                       FontSize="10"
+                                                                                       FontWeight="SemiBold"
+                                                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                                       IsTextScaleFactorEnabled="False"
+                                                                                       Text="{x:Bind ServerTextBadge}" />
+                                                                        </Border>
+                                                                    </Grid>
                                                                 </Border>
                                                                 <!--  服务器名称  -->
                                                                 <TextBlock Grid.Column="1"
@@ -371,12 +400,26 @@
                                                        VerticalAlignment="Center"
                                                        Text="{x:Bind GameName}" />
                                             <!--  服务器图标  -->
-                                            <sc:CachedImage Width="24"
-                                                            Height="24"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Center"
-                                                            CornerRadius="4"
-                                                            Source="{x:Bind ServerIcon, FallbackValue={x:Null}}" />
+                                            <Grid Width="24"
+                                                  Height="24"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center">
+                                                <sc:CachedImage CornerRadius="4"
+                                                                Source="{x:Bind ServerIcon, FallbackValue={x:Null}}" />
+                                                <Border Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                                        BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
+                                                        Visibility="{x:Bind ShowServerTextBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                    <TextBlock HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               FontSize="10"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                               IsTextScaleFactorEnabled="False"
+                                                               Text="{x:Bind ServerTextBadge}" />
+                                                </Border>
+                                            </Grid>
                                             <!--  服务器名  -->
                                             <TextBlock MinWidth="100"
                                                        VerticalAlignment="Center"
@@ -429,8 +472,11 @@
 
             <!--  游戏图标  -->
             <ListView AllowDrop="True"
+                      MaxWidth="{x:Bind GameIconsAreaMaxWidth, Mode=OneWay}"
                       CanReorderItems="{x:Bind s:AppConfig.IsAdmin, Converter={StaticResource BoolReversedConverter}}"
                       ItemsSource="{x:Bind GameBizIcons}"
+                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                      ScrollViewer.HorizontalScrollMode="Enabled"
                       ScrollViewer.VerticalScrollBarVisibility="Hidden"
                       SelectionMode="Single">
                 <ListView.ItemsPanel>
@@ -517,17 +563,32 @@
                             <sc:CachedImage Width="40"
                                             Height="40"
                                             Source="{x:Bind GameIcon}" />
-                            <Image Width="20"
-                                   Height="20"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Bottom">
-                                <Image.Source>
-                                    <BitmapImage DecodePixelHeight="20"
-                                                 DecodePixelType="Logical"
-                                                 DecodePixelWidth="20"
-                                                 UriSource="{x:Bind ServerIcon}" />
-                                </Image.Source>
-                            </Image>
+                            <Grid Width="20"
+                                  Height="20"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Bottom">
+                                <Image>
+                                    <Image.Source>
+                                        <BitmapImage DecodePixelHeight="20"
+                                                     DecodePixelType="Logical"
+                                                     DecodePixelWidth="20"
+                                                     UriSource="{x:Bind ServerIcon}" />
+                                    </Image.Source>
+                                </Image>
+                                <Border Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Visibility="{x:Bind ShowServerTextBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               FontSize="9"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                               IsTextScaleFactorEnabled="False"
+                                               Text="{x:Bind ServerTextBadge}" />
+                                </Border>
+                            </Grid>
                             <Border Background="#60000000" Opacity="{x:Bind MaskOpacity}">
                                 <Border.OpacityTransition>
                                     <ScalarTransition />

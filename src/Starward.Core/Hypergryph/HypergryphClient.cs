@@ -14,7 +14,17 @@ public class HypergryphClient
 
     public const string ArknightsAppCode = "GzD1CpaWgmSq1wew";
 
+    public const string EndfieldCnAppCode = "6LL0KJuqHBVz33WK";
+
     public const string HypergryphLauncherAppCode = "abYeZZ16BPluCFyT";
+
+    public const string HypergryphLauncherApiBaseUrl = "https://launcher.hypergryph.com";
+
+    public const string GryphlineLauncherApiBaseUrl = "https://launcher.gryphline.com";
+
+    public const string GryphlineEndfieldAppCode = "zePXHT2t4L2tKR4m";
+
+    public const string GryphlineLauncherAppCode = "TiaytKBUIEdoEwRT";
 
     private readonly HttpClient _httpClient;
 
@@ -39,15 +49,57 @@ public class HypergryphClient
         {
             throw new NotSupportedException($"Hypergryph package metadata is not verified for {gameId.GameBiz}.");
         }
-        string url = $"https://launcher.hypergryph.com/api/game/get_latest?version={Uri.EscapeDataString(version ?? "")}&appcode={gameId.AppCode}&channel={gameId.Channel}&sub_channel={gameId.SubChannel}&device_id=&hg_appcode={gameId.LauncherAppCode}&hg_sub_channel={gameId.LauncherSubChannel}&is_sdd=true";
+        string url = $"{gameId.LauncherApiBaseUrl.TrimEnd('/')}/api/game/get_latest?version={Uri.EscapeDataString(version ?? "")}&appcode={gameId.AppCode}&channel={gameId.Channel}&sub_channel={gameId.SubChannel}&device_id=&hg_appcode={gameId.LauncherAppCode}&hg_sub_channel={gameId.LauncherSubChannel}&is_sdd=true";
         var response = await _httpClient.GetAsync(url, cancellationToken);
         response.EnsureSuccessStatusCode();
         var data = await response.Content.ReadFromJsonAsync(typeof(HypergryphLatestGameInfo), HypergryphJsonContext.Default, cancellationToken) as HypergryphLatestGameInfo;
-        if (data?.Package?.Packs is null || data.Package.Packs.Count == 0 || string.IsNullOrWhiteSpace(data.Version))
+        ValidateLatestGameInfo(data, gameId.GameBiz);
+        return data!;
+    }
+
+
+    private static void ValidateLatestGameInfo(HypergryphLatestGameInfo? data, GameBiz gameBiz)
+    {
+        if (data is null || string.IsNullOrWhiteSpace(data.Version))
         {
-            throw new InvalidDataException("Can not parse Hypergryph latest game package.");
+            throw new InvalidDataException($"Can not parse Hypergryph latest game version for {gameBiz}.");
         }
-        return data;
+        if (data.Package?.Packs is not { Count: > 0 })
+        {
+            throw new InvalidDataException($"Can not parse Hypergryph latest game package for {gameBiz}.");
+        }
+        if (data.Package.TotalSize <= 0)
+        {
+            throw new InvalidDataException($"Hypergryph latest game package total size is invalid for {gameBiz}.");
+        }
+        for (int i = 0; i < data.Package.Packs.Count; i++)
+        {
+            HypergryphGamePackagePack pack = data.Package.Packs[i];
+            if (!IsValidPackageUrl(pack.Url))
+            {
+                throw new InvalidDataException($"Hypergryph package pack url is invalid for {gameBiz} at index {i}.");
+            }
+            if (pack.PackageSize <= 0)
+            {
+                throw new InvalidDataException($"Hypergryph package pack size is invalid for {gameBiz} at index {i}.");
+            }
+            if (!IsMd5(pack.MD5))
+            {
+                throw new InvalidDataException($"Hypergryph package pack md5 is invalid for {gameBiz} at index {i}.");
+            }
+        }
+    }
+
+
+    private static bool IsValidPackageUrl(string? url)
+    {
+        return Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https";
+    }
+
+
+    private static bool IsMd5(string? value)
+    {
+        return value?.Length == 32 && value.All(Uri.IsHexDigit);
     }
 
 
@@ -58,7 +110,197 @@ public class HypergryphClient
     }
 
 
+    public async Task<GryphlineOfficialNews> GetEndfieldOfficialNewsAsync(string? language = null, CancellationToken cancellationToken = default)
+    {
+        return await GetEndfieldOfficialNewsAsync(GameBiz.endfield_global, language, cancellationToken);
+    }
+
+
+    public async Task<GryphlineOfficialNews> GetEndfieldOfficialNewsAsync(GameBiz gameBiz, string? language = null, CancellationToken cancellationToken = default)
+    {
+        if (!HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.OfficialNewsFeed))
+        {
+            throw new NotSupportedException($"Endfield official news feed is not verified for {gameBiz}.");
+        }
+
+        (string endpoint, string appCode, string siteBaseUrl, string lang) = gameBiz.Value switch
+        {
+            GameBiz.endfield_cn => ("https://web-news.hypergryph.com/api/bulletin", "endfield_web", "https://endfield.hypergryph.com", "zh-cn"),
+            GameBiz.endfield_global => ("https://web-news.gryphline.com/api/bulletin", "arknights_endfield_official", "https://endfield.gryphline.com", GetEndfieldOfficialLanguage(LanguageUtil.FilterLanguage(language))),
+            _ => throw new NotSupportedException($"Endfield official news feed is not verified for {gameBiz}."),
+        };
+
+        GryphlineOfficialNews news = await GetEndfieldOfficialNewsByLanguageAsync(endpoint, appCode, siteBaseUrl, lang, cancellationToken);
+        if (gameBiz.Value is GameBiz.endfield_global && news.Items.Count == 0 && lang != "en-us")
+        {
+            news = await GetEndfieldOfficialNewsByLanguageAsync(endpoint, appCode, siteBaseUrl, "en-us", cancellationToken);
+        }
+        return news;
+    }
+
+
+    private async Task<GryphlineOfficialNews> GetEndfieldOfficialNewsByLanguageAsync(string endpoint, string appCode, string siteBaseUrl, string lang, CancellationToken cancellationToken)
+    {
+        string url = $"{endpoint}?lang={Uri.EscapeDataString(lang)}&code={Uri.EscapeDataString(appCode)}&page=1&pageSize=12&tabs%5B%5D=notices&tabs%5B%5D=news&tabs%5B%5D=events";
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var data = await response.Content.ReadFromJsonAsync(typeof(GryphlineOfficialNewsResponse), HypergryphJsonContext.Default, cancellationToken) as GryphlineOfficialNewsResponse;
+        if (data is null || data.Code != 0 || data.Data?.List is null)
+        {
+            throw new InvalidDataException("Can not parse Endfield official news feed.");
+        }
+        return new GryphlineOfficialNews
+        {
+            Language = lang,
+            SiteBaseUrl = siteBaseUrl,
+            Items = data.Data.List,
+        };
+    }
+
+
+    private static string GetEndfieldOfficialLanguage(string language)
+    {
+        return language switch
+        {
+            "zh-cn" => "zh-tw",
+            "es-es" => "es-mx",
+            "pt-pt" => "pt-br",
+            "en-us" or "zh-tw" or "ja-jp" or "ko-kr" or "es-mx" or "pt-br" or "fr-fr" or "de-de" or "ru-ru" or "it-it" or "id-id" or "th-th" or "vi-vn" => language,
+            _ => "en-us",
+        };
+    }
+
+
+    public async Task<GryphlineOfficialVideos> GetEndfieldOfficialVideosAsync(string? language = null, CancellationToken cancellationToken = default)
+    {
+        return await GetEndfieldOfficialVideosAsync(GameBiz.endfield_global, language, cancellationToken);
+    }
+
+
+    public async Task<GryphlineOfficialVideos> GetEndfieldOfficialVideosAsync(GameBiz gameBiz, string? language = null, CancellationToken cancellationToken = default)
+    {
+        if (!HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.OfficialVisualAssets))
+        {
+            throw new NotSupportedException($"Endfield official visual assets are not verified for {gameBiz}.");
+        }
+
+        string endpoint = gameBiz.Value switch
+        {
+            GameBiz.endfield_cn => "https://endfield.hypergryph.com/api/content/info_video",
+            GameBiz.endfield_global => "https://endfield.gryphline.com/api/content/info_video",
+            _ => throw new NotSupportedException($"Endfield official visual assets are not verified for {gameBiz}."),
+        };
+        string lang = gameBiz.Value is GameBiz.endfield_cn
+            ? "zh-cn"
+            : GetEndfieldOfficialLanguage(LanguageUtil.FilterLanguage(language));
+        GryphlineOfficialVideos videos = await GetEndfieldOfficialVideosByLanguageAsync(endpoint, lang, cancellationToken);
+        if (gameBiz.Value is GameBiz.endfield_global && videos.Items.Count == 0 && lang != "en-us")
+        {
+            videos = await GetEndfieldOfficialVideosByLanguageAsync(endpoint, "en-us", cancellationToken);
+        }
+        return videos;
+    }
+
+
+    private async Task<GryphlineOfficialVideos> GetEndfieldOfficialVideosByLanguageAsync(string endpoint, string lang, CancellationToken cancellationToken)
+    {
+        string url = $"{endpoint}?lang={Uri.EscapeDataString(lang)}&page=1&pageSize=10";
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var data = await response.Content.ReadFromJsonAsync(typeof(GryphlineOfficialVideoResponse), HypergryphJsonContext.Default, cancellationToken) as GryphlineOfficialVideoResponse;
+        if (data is null || data.Code != 0 || data.Data?.List is null)
+        {
+            throw new InvalidDataException("Can not parse Endfield official visual assets.");
+        }
+        return new GryphlineOfficialVideos
+        {
+            Language = lang,
+            Items = data.Data.List,
+        };
+    }
+
+
+    public async Task<YostarOfficialNews> GetArknightsGlobalOfficialNewsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!HypergryphGameRegistry.HasCapability(GameBiz.arknights_global, HypergryphGameCapabilityKind.OfficialNewsFeed))
+        {
+            throw new NotSupportedException("Arknights global official news feed is not verified.");
+        }
+        const string url = "https://www.arknights.global/api/resource/news/list?index=1&size=12&type=latest";
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var data = await response.Content.ReadFromJsonAsync(typeof(YostarOfficialNewsResponse), HypergryphJsonContext.Default, cancellationToken) as YostarOfficialNewsResponse;
+        if (data is null || data.Code != 0 || data.Data?.Rows is null)
+        {
+            throw new InvalidDataException("Can not parse Arknights Global official news feed.");
+        }
+        return new YostarOfficialNews
+        {
+            Items = data.Data.Rows,
+        };
+    }
+
+
+    public async Task<YostarOfficialVersion> GetArknightsGlobalOfficialVersionAsync(CancellationToken cancellationToken = default)
+    {
+        if (!HypergryphGameRegistry.HasCapability(GameBiz.arknights_global, HypergryphGameCapabilityKind.OfficialVisualAssets))
+        {
+            throw new NotSupportedException("Arknights global official visual assets are not verified.");
+        }
+        const string url = "https://www.arknights.global/api/resource/version";
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var data = await response.Content.ReadFromJsonAsync(typeof(YostarOfficialVersionResponse), HypergryphJsonContext.Default, cancellationToken) as YostarOfficialVersionResponse;
+        if (data is null || data.Code != 0 || data.Data is null)
+        {
+            throw new InvalidDataException("Can not parse Arknights Global official visual assets.");
+        }
+        return data.Data;
+    }
+
+
+    public async Task<HypergryphLauncherVisualAssets> GetLauncherVisualAssetsAsync(GameBiz gameBiz, CancellationToken cancellationToken = default)
+    {
+        if (!HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.LauncherVisualAssets))
+        {
+            throw new NotSupportedException($"Hypergryph launcher visual assets are not verified for {gameBiz}.");
+        }
+        HypergryphGameId gameId = HypergryphGameId.FromGameBiz(gameBiz)
+            ?? throw new NotSupportedException($"Hypergryph launcher identity is not verified for {gameBiz}.");
+
+        var request = new HypergryphLauncherBatchProxyRequest
+        {
+            ProxyRequests =
+            [
+                new()
+                {
+                    Kind = "get_main_bg_image",
+                    GetMainBackgroundImageRequest = CreateLauncherContentRequest(gameId),
+                },
+            ],
+        };
+        List<HypergryphLauncherBatchProxyResponseItem> proxyResponses = await SendLauncherBatchProxyAsync(request, cancellationToken);
+        HypergryphLauncherMainBackgroundImage? mainBackgroundImage = proxyResponses
+            .Select(x => x.GetMainBackgroundImageResponseValue()?.MainBackgroundImage)
+            .FirstOrDefault(x => x is not null);
+        if (mainBackgroundImage is null)
+        {
+            throw new InvalidDataException("Can not parse Hypergryph launcher visual assets.");
+        }
+        return new HypergryphLauncherVisualAssets
+        {
+            MainBackgroundImage = mainBackgroundImage,
+        };
+    }
+
+
     public async Task<HypergryphLauncherContent> GetLauncherContentAsync(HypergryphGameId gameId, CancellationToken cancellationToken = default)
+    {
+        return await GetLauncherContentAsync(gameId, null, cancellationToken);
+    }
+
+
+    public async Task<HypergryphLauncherContent> GetLauncherContentAsync(HypergryphGameId gameId, string? language, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(gameId);
         if (!HypergryphGameRegistry.HasCapability(gameId.GameBiz, HypergryphGameCapabilityKind.LauncherFeed))
@@ -66,15 +308,7 @@ public class HypergryphClient
             throw new NotSupportedException($"Hypergryph launcher content is not verified for {gameId.GameBiz}.");
         }
 
-        var commonRequest = new HypergryphLauncherContentRequest
-        {
-            AppCode = gameId.AppCode,
-            Channel = gameId.Channel.ToString(),
-            SubChannel = gameId.SubChannel.ToString(),
-            Language = "zh-cn",
-            Platform = "Windows",
-            Source = "launcher",
-        };
+        var commonRequest = CreateLauncherContentRequest(gameId, GetLauncherContentLanguage(gameId, language));
         var request = new HypergryphLauncherBatchProxyRequest
         {
             ProxyRequests =
@@ -92,17 +326,7 @@ public class HypergryphClient
             ],
         };
 
-        const string url = "https://launcher.hypergryph.com/api/proxy/web/batch_proxy";
-        string json = JsonSerializer.Serialize(request, typeof(HypergryphLauncherBatchProxyRequest), HypergryphJsonContext.Default);
-        using var requestContent = new StringContent(json, Encoding.UTF8, "application/json");
-        using var response = await _httpClient.PostAsync(url, requestContent, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var data = await response.Content.ReadFromJsonAsync(typeof(HypergryphLauncherBatchProxyResponse), HypergryphJsonContext.Default, cancellationToken) as HypergryphLauncherBatchProxyResponse;
-        List<HypergryphLauncherBatchProxyResponseItem>? proxyResponses = data?.GetProxyResponses();
-        if (proxyResponses is null)
-        {
-            throw new InvalidDataException("Can not parse Hypergryph launcher content.");
-        }
+        List<HypergryphLauncherBatchProxyResponseItem> proxyResponses = await SendLauncherBatchProxyAsync(request, cancellationToken);
 
         List<HypergryphLauncherBanner> banners = [];
         List<HypergryphLauncherAnnouncementGroup> announcementGroups = [];
@@ -123,6 +347,55 @@ public class HypergryphClient
             Banners = banners,
             AnnouncementGroups = announcementGroups,
         };
+    }
+
+
+    private static HypergryphLauncherContentRequest CreateLauncherContentRequest(HypergryphGameId gameId, string? language = null)
+    {
+        return new()
+        {
+            LauncherApiBaseUrl = gameId.LauncherApiBaseUrl,
+            AppCode = gameId.AppCode,
+            Channel = gameId.Channel.ToString(),
+            SubChannel = gameId.SubChannel.ToString(),
+            Language = GetLauncherContentLanguage(gameId, language),
+            Platform = "Windows",
+            Source = "launcher",
+        };
+    }
+
+
+    public static string GetLauncherContentLanguage(HypergryphGameId gameId, string? language = null)
+    {
+        ArgumentNullException.ThrowIfNull(gameId);
+        string launcherApiBaseUrl = gameId.LauncherApiBaseUrl.TrimEnd('/');
+        if (string.Equals(launcherApiBaseUrl, GryphlineLauncherApiBaseUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            return GetEndfieldOfficialLanguage(LanguageUtil.FilterLanguage(language));
+        }
+        return "zh-cn";
+    }
+
+
+    private async Task<List<HypergryphLauncherBatchProxyResponseItem>> SendLauncherBatchProxyAsync(HypergryphLauncherBatchProxyRequest request, CancellationToken cancellationToken)
+    {
+        string url = $"{GetLauncherApiBaseUrl(request).TrimEnd('/')}/api/proxy/web/batch_proxy";
+        string json = JsonSerializer.Serialize(request, typeof(HypergryphLauncherBatchProxyRequest), HypergryphJsonContext.Default);
+        using var requestContent = new StringContent(json, Encoding.UTF8, "application/json");
+        using var response = await _httpClient.PostAsync(url, requestContent, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var data = await response.Content.ReadFromJsonAsync(typeof(HypergryphLauncherBatchProxyResponse), HypergryphJsonContext.Default, cancellationToken) as HypergryphLauncherBatchProxyResponse;
+        return data?.GetProxyResponses() ?? throw new InvalidDataException("Can not parse Hypergryph launcher batch proxy response.");
+    }
+
+
+    private static string GetLauncherApiBaseUrl(HypergryphLauncherBatchProxyRequest request)
+    {
+        return request.ProxyRequests
+            .Select(x => x.GetBannerRequest ?? x.GetAnnouncementRequest ?? x.GetMainBackgroundImageRequest)
+            .Select(x => x?.LauncherApiBaseUrl)
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
+            ?? HypergryphLauncherApiBaseUrl;
     }
 
 }

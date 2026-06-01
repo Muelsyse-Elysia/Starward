@@ -76,6 +76,9 @@ public sealed partial class GameSelector : UserControl
     public bool IsPinned { get; set => SetProperty(ref field, value); }
 
 
+    public double GameIconsAreaMaxWidth { get; set => SetProperty(ref field, value); } = 10000;
+
+
     private bool ignoreDpiChanged = false;
 
     private double lastScale = 1;
@@ -434,7 +437,19 @@ public sealed partial class GameSelector : UserControl
     /// <param name="e"></param>
     private void Grid_GameIconsArea_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        UpdateGameIconsAreaMaxWidth();
         UpdateDragRectangles();
+    }
+
+
+    private void UpdateGameIconsAreaMaxWidth()
+    {
+        try
+        {
+            double width = Math.Max(120, ActualWidth - Border_CurrentGameIcon.ActualWidth - Border_Pin.Width - 24);
+            GameIconsAreaMaxWidth = width;
+        }
+        catch { }
     }
 
 
@@ -595,8 +610,9 @@ public sealed partial class GameSelector : UserControl
                 }
             }
 
-            list.Add(new GameBizDisplay { GameBiz = GameBiz.arknights_cn });
-            list.Add(new GameBizDisplay { GameBiz = GameBiz.endfield_cn });
+            bool isSimplifiedChinese = LanguageUtil.FilterLanguage(CultureInfo.CurrentUICulture.Name) is "zh-cn";
+            list.Add(new GameBizDisplay { GameBiz = isSimplifiedChinese ? GameBiz.arknights_cn : GameBiz.arknights_global });
+            list.Add(new GameBizDisplay { GameBiz = isSimplifiedChinese ? GameBiz.endfield_cn : GameBiz.endfield_global });
 
             // 分类每个游戏的服务器信息
             foreach (var item in list)
@@ -735,7 +751,7 @@ public sealed partial class GameSelector : UserControl
                     server.IsSelected = true;
                 }
 
-                CurrentGameChanged?.Invoke(this, (server.GameBiz, server.GameId, false));
+                CurrentGameChanged?.Invoke(this, (CurrentGameBiz, CurrentGameId, false));
                 // 关闭弹出的服务器选择菜单
                 if (VisualTreeHelper.GetOpenPopupsForXamlRoot(this.XamlRoot).FirstOrDefault() is Popup popup)
                 {
@@ -802,6 +818,17 @@ public sealed partial class GameSelector : UserControl
     public ObservableCollection<GameBizIcon> InstalledGames { get; set; } = new();
 
 
+    private static readonly GameBiz[] HypergryphAutoSearchCandidates =
+    [
+        GameBiz.arknights_cn,
+        GameBiz.arknights_global,
+        GameBiz.arknights_bilibili,
+        GameBiz.endfield_cn,
+        GameBiz.endfield_global,
+        GameBiz.endfield_bilibili,
+    ];
+
+
 
     private CancellationTokenSource? _initializeInstalledGamesCancellationTokenSource;
 
@@ -831,7 +858,9 @@ public sealed partial class GameSelector : UserControl
                 int serverCount = 0;
                 foreach (GameBizIcon server in display.Servers)
                 {
-                    string? installPath = GameLauncherService.GetGameInstallPath(server.GameBiz);
+                    server.InstallPath = null;
+                    server.TotalSize = 0;
+                    string? installPath = GameLauncherService.GetSelectableGameInstallPath(server.GameBiz);
                     if (Directory.Exists(installPath))
                     {
                         server.InstallPath = installPath;
@@ -843,6 +872,11 @@ public sealed partial class GameSelector : UserControl
                             serverCount++;
                             _duplicateFiles.AddRange(_files);
                         }
+                    }
+                    else if (TryGetCustomLaunchPath(server.GameBiz, out string? customLaunchPath))
+                    {
+                        server.InstallPath = customLaunchPath;
+                        InstalledGames.Add(server);
                     }
                 }
                 if (serverCount > 1)
@@ -902,7 +936,17 @@ public sealed partial class GameSelector : UserControl
         try
         {
             List<GameInfo> gameInfos = GetCachedGameInfos();
-            var sb = new StringBuilder();
+            var selectedGameBizs = new List<GameBiz>();
+            var selectedGameBizSet = new HashSet<GameBiz>();
+
+            void AddSelectedGameBiz(GameBiz gameBiz)
+            {
+                if (selectedGameBizSet.Add(gameBiz))
+                {
+                    selectedGameBizs.Add(gameBiz);
+                }
+            }
+
             foreach (GameInfo item in gameInfos)
             {
                 GameBiz gameBiz = item.GameBiz;
@@ -915,8 +959,7 @@ public sealed partial class GameSelector : UserControl
                 {
                     if (Directory.Exists(path) || AppConfig.GetGameInstallPathRemovable(gameBiz))
                     {
-                        sb.Append(gameBiz);
-                        sb.Append(',');
+                        AddSelectedGameBiz(gameBiz);
                         continue;
                     }
                 }
@@ -935,13 +978,25 @@ public sealed partial class GameSelector : UserControl
                     if (Directory.Exists(path))
                     {
                         AppConfig.SetGameInstallPath(gameBiz, path);
-                        sb.Append(gameBiz);
-                        sb.Append(',');
+                        AddSelectedGameBiz(gameBiz);
                         continue;
                     }
                 }
             }
-            AppConfig.SelectedGameBizs = sb.ToString().TrimEnd(',');
+            foreach (GameBiz gameBiz in HypergryphAutoSearchCandidates)
+            {
+                string? path = GameLauncherService.GetSelectableGameInstallPath(gameBiz);
+                if (!string.IsNullOrWhiteSpace(path) && (Directory.Exists(path) || AppConfig.GetGameInstallPathRemovable(gameBiz)))
+                {
+                    AddSelectedGameBiz(gameBiz);
+                    continue;
+                }
+                if (TryGetCustomLaunchPath(gameBiz, out _))
+                {
+                    AddSelectedGameBiz(gameBiz);
+                }
+            }
+            AppConfig.SelectedGameBizs = string.Join(',', selectedGameBizs.Select(x => x.Value));
             InitializeGameSelector();
             if (!IsPinned)
             {
@@ -952,6 +1007,18 @@ public sealed partial class GameSelector : UserControl
         {
             Debug.WriteLine(ex);
         }
+    }
+
+
+    private static bool TryGetCustomLaunchPath(GameBiz gameBiz, out string? customLaunchPath)
+    {
+        customLaunchPath = null;
+        if (!GameLauncherService.IsHypergryphGame(gameBiz) || !AppConfig.GetEnableCustomLaunch(gameBiz))
+        {
+            return false;
+        }
+        customLaunchPath = GameLauncherService.GetThirdPartyToolPath(gameBiz);
+        return !string.IsNullOrWhiteSpace(customLaunchPath);
     }
 
 
