@@ -72,6 +72,7 @@ internal class GameInstallController : GameInstaller.GameInstallerBase
         try
         {
             GameId gameId = new GameId { GameBiz = request.GameBiz, Id = request.GameId };
+            GameInstallIdentityValidator.ValidatePackageTaskIdentity(gameId);
             if (_gameInstallService.TryGetTask(gameId, out GameInstallContext? task))
             {
                 // 停止正在进行的安装任务

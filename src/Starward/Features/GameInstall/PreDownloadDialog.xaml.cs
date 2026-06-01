@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Features.GameLauncher;
 using Starward.Features.HoYoPlay;
 using Starward.Helpers;
 using Starward.RPC.GameInstall;
@@ -55,11 +56,26 @@ public sealed partial class PreDownloadDialog : ContentDialog
 
 
 
+    private bool CanPreDownloadCurrentGame()
+    {
+        return CurrentGameId is not null
+            && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+            && GameLauncherService.CanPreDownloadGame(CurrentGameId.GameBiz);
+    }
+
+
+
     private void PreDownloadDialog_Loaded(object sender, RoutedEventArgs e)
     {
         if (CurrentGameId is null)
         {
             _logger.LogWarning("CurrentGameId is null.");
+            this.Hide();
+            return;
+        }
+        if (!CanPreDownloadCurrentGame())
+        {
+            _logger.LogWarning("Predownload is not supported for {GameBiz}.", CurrentGameId.GameBiz);
             this.Hide();
             return;
         }
@@ -97,6 +113,12 @@ public sealed partial class PreDownloadDialog : ContentDialog
     {
         try
         {
+            if (!CanPreDownloadCurrentGame())
+            {
+                _logger.LogWarning("Predownload is not supported for {GameBiz}.", CurrentGameId.GameBiz);
+                TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
+                return;
+            }
             // 安装路径
             string? installPath = GamePackageService.GetGameInstallPath(CurrentGameId);
             if (installPath is null)
@@ -346,6 +368,11 @@ public sealed partial class PreDownloadDialog : ContentDialog
     {
         try
         {
+            if (!CanPreDownloadCurrentGame())
+            {
+                TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
+                return;
+            }
             GameInstallContext? task = await _gameInstallService.StartPredownloadAsync(CurrentGameId, _installationPath, _audioLanguage);
             if (task is not null && task.State is not GameInstallState.Stop and not GameInstallState.Error)
             {

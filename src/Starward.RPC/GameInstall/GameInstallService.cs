@@ -89,7 +89,15 @@ internal class GameInstallService
 
     public bool TryGetTask(GameId gameId, [NotNullWhen(true)] out GameInstallContext? context)
     {
-        return _tasks.TryGetValue(gameId, out context);
+        try
+        {
+            return TryGetValidatedTask(gameId, out context);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentNullException)
+        {
+            context = null;
+            return false;
+        }
     }
 
 
@@ -101,7 +109,9 @@ internal class GameInstallService
     /// <returns></returns>
     public GameInstallContextDTO StartOrContinueTask(GameInstallRequest request)
     {
-        if (_tasks.TryGetValue(request.GetGameId(), out GameInstallContext? context))
+        GameId requestGameId = request.GetGameId();
+        ValidatePackageTaskStart(requestGameId, (GameInstallOperation)request.Operation);
+        if (TryGetValidatedTask(requestGameId, out GameInstallContext? context))
         {
             if (context.Operation != (GameInstallOperation)request.Operation)
             {
@@ -119,6 +129,46 @@ internal class GameInstallService
             _tasks.TryAdd(context.GameId, context);
         }
         return StartOrContinueTask(context);
+    }
+
+
+    private static void ValidatePackageTaskStart(GameId gameId, GameInstallOperation operation)
+    {
+        GameInstallIdentityValidator.ValidatePackageTaskIdentity(gameId);
+        ValidatePackageOperation(operation);
+        if (!HypergryphGameRegistry.IsKnown(gameId.GameBiz))
+        {
+            return;
+        }
+
+        HypergryphGameId hypergryphGameId = HypergryphGameId.FromGameBiz(gameId.GameBiz)
+            ?? throw new NotSupportedException($"Hypergryph package metadata is not verified for {gameId.GameBiz}.");
+        if (operation is GameInstallOperation.Predownload && !hypergryphGameId.HasVerifiedPredownloadContract)
+        {
+            throw new NotSupportedException($"{gameId.GameBiz} predownload is not supported.");
+        }
+        if (operation is GameInstallOperation.Repair && !hypergryphGameId.HasVerifiedRepairContract)
+        {
+            throw new NotSupportedException($"{gameId.GameBiz} repair is not supported.");
+        }
+        if (operation is (GameInstallOperation.Install or GameInstallOperation.Update) && !hypergryphGameId.HasVerifiedPackageContract)
+        {
+            throw new NotSupportedException($"{gameId.GameBiz} package install/update is not supported.");
+        }
+    }
+
+
+    private bool TryGetValidatedTask(GameId gameId, [NotNullWhen(true)] out GameInstallContext? context)
+    {
+        GameId canonicalGameId = GameInstallIdentityValidator.GetCanonicalPackageTaskIdentity(gameId);
+        return _tasks.TryGetValue(canonicalGameId, out context);
+    }
+
+
+    private bool TryRemoveValidatedTask(GameId gameId, [NotNullWhen(true)] out GameInstallContext? context)
+    {
+        GameId canonicalGameId = GameInstallIdentityValidator.GetCanonicalPackageTaskIdentity(gameId);
+        return _tasks.TryRemove(canonicalGameId, out context);
     }
 
 
@@ -152,10 +202,23 @@ internal class GameInstallService
         {
             return GameInstallContextDTO.FromTask(context);
         }
+        if (HypergryphGameRegistry.IsKnown(context.GameId.GameBiz))
+        {
+            ClearPreparedPackagePlan(context);
+        }
         context.State = GameInstallState.Waiting;
         context.ErrorMessage = null;
         _ = PrepareGameInstallTaskAsync(context, context.CancellationToken);
         return GameInstallContextDTO.FromTask(context);
+    }
+
+
+    private static void ClearPreparedPackagePlan(GameInstallContext context)
+    {
+        context.GamePackage = null;
+        context.LatestGameVersion = null;
+        context.PredownloadVersion = null;
+        context.TaskFiles = null;
     }
 
 
@@ -167,7 +230,8 @@ internal class GameInstallService
     /// <returns></returns>
     public GameInstallContextDTO PauseTask(GameInstallRequest request)
     {
-        if (_tasks.TryGetValue(request.GetGameId(), out GameInstallContext? context))
+        GameInstallIdentityValidator.ValidatePackageTaskIdentity(request.GetGameId());
+        if (TryGetValidatedTask(request.GetGameId(), out GameInstallContext? context))
         {
             context.Cancel(GameInstallState.Paused);
         }
@@ -187,7 +251,8 @@ internal class GameInstallService
     /// <returns></returns>
     public GameInstallContextDTO StopTask(GameInstallRequest request)
     {
-        if (_tasks.TryRemove(request.GetGameId(), out GameInstallContext? context))
+        GameInstallIdentityValidator.ValidatePackageTaskIdentity(request.GetGameId());
+        if (TryRemoveValidatedTask(request.GetGameId(), out GameInstallContext? context))
         {
             context.Cancel(GameInstallState.Stop);
             context.State = GameInstallState.Stop;
@@ -213,6 +278,7 @@ internal class GameInstallService
     {
         try
         {
+            ValidatePackageExecution(context);
             _logger.LogInformation("""
                 Start game install task: 
                 Operation: {operation}
@@ -221,15 +287,16 @@ internal class GameInstallService
                 AudioLanguage: {audioLanguage}
                 HardLinkPath: {hardLinkPath}
                 """, context.Operation, context.GameId.Id, context.GameId.GameBiz, context.InstallPath, context.AudioLanguage, context.HardLinkPath);
-            Directory.CreateDirectory(context.InstallPath);
             GamePackageService gamePackageService = _serviceProvider.GetRequiredService<GamePackageService>();
-            if (context.AudioLanguage is not AudioLanguage.None)
-            {
-                await gamePackageService.SetAudioLanguageAsync(context.GameId, context.InstallPath, context.AudioLanguage, cancellationToken);
-            }
             if (context.TaskFiles is null)
             {
                 await gamePackageService.PrepareGamePackageAsync(context, cancellationToken);
+            }
+
+            Directory.CreateDirectory(context.InstallPath);
+            if (context.AudioLanguage is not AudioLanguage.None && GameId.FromGameBiz(context.GameId.GameBiz) is not null)
+            {
+                await gamePackageService.SetAudioLanguageAsync(context.GameId, context.InstallPath, context.AudioLanguage, cancellationToken);
             }
 
             foreach (string item in Directory.GetFiles(context.InstallPath, "*", SearchOption.AllDirectories))
@@ -286,6 +353,45 @@ internal class GameInstallService
             context.ErrorMessage = ex.Message;
         }
         ChangeToAnotherTask(context);
+    }
+
+
+    private static void ValidatePackageExecution(GameInstallContext context)
+    {
+        if (GameId.FromGameBiz(context.GameId.GameBiz) is null)
+        {
+            ClearPreparedPackagePlan(context);
+        }
+        GameInstallIdentityValidator.ValidatePackageTaskIdentity(context.GameId);
+        ValidatePackageOperation(context.Operation);
+        if (!HypergryphGameRegistry.IsKnown(context.GameId.GameBiz))
+        {
+            return;
+        }
+
+        HypergryphGameId gameId = HypergryphGameId.FromGameBiz(context.GameId.GameBiz)
+            ?? throw new NotSupportedException($"Hypergryph package metadata is not verified for {context.GameId.GameBiz}.");
+        if (context.Operation is GameInstallOperation.Predownload && !gameId.HasVerifiedPredownloadContract)
+        {
+            throw new NotSupportedException($"{context.GameId.GameBiz} predownload is not supported.");
+        }
+        if (context.Operation is GameInstallOperation.Repair && !gameId.HasVerifiedRepairContract)
+        {
+            throw new NotSupportedException($"{context.GameId.GameBiz} repair is not supported.");
+        }
+        if ((context.Operation is GameInstallOperation.Install or GameInstallOperation.Update) && !gameId.HasVerifiedPackageContract)
+        {
+            throw new NotSupportedException($"{context.GameId.GameBiz} package install/update is not supported.");
+        }
+    }
+
+
+    private static void ValidatePackageOperation(GameInstallOperation operation)
+    {
+        if (operation is not (GameInstallOperation.Install or GameInstallOperation.Update or GameInstallOperation.Predownload or GameInstallOperation.Repair))
+        {
+            throw new NotSupportedException($"Package task operation {operation} is not supported.");
+        }
     }
 
 

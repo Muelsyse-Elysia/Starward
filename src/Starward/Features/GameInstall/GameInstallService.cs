@@ -53,13 +53,19 @@ internal class GameInstallService
 
     public GameInstallContext? GetGameInstallTask(GameId gameId)
     {
-        return _tasks.GetValueOrDefault(gameId);
+        GameId canonicalGameId = ValidatePackageTaskIdentity(gameId);
+        return _tasks.GetValueOrDefault(canonicalGameId);
     }
 
 
     public GameInstallContext? GetGameInstallTask(GameBiz gameBiz)
     {
-        return _tasks.GetValueOrDefault(GetInstallTaskGameId(gameBiz));
+        if (TryGetInstallTaskGameId(gameBiz, out GameId taskGameId)
+            && _tasks.TryGetValue(taskGameId, out GameInstallContext? task))
+        {
+            return task;
+        }
+        return _tasks.Values.FirstOrDefault(x => x.GameId.GameBiz == gameBiz && IsPackageTaskValid(x));
     }
 
 
@@ -77,7 +83,12 @@ internal class GameInstallService
                 _tasks.Clear();
                 foreach (GameInstallContextDTO? item in list.List)
                 {
-                    GameId gameId = new() { GameBiz = item.GameBiz, Id = item.GameId };
+                    if (!TryValidatePackageTask(item.GetGameId(), (GameInstallOperation)item.Operation, out GameId gameId, out string? errorMessage))
+                    {
+                        _logger.LogWarning("Skip RPC game install task with invalid identity or operation: {GameBiz} {GameId}, {ErrorMessage}", item.GameBiz, item.GameId, errorMessage);
+                        continue;
+                    }
+
                     if (tasks.Remove(gameId, out GameInstallContext? task))
                     {
                         task.Timestamp = item.Timestamp;
@@ -199,6 +210,23 @@ internal class GameInstallService
     private GameInstallContext AddOrUpdateTask(GameInstallContextDTO dto)
     {
         GameId gameId = dto.GetGameId();
+        GameInstallOperation operation = (GameInstallOperation)dto.Operation;
+        if (!TryValidatePackageTask(gameId, operation, out GameId canonicalGameId, out string? errorMessage))
+        {
+            _logger.LogWarning("Skip RPC game install task update with invalid identity or operation: {GameBiz} {GameId}, {ErrorMessage}", dto.GameBiz, dto.GameId, errorMessage);
+            return new GameInstallContext
+            {
+                GameId = gameId,
+                InstallPath = dto.InstallPath,
+                Operation = operation,
+                AudioLanguage = (AudioLanguage)dto.AudioLanguage,
+                HardLinkPath = dto.HardLinkPath,
+                State = GameInstallState.Error,
+                ErrorMessage = errorMessage,
+            };
+        }
+        gameId = canonicalGameId;
+
         if (_tasks.TryGetValue(gameId, out GameInstallContext? task))
         {
             dto.UpdateTask(task);
@@ -225,6 +253,10 @@ internal class GameInstallService
 
     public async Task<GameInstallContext?> StartInstallAsync(GameBiz gameBiz, string installPath, AudioLanguage audioLanguage)
     {
+        if (!GameLauncherService.CanInstallGamePackage(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} package install is not supported.");
+        }
         return await StartOrContinueTaskAsync(GameInstallOperation.Install, GetInstallTaskGameId(gameBiz), installPath, audioLanguage);
     }
 
@@ -245,6 +277,10 @@ internal class GameInstallService
 
     public async Task<GameInstallContext?> StartUpdateAsync(GameBiz gameBiz, string installPath, AudioLanguage audioLanguage)
     {
+        if (!GameLauncherService.CanInstallGamePackage(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} package update is not supported.");
+        }
         return await StartOrContinueTaskAsync(GameInstallOperation.Update, GetInstallTaskGameId(gameBiz), installPath, audioLanguage);
     }
 
@@ -259,6 +295,7 @@ internal class GameInstallService
 
     private async Task<GameInstallContext?> StartOrContinueTaskAsync(GameInstallOperation operation, GameId gameId, string installPath, AudioLanguage audioLanguage)
     {
+        gameId = ValidatePackageTask(gameId, operation);
         var request = new GameInstallRequest
         {
             GameBiz = gameId.GameBiz,
@@ -292,21 +329,152 @@ internal class GameInstallService
 
     private static GameId GetInstallTaskGameId(GameBiz gameBiz)
     {
-        if (GameId.FromGameBiz(gameBiz) is GameId gameId)
+        if (TryGetInstallTaskGameId(gameBiz, out GameId taskGameId))
         {
-            return gameId;
-        }
-        if (HypergryphGameId.FromGameBiz(gameBiz) is HypergryphGameId hypergryphGameId)
-        {
-            return HypergryphGamePackageConverter.CreateGameId(hypergryphGameId);
+            return taskGameId;
         }
         throw new ArgumentOutOfRangeException(nameof(gameBiz), $"Unknown game ({gameBiz}).");
+    }
+
+
+    private static bool TryGetInstallTaskGameId(GameBiz gameBiz, out GameId taskGameId)
+    {
+        return TryGetCanonicalGameId(gameBiz, out taskGameId);
+    }
+
+
+    private static bool TryGetCanonicalGameId(GameBiz gameBiz, out GameId taskGameId)
+    {
+        if (GameId.FromGameBiz(gameBiz) is GameId hoyoGameId)
+        {
+            taskGameId = hoyoGameId;
+            return true;
+        }
+        if (HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.PackageMetadata)
+            && HypergryphGameId.FromGameBiz(gameBiz) is HypergryphGameId hypergryphGameId)
+        {
+            taskGameId = HypergryphGamePackageConverter.CreateGameId(hypergryphGameId);
+            return true;
+        }
+        taskGameId = null!;
+        return false;
+    }
+
+
+    private static GameId ValidatePackageTask(GameId gameId, GameInstallOperation operation)
+    {
+        GameId canonicalGameId = ValidatePackageTaskIdentity(gameId);
+        ValidatePackageTaskOperation(canonicalGameId.GameBiz, operation);
+        return canonicalGameId;
+    }
+
+
+    private static GameId ValidateUninstallTask(GameId gameId)
+    {
+        GameId canonicalGameId = ValidatePackageTaskIdentity(gameId);
+        if (!GameLauncherService.CanInstallGamePackage(canonicalGameId.GameBiz))
+        {
+            throw new NotSupportedException($"{canonicalGameId.GameBiz} package uninstall is not supported.");
+        }
+        return canonicalGameId;
+    }
+
+
+    private static bool TryValidatePackageTask(GameId gameId, GameInstallOperation operation, out GameId canonicalGameId, out string? errorMessage)
+    {
+        try
+        {
+            canonicalGameId = ValidatePackageTask(gameId, operation);
+            errorMessage = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentNullException)
+        {
+            canonicalGameId = null!;
+            errorMessage = ex.Message;
+            return false;
+        }
+    }
+
+
+    private static GameId ValidatePackageTaskIdentity(GameId gameId)
+    {
+        ArgumentNullException.ThrowIfNull(gameId);
+
+        if (GameId.FromGameBiz(gameId.GameBiz) is not null)
+        {
+            if (GameId.IsSupportedHoYoPlayGameId(gameId))
+            {
+                return gameId;
+            }
+            throw new InvalidOperationException($"Package task identity for {gameId.GameBiz} does not match the verified HoYoPlay game id.");
+        }
+
+        if (HypergryphGameRegistry.IsKnown(gameId.GameBiz))
+        {
+            if (!HypergryphGameRegistry.HasCapability(gameId.GameBiz, HypergryphGameCapabilityKind.PackageMetadata))
+            {
+                throw new NotSupportedException($"Hypergryph package metadata is not verified for {gameId.GameBiz}.");
+            }
+            HypergryphGameId hypergryphGameId = HypergryphGameId.FromGameBiz(gameId.GameBiz)
+                ?? throw new NotSupportedException($"Hypergryph package metadata is not verified for {gameId.GameBiz}.");
+            GameId expectedGameId = HypergryphGamePackageConverter.CreateGameId(hypergryphGameId);
+            if (IsSameGameId(gameId, expectedGameId))
+            {
+                return expectedGameId;
+            }
+            throw new InvalidOperationException($"Package task identity for {gameId.GameBiz} does not match the verified Hypergryph game id.");
+        }
+        throw new NotSupportedException($"Package management is not supported for {gameId.GameBiz}.");
+    }
+
+
+    private static void ValidatePackageTaskOperation(GameBiz gameBiz, GameInstallOperation operation)
+    {
+        if (operation is not (GameInstallOperation.Install or GameInstallOperation.Update or GameInstallOperation.Predownload or GameInstallOperation.Repair))
+        {
+            throw new NotSupportedException($"Package task operation {operation} is not supported.");
+        }
+        if (operation is GameInstallOperation.Predownload && !GameLauncherService.CanPreDownloadGame(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} predownload is not supported.");
+        }
+        if (operation is GameInstallOperation.Repair && !GameLauncherService.CanRepairGame(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} repair is not supported.");
+        }
+        if (operation is (GameInstallOperation.Install or GameInstallOperation.Update) && !GameLauncherService.CanInstallGamePackage(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} package install/update is not supported.");
+        }
+    }
+
+
+    private static bool IsSameGameId(GameId left, GameId right)
+    {
+        return string.Equals(left.Id, right.Id, StringComparison.Ordinal)
+            && string.Equals(left.GameBiz.Value, right.GameBiz.Value, StringComparison.Ordinal);
+    }
+
+
+    private static bool IsPackageTaskValid(GameInstallContext task)
+    {
+        try
+        {
+            _ = ValidatePackageTask(task.GameId, task.Operation);
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentNullException)
+        {
+            return false;
+        }
     }
 
 
 
     public async Task<GameInstallContext> PauseTaskAsync(GameInstallContext task)
     {
+        ValidatePackageTask(task.GameId, task.Operation);
         if (RpcService.CheckRpcServerRunning())
         {
             var request = GameInstallRequest.FromTask(task);
@@ -328,6 +496,7 @@ internal class GameInstallService
 
     public async Task<GameInstallContext> ContinueTaskAsync(GameInstallContext task)
     {
+        ValidatePackageTask(task.GameId, task.Operation);
         var request = GameInstallRequest.FromTask(task);
         if (await _rpcService.EnsureRpcServerRunningAsync())
         {
@@ -343,6 +512,7 @@ internal class GameInstallService
 
     public async Task<GameInstallContext> StopTaskAsync(GameInstallContext task)
     {
+        ValidatePackageTask(task.GameId, task.Operation);
         if (RpcService.CheckRpcServerRunning())
         {
             var request = GameInstallRequest.FromTask(task);
@@ -364,12 +534,17 @@ internal class GameInstallService
 
     public async Task<bool> StartUninstallAsync(GameId gameId, string installPath)
     {
+        gameId = ValidateUninstallTask(gameId);
         return await StartUninstallAsync(gameId.GameBiz, gameId.Id, installPath);
     }
 
 
     public async Task<bool> StartUninstallAsync(GameBiz gameBiz, string installPath)
     {
+        if (!GameLauncherService.CanInstallGamePackage(gameBiz))
+        {
+            throw new NotSupportedException($"{gameBiz} package uninstall is not supported.");
+        }
         return await StartUninstallAsync(gameBiz, GetInstallTaskGameId(gameBiz).Id, installPath);
     }
 

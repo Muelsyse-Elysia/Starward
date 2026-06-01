@@ -54,16 +54,27 @@ public sealed partial class InstallGameDialog : ContentDialog
 
     public GameBiz CurrentGameBiz { get; set; }
 
-    private GameBiz GameBiz => CurrentGameId?.GameBiz ?? CurrentGameBiz;
+    private GameBiz GameBiz => CurrentGameBiz;
+
+    private GameId? CurrentHoYoPlayGameId => CurrentGameId is not null
+        && CurrentGameId.GameBiz == CurrentGameBiz
+        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+            ? CurrentGameId
+            : GameId.FromGameBiz(CurrentGameBiz);
 
 
 
     private void InstallGameDialog_Loaded(object sender, RoutedEventArgs e)
     {
-        if (CurrentGameId is null && !GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
+        if (!CurrentGameBiz.IsKnown() && CurrentGameId is not null)
         {
-            _logger.LogWarning("CurrentGameId is null.");
-            this.Hide();
+            CurrentGameBiz = CurrentGameId.GameBiz;
+        }
+        if (!GameLauncherService.CanInstallGamePackage(GameBiz))
+        {
+            ErrorMessage = GameLauncherService.GetUnsupportedGameFeatureMessage(GameBiz);
+            _logger.LogWarning("Package install is not verified for {GameBiz}.", GameBiz);
+            Button_StartInstallation.IsEnabled = false;
             return;
         }
         SetDefaultInstallationPath();
@@ -132,8 +143,22 @@ public sealed partial class InstallGameDialog : ContentDialog
     {
         try
         {
+            if (!GameLauncherService.CanInstallGamePackage(GameBiz))
+            {
+                ErrorMessage = GameLauncherService.GetUnsupportedGameFeatureMessage(GameBiz);
+                _logger.LogWarning("Package install is not verified for {GameBiz}.", GameBiz);
+                Button_StartInstallation.IsEnabled = false;
+                return;
+            }
             if (HypergryphGameId.FromGameBiz(GameBiz) is HypergryphGameId hypergryphGameId)
             {
+                if (!HypergryphGameRegistry.HasCapability(GameBiz, HypergryphGameCapabilityKind.PackageMetadata))
+                {
+                    ErrorMessage = GameLauncherService.GetUnsupportedGameFeatureMessage(GameBiz);
+                    _logger.LogWarning("Hypergryph package metadata is not verified for {GameBiz}.", GameBiz);
+                    Button_StartInstallation.IsEnabled = false;
+                    return;
+                }
                 HypergryphLatestGameInfo latest = await _hypergryphClient.GetLatestGameAsync(hypergryphGameId);
                 _gamePackage = HypergryphGamePackageConverter.ToGamePackage(latest, HypergryphGamePackageConverter.CreateGameId(hypergryphGameId));
                 ComputePackageSize();
@@ -141,13 +166,14 @@ public sealed partial class InstallGameDialog : ContentDialog
                 return;
             }
 
-            if (CurrentGameId is null)
+            GameId? gameId = CurrentHoYoPlayGameId;
+            if (gameId is null)
             {
-                _logger.LogWarning("CurrentGameId is null.");
-                this.Hide();
+                ErrorMessage = GameLauncherService.GetUnsupportedGameFeatureMessage(GameBiz);
+                _logger.LogWarning("CurrentGameId is null and package metadata is not verified for {GameBiz}.", GameBiz);
+                Button_StartInstallation.IsEnabled = false;
                 return;
             }
-            GameId gameId = CurrentGameId;
 
             GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId);
             if (config is null)
@@ -418,8 +444,16 @@ public sealed partial class InstallGameDialog : ContentDialog
     {
         try
         {
-            GameInstallContext? task = CurrentGameId is not null
-                ? await _gameInstallService.StartInstallAsync(CurrentGameId, InstallationPath, _audioLanguage)
+            if (!GameLauncherService.CanInstallGamePackage(GameBiz))
+            {
+                ErrorMessage = GameLauncherService.GetUnsupportedGameFeatureMessage(GameBiz);
+                Button_StartInstallation.IsEnabled = false;
+                return;
+            }
+            Button_StartInstallation.IsEnabled = false;
+            GameId? gameId = CurrentHoYoPlayGameId;
+            GameInstallContext? task = gameId is not null
+                ? await _gameInstallService.StartInstallAsync(gameId, InstallationPath, _audioLanguage)
                 : await _gameInstallService.StartInstallAsync(GameBiz, InstallationPath, _audioLanguage);
             if (task is not null && task.State is not GameInstallState.Stop and not GameInstallState.Error)
             {
@@ -435,6 +469,8 @@ public sealed partial class InstallGameDialog : ContentDialog
         }
         catch (Exception ex)
         {
+            CheckCanStartInstallation();
+            ErrorMessage = ex.Message;
             _logger.LogError(ex, "Start installation.");
         }
     }

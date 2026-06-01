@@ -43,6 +43,25 @@ internal partial class GamePackageService
 
 
 
+    private static string GetHoYoPlayLauncherId(GameId gameId)
+    {
+        GameId canonicalGameId = GameInstallIdentityValidator.GetCanonicalPackageTaskIdentity(gameId);
+        if (!string.Equals(canonicalGameId.Id, gameId.Id, StringComparison.Ordinal)
+            || !string.Equals(canonicalGameId.GameBiz.Value, gameId.GameBiz.Value, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Package task identity for {gameId.GameBiz} does not match the verified HoYoPlay game id.");
+        }
+        if (HypergryphGameRegistry.IsKnown(canonicalGameId.GameBiz))
+        {
+            throw new NotSupportedException($"{canonicalGameId.GameBiz} is not a HoYoPlay package task.");
+        }
+
+        return LauncherId.FromGameId(canonicalGameId)
+            ?? throw new NotSupportedException($"{canonicalGameId.GameBiz} does not have a HoYoPlay launcher id.");
+    }
+
+
+
 
 
     /// <summary>
@@ -88,6 +107,7 @@ internal partial class GamePackageService
     /// <returns></returns>
     public async Task SetAudioLanguageAsync(GameId gameId, string installPath, AudioLanguage lang, CancellationToken cancellationToken = default)
     {
+        _ = GetHoYoPlayLauncherId(gameId);
         GameConfig? config = await GetGameConfigAsync(gameId, cancellationToken);
         if (string.IsNullOrWhiteSpace(config?.AudioPackageScanDir))
         {
@@ -116,6 +136,8 @@ internal partial class GamePackageService
     {
         try
         {
+            GameInstallIdentityValidator.ValidatePackageTaskIdentity(context.GameId);
+
             if (HypergryphGameRegistry.IsKnown(context.GameId.GameBiz))
             {
                 await PrepareHypergryphGamePackageAsync(context, cancellationToken);
@@ -136,7 +158,7 @@ internal partial class GamePackageService
             {
                 await PrepareForInstallOrRepairAsync(context, cancellationToken);
             }
-            context.WPFPackage = (await _hoyoplayClient.GetWPFPackageAsync(LauncherId.FromGameId(context.GameId)!, "en-us", context.GameId, cancellationToken))?.WPFPackage;
+            context.WPFPackage = (await _hoyoplayClient.GetWPFPackageAsync(GetHoYoPlayLauncherId(context.GameId), "en-us", context.GameId, cancellationToken))?.WPFPackage;
             if (context.GameConfig.EnableResourceBlacklist && context.TaskFiles?.Count > 0)
             {
                 string blacklistPath = Path.Join(context.InstallPath, context.GameConfig.BlacklistDir);
@@ -166,10 +188,10 @@ internal partial class GamePackageService
                 GameSophonChunkBuild: {GameSophonChunkBuild}
                 LocalVersionSophonChunkBuild: {LocalVersionSophonChunkBuild}
                 GameSophonPatchBuild: {GameSophonPatchBuild}
-                GamePackage: {GamePackage}
+                GamePackageVersion: {GamePackageVersion}
                 GameChannelSDK: {GameChannelSDK}
                 DeprecatedFileConfig: {DeprecatedFileConfig}
-                TaskFiles: {TaskFiles}
+                TaskFileCount: {TaskFileCount}
                 DownloadMode: {DownloadMode}
                 WPFVersion: {WPFVersion}
                 """,
@@ -250,7 +272,7 @@ internal partial class GamePackageService
         GameId gameId = context.GameId;
         if (context.GameConfig!.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK or DownloadMode.DOWNLOAD_MODE_LDIFF)
         {
-            var branch = await _hoyoplayClient.GetGameBranchAsync(LauncherId.FromGameId(gameId)!, "en-us", gameId, cancellationToken);
+            var branch = await _hoyoplayClient.GetGameBranchAsync(GetHoYoPlayLauncherId(gameId), "en-us", gameId, cancellationToken);
             if (branch is not null)
             {
                 context.LatestGameVersion = branch.Main.Tag;
@@ -293,7 +315,7 @@ internal partial class GamePackageService
         context.LocalGameVersion = localVersion.ToString();
         if (context.GameConfig!.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK or DownloadMode.DOWNLOAD_MODE_LDIFF)
         {
-            GameBranch? branch = await _hoyoplayClient.GetGameBranchAsync(LauncherId.FromGameId(gameId)!, "en-us", gameId, cancellationToken);
+            GameBranch? branch = await _hoyoplayClient.GetGameBranchAsync(GetHoYoPlayLauncherId(gameId), "en-us", gameId, cancellationToken);
             if (branch is null)
             {
                 _logger.LogWarning("GameBranch of ({GameBiz}) is null.", gameId.GameBiz);
@@ -982,7 +1004,7 @@ internal partial class GamePackageService
 
     private async Task<GameConfig?> GetGameConfigAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
-        GameConfig? config = await _hoyoplayClient.GetGameConfigAsync(LauncherId.FromGameId(gameId)!, "en-us", gameId, cancellationToken);
+        GameConfig? config = await _hoyoplayClient.GetGameConfigAsync(GetHoYoPlayLauncherId(gameId), "en-us", gameId, cancellationToken);
         // 仅星穹铁道强制使用 Chunk 作为默认下载模式
         if (config is not null && config.GameId.GameBiz.Value is GameBiz.hkrpg)
         {
@@ -995,7 +1017,7 @@ internal partial class GamePackageService
 
     private async Task<GamePackage?> GetGamePackageAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
-        return await _hoyoplayClient.GetGamePackageAsync(LauncherId.FromGameId(gameId)!, "en-us", gameId, cancellationToken);
+        return await _hoyoplayClient.GetGamePackageAsync(GetHoYoPlayLauncherId(gameId), "en-us", gameId, cancellationToken);
     }
 
 
@@ -1039,14 +1061,14 @@ internal partial class GamePackageService
 
     private async Task<GameChannelSDK?> GetGameChannelSDKAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
-        return await _hoyoplayClient.GetGameChannelSDKAsync(LauncherId.FromGameId(gameId)!, "en-us", gameId, cancellationToken);
+        return await _hoyoplayClient.GetGameChannelSDKAsync(GetHoYoPlayLauncherId(gameId), "en-us", gameId, cancellationToken);
     }
 
 
 
     private async Task<GameDeprecatedFileConfig?> GetGameDeprecatedFileAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
-        return await _hoyoplayClient.GetGameDeprecatedFileConfigAsync(LauncherId.FromGameId(gameId)!, "en-us", gameId, cancellationToken);
+        return await _hoyoplayClient.GetGameDeprecatedFileConfigAsync(GetHoYoPlayLauncherId(gameId), "en-us", gameId, cancellationToken);
     }
 
 

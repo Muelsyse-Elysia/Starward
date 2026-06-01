@@ -1,5 +1,6 @@
 // 文件说明：GameInstallFile RPC 游戏安装模块文件，参与安装、更新、校验、解压或进度同步。
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using Starward.Core;
 using Starward.Core.HoYoPlay;
 using System.Collections.Generic;
 using System.IO;
@@ -58,7 +59,7 @@ internal class GameInstallFile
             Size = resource.GamePackages.Sum(x => x.Size),
             CompressedPackages = resource.GamePackages.Select(x => new GameInstallCompressedPackage
             {
-                FullPath = Path.GetFullPath(Path.Combine(installPath, Path.GetFileName(x.Url))),
+                FullPath = Path.GetFullPath(Path.Combine(installPath, UrlFileName.GetFromUrlPath(x.Url))),
                 Url = x.Url,
                 MD5 = x.MD5,
                 Size = x.Size,
@@ -73,13 +74,13 @@ internal class GameInstallFile
         return new GameInstallFile
         {
             DownloadMode = GameInstallDownloadMode.CompressedPackage,
-            FullPath = Path.GetFullPath(Path.Combine(installPath, Path.GetFileName(file.Url))),
+            FullPath = Path.GetFullPath(Path.Combine(installPath, UrlFileName.GetFromUrlPath(file.Url))),
             Url = file.Url,
             MD5 = file.MD5,
             Size = file.Size,
             CompressedPackages = [new GameInstallCompressedPackage
             {
-                FullPath = Path.GetFullPath(Path.Combine(installPath, Path.GetFileName(file.Url))),
+                FullPath = Path.GetFullPath(Path.Combine(installPath, UrlFileName.GetFromUrlPath(file.Url))),
                 Url = file.Url,
                 MD5 = file.MD5,
                 Size = file.Size,

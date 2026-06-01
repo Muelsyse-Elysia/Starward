@@ -2,6 +2,7 @@
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Microsoft.Extensions.Logging;
 using Starward.Core;
+using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using System;
 using System.IO;
@@ -33,6 +34,16 @@ internal class GameUninstallService
 
     public async Task UninstallGameAsync(UninstallGameRequest request, CancellationToken cancellationToken = default)
     {
+        GameBiz gameBiz = request.GameBiz;
+        GameId gameId = new() { GameBiz = gameBiz, Id = request.GameId };
+        GameInstallIdentityValidator.ValidatePackageTaskIdentity(gameId);
+
+        string? launcherId = LauncherId.FromGameBiz(gameBiz);
+        if (launcherId is null && !HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.PackageInstall))
+        {
+            throw new NotSupportedException($"{gameBiz} package uninstall is not supported.");
+        }
+
         string installPath = request.InstallPath;
         if (!Directory.Exists(installPath))
         {
@@ -45,11 +56,10 @@ internal class GameUninstallService
         }
         _logger.LogInformation("Start to uninstall game ({gameBiz}): {installPath}", request.GameBiz, installPath);
         GameConfig? gameConfig = null;
-        if (LauncherId.FromGameBiz(request.GameBiz) is string launcherId)
+        if (launcherId is not null)
         {
             try
             {
-                GameId gameId = new() { GameBiz = request.GameBiz, Id = request.GameId };
                 gameConfig = await _hoYoPlayClient.GetGameConfigAsync(launcherId, "en-us", gameId, cancellationToken);
             }
             catch (Exception ex)
@@ -78,8 +88,11 @@ internal class GameUninstallService
         string sourceScreenshotFolder;
         if (gameConfig is null)
         {
-            string[] dirs = Directory.GetDirectories(request.InstallPath, "Screenshot*", SearchOption.AllDirectories);
-            sourceScreenshotFolder = dirs.FirstOrDefault() ?? "";
+            if (HypergryphGameRegistry.IsKnown(request.GameBiz))
+            {
+                return;
+            }
+            sourceScreenshotFolder = "";
         }
         else
         {

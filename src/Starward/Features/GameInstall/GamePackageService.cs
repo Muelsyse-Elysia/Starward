@@ -66,6 +66,11 @@ internal partial class GamePackageService
     /// <returns></returns>
     public async Task<bool> CheckPreDownloadFinishedAsync(GameId gameId, string? installPath = null)
     {
+        if (!GameLauncherService.CanPreDownloadGame(gameId.GameBiz))
+        {
+            return false;
+        }
+        EnsureSupportedHoYoPlayGameId(gameId);
         installPath ??= GameLauncherService.GetGameInstallPath(gameId);
         if (string.IsNullOrWhiteSpace(installPath))
         {
@@ -134,6 +139,7 @@ internal partial class GamePackageService
     /// <returns></returns>
     public async Task<AudioLanguage> GetAudioLanguageAsync(GameId gameId, string? installPath = null)
     {
+        EnsureSupportedHoYoPlayGameId(gameId);
         GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId);
         if (string.IsNullOrWhiteSpace(config?.AudioPackageScanDir))
         {
@@ -164,6 +170,7 @@ internal partial class GamePackageService
     /// <returns></returns>
     public async Task SetAudioLanguageAsync(GameId gameId, string installPath, AudioLanguage lang)
     {
+        EnsureSupportedHoYoPlayGameId(gameId);
         GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId);
         if (string.IsNullOrWhiteSpace(config?.AudioPackageScanDir))
         {
@@ -177,6 +184,20 @@ internal partial class GamePackageService
         if (lang.HasFlag(AudioLanguage.Japanese)) { lines.Add("Japanese"); }
         if (lang.HasFlag(AudioLanguage.Korean)) { lines.Add("Korean"); }
         await File.WriteAllLinesAsync(file, lines);
+    }
+
+
+    private static void EnsureSupportedHoYoPlayGameId(GameId gameId)
+    {
+        ArgumentNullException.ThrowIfNull(gameId);
+        if (GameId.FromGameBiz(gameId.GameBiz) is null)
+        {
+            throw new NotSupportedException($"{gameId.GameBiz} is not a HoYoPlay game.");
+        }
+        if (!GameId.IsSupportedHoYoPlayGameId(gameId))
+        {
+            throw new InvalidOperationException($"HoYoPlay game id for {gameId.GameBiz} does not match the verified game id.");
+        }
     }
 
 

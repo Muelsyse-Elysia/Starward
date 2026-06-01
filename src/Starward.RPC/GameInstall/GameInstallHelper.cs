@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using SharpSevenZip;
 using SharpSevenZip.Exceptions;
 using Snap.HPatch;
+using Starward.Core;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -969,7 +970,7 @@ internal partial class GameInstallHelper
         long size = task.GameChannelSDK.ChannelSDKPackage.Size;
         string url = task.GameChannelSDK.ChannelSDKPackage.Url;
         string md5 = task.GameChannelSDK.ChannelSDKPackage.MD5;
-        string path = Path.Combine(task.InstallPath, Path.GetFileName(url));
+        string path = Path.Combine(task.InstallPath, UrlFileName.GetFromUrlPath(url));
         await DownloadToFileAsync(task, path, url, size, md5, cancellationToken);
         using var archive = new SharpSevenZipExtractor(path);
         archive.ExtractArchive(task.InstallPath);
@@ -1026,12 +1027,7 @@ internal partial class GameInstallHelper
         context.Progress_DownloadFinishBytes = 0;
         context.Progress_WriteTotalBytes = 0;
         context.Progress_WriteFinishBytes = 0;
-        string name = Path.GetFileName(url);
-        int i = name.IndexOf('?');
-        if (i > 0)
-        {
-            name = name[..i];
-        }
+        string name = UrlFileName.GetFromUrlPath(url);
         string path = Path.Combine(context.InstallPath, name);
         await DownloadToFileAsync(context, path, url, size, md5, cancellationToken);
         using var archive = new SharpSevenZipExtractor(path);
