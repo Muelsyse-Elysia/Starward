@@ -573,3 +573,37 @@ Implemented Hypergryph official patch incremental update planning: typed patch m
 ### Next Steps
 
 - None - task complete
+
+
+## Session 18: Endfield background auto update
+
+**Date**: 2026-06-02
+**Task**: Endfield background auto update
+**Branch**: `main`
+
+### Summary
+
+Implemented Endfield launcher main background auto-update for CN and Bilibili by reusing the existing Hypergryph launcher visual asset pipeline. Endfield Global remains known for compatibility but is hidden from selector/auto-search and does not enable `LauncherVisualAssets` in the current scope.
+
+### Main Changes
+
+- `endfield_cn`: `LauncherVisualAssets=true`, uses Hypergryph `batch_proxy/get_main_bg_image` with channel/sub_channel `1/1`.
+- `endfield_bilibili`: added verified launcher identity with Endfield appcode and channel/sub_channel `2/2`; enabled only `LauncherVisualAssets`.
+- `endfield_global`: kept constants and compatibility-only official-site paths, hidden from GameSelector and Hypergryph auto-search candidates, `LauncherVisualAssets=false`.
+- Background loading still uses `hypergryph-main-bg:{md5}`, public URL validation, `UrlFileName.GetFromUrlPath(...)`, and MD5-verified cache.
+- Updated contract tests and `.trellis/spec/backend/hypergryph-launcher-content.md`.
+- Recorded session notes and task archive metadata for Trellis handoff.
+
+### Testing
+
+- [OK] `dotnet build "src/Starward.ContractTests/Starward.ContractTests.csproj" -p:Platform=x64 --no-restore` — 0 warnings/errors.
+- [OK] `dotnet run --project "src/Starward.ContractTests/Starward.ContractTests.csproj" --no-build --no-restore` — `Hypergryph capability contracts passed.`
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- If Global Endfield should be reintroduced, create a separate task to decide selection visibility and launcher visual-assets contract.
+- If launcher `video_url` becomes populated, design a separate media playback/cache contract before using it.
