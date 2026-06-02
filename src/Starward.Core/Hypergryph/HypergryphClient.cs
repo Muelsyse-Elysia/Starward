@@ -297,6 +297,12 @@ public class HypergryphClient
 
     public async Task<HypergryphLauncherVisualAssets> GetLauncherVisualAssetsAsync(GameBiz gameBiz, CancellationToken cancellationToken = default)
     {
+        return await GetLauncherVisualAssetsAsync(gameBiz, null, cancellationToken);
+    }
+
+
+    public async Task<HypergryphLauncherVisualAssets> GetLauncherVisualAssetsAsync(GameBiz gameBiz, string? language, CancellationToken cancellationToken = default)
+    {
         if (!HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.LauncherVisualAssets))
         {
             throw new NotSupportedException($"Hypergryph launcher visual assets are not verified for {gameBiz}.");
@@ -311,7 +317,7 @@ public class HypergryphClient
                 new()
                 {
                     Kind = "get_main_bg_image",
-                    GetMainBackgroundImageRequest = CreateLauncherContentRequest(gameId),
+                    GetMainBackgroundImageRequest = CreateLauncherContentRequest(gameId, language),
                 },
             ],
         };

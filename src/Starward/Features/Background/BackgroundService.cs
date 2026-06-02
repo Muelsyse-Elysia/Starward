@@ -181,7 +181,7 @@ public class BackgroundService
         {
             try
             {
-                HypergryphLauncherVisualAssets visualAssets = await _hypergryphClient.GetLauncherVisualAssetsAsync(gameBiz, cancellationToken);
+                HypergryphLauncherVisualAssets visualAssets = await _hypergryphClient.GetLauncherVisualAssetsAsync(gameBiz, CultureInfo.CurrentUICulture.Name, cancellationToken);
                 if (CreateHypergryphMainBackground(visualAssets.MainBackgroundImage) is GameBackground mainBackground)
                 {
                     backgrounds.Add(mainBackground);

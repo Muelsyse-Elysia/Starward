@@ -121,9 +121,9 @@ internal sealed class HypergryphCapabilityContractChecks
             HypergryphClient.GryphlineLauncherAppCode,
             6,
             HypergryphClient.GryphlineLauncherApiBaseUrl);
+        AssertGameId(GameBiz.endfield_bilibili, HypergryphClient.EndfieldCnAppCode, 2, 2);
 
         AssertNull(HypergryphGameId.FromGameBiz(GameBiz.arknights_global), "arknights_global must not have a launcher identity.");
-        AssertNull(HypergryphGameId.FromGameBiz(GameBiz.endfield_bilibili), "endfield_bilibili must not have a launcher identity.");
     }
 
     private static void AssertHoYoPlayIdentityIsolation()
@@ -197,7 +197,7 @@ internal sealed class HypergryphCapabilityContractChecks
             true,
             true,
             true,
-            false,
+            true,
             true,
             true,
             false,
@@ -229,7 +229,7 @@ internal sealed class HypergryphCapabilityContractChecks
             false,
             false,
             false);
-        AssertCapabilities(GameBiz.endfield_bilibili, false, false, false, false, false, false, false, false, true, false);
+        AssertCapabilities(GameBiz.endfield_bilibili, false, false, false, true, false, false, false, false, true, false);
     }
 
     private static void AssertPackageContractAdapters()
@@ -238,9 +238,9 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertPackageAdapter(GameBiz.arknights_bilibili, true, true, false, false);
         AssertPackageAdapter(GameBiz.endfield_cn, true, true, false, false);
         AssertPackageAdapter(GameBiz.endfield_global, false, false, false, false);
+        AssertPackageAdapter(GameBiz.endfield_bilibili, false, false, false, false);
 
         AssertNull(HypergryphGameId.FromGameBiz(GameBiz.arknights_global), "arknights_global package adapter must be unavailable.");
-        AssertNull(HypergryphGameId.FromGameBiz(GameBiz.endfield_bilibili), "endfield_bilibili package adapter must be unavailable.");
     }
 
     private static void AssertCoreClientGatesUnsupportedMetadata()
@@ -4171,13 +4171,33 @@ internal sealed class HypergryphCapabilityContractChecks
                 "Hypergryph auto-search candidates should be readable.")
             .ToHashSet();
 
-        AssertSetEqual(KnownHypergryphGames.Select(x => x.Value), candidates.Select(x => x.Value).ToHashSet(), "GameSelector auto-search should include every known Hypergryph GameBiz exactly once.");
+        string[] expectedCandidates = KnownHypergryphGames
+            .Where(x => x.Value is not GameBiz.endfield_global)
+            .Select(x => x.Value)
+            .ToArray();
+        AssertSetEqual(expectedCandidates, candidates.Select(x => x.Value).ToHashSet(), "GameSelector auto-search should include selectable Hypergryph GameBiz values exactly once.");
+        AssertFalse(candidates.Contains(GameBiz.endfield_global), "Hidden Endfield global should not be an auto-search candidate.");
         foreach (GameBiz gameBiz in candidates)
         {
             AssertTrue(HypergryphGameRegistry.IsKnown(gameBiz), $"{gameBiz} auto-search candidate should be a known Hypergryph game.");
         }
 
         string selectorSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "GameSelector", "GameSelector.xaml.cs"));
+        AssertMethodContains(
+            selectorSource,
+            "private static bool IsSelectableGameBiz(GameBiz gameBiz)",
+            "gameBiz.Value is not GameBiz.endfield_global",
+            "Game selector should hide Endfield global without deleting the compatibility GameBiz constant.");
+        AssertMethodContains(
+            selectorSource,
+            "private void InitializeGameIconsArea(List<GameInfo> gameInfos)",
+            "IsSelectableGameBiz(biz)",
+            "Pinned game icons should not resurrect hidden Endfield global entries.");
+        AssertMethodContains(
+            selectorSource,
+            "private void InitializeGameServerArea(List<GameInfo> gameInfos)",
+            "IsSelectableGameBiz(biz)",
+            "Server selector should not show hidden Endfield global entries." );
         AssertMethodDoesNotContain(
             selectorSource,
             "public void AutoSearchInstalledGames()",
@@ -5211,7 +5231,7 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertMethodContainsBefore(
             backgroundServiceSource,
             "public async Task<List<GameBackground>> GetGameBackgroundsAsync(GameBiz gameBiz, CancellationToken cancellationToken = default)",
-            "_hypergryphClient.GetLauncherVisualAssetsAsync(gameBiz, cancellationToken)",
+            "_hypergryphClient.GetLauncherVisualAssetsAsync(gameBiz, CultureInfo.CurrentUICulture.Name, cancellationToken)",
             "HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.LauncherVisualAssets)",
             "Hypergryph dynamic background loading must stay behind the verified visual-assets capability.");
         AssertMethodContainsBefore(
@@ -5335,6 +5355,34 @@ internal sealed class HypergryphCapabilityContractChecks
                 () => hypergryphClient.GetLauncherContentAsync(fakeGameId).GetAwaiter().GetResult(),
                 $"{gameBiz} launcher feed must reject before Hypergryph HTTP.");
         }
+
+        const string endfieldCnMainBackgroundMd5 = "0123456789abcdef0123456789abcdef";
+        var endfieldCnLauncherVisualAssetHandler = new HypergryphLauncherVisualAssetJsonHandler(
+            "launcher.hypergryph.com",
+            HypergryphClient.EndfieldCnAppCode,
+            "1",
+            "1",
+            "zh-cn",
+            endfieldCnMainBackgroundMd5,
+            "endfield-cn-main-bg.webp");
+        var endfieldCnLauncherVisualAssetClient = new HypergryphClient(new HttpClient(endfieldCnLauncherVisualAssetHandler));
+        HypergryphLauncherVisualAssets endfieldCnLauncherVisualAssets = endfieldCnLauncherVisualAssetClient.GetLauncherVisualAssetsAsync(GameBiz.endfield_cn, "en-us", CancellationToken.None).GetAwaiter().GetResult();
+        AssertEqual(1, endfieldCnLauncherVisualAssetHandler.RequestCount, "Endfield CN launcher visual assets should request Hypergryph batch_proxy once.");
+        AssertLauncherVisualAssets(endfieldCnLauncherVisualAssets, endfieldCnMainBackgroundMd5, "endfield-cn-main-bg.webp", "Endfield CN launcher visual assets");
+
+        const string endfieldBilibiliMainBackgroundMd5 = "fedcba9876543210fedcba9876543210";
+        var endfieldBilibiliLauncherVisualAssetHandler = new HypergryphLauncherVisualAssetJsonHandler(
+            "launcher.hypergryph.com",
+            HypergryphClient.EndfieldCnAppCode,
+            "2",
+            "2",
+            "zh-cn",
+            endfieldBilibiliMainBackgroundMd5,
+            "endfield-bilibili-main-bg.webp");
+        var endfieldBilibiliLauncherVisualAssetClient = new HypergryphClient(new HttpClient(endfieldBilibiliLauncherVisualAssetHandler));
+        HypergryphLauncherVisualAssets endfieldBilibiliLauncherVisualAssets = endfieldBilibiliLauncherVisualAssetClient.GetLauncherVisualAssetsAsync(GameBiz.endfield_bilibili, "en-us", CancellationToken.None).GetAwaiter().GetResult();
+        AssertEqual(1, endfieldBilibiliLauncherVisualAssetHandler.RequestCount, "Endfield Bilibili launcher visual assets should request Hypergryph batch_proxy once.");
+        AssertLauncherVisualAssets(endfieldBilibiliLauncherVisualAssets, endfieldBilibiliMainBackgroundMd5, "endfield-bilibili-main-bg.webp", "Endfield Bilibili launcher visual assets");
 
         LoadStarwardAssembly();
         Type contentServiceType = AssertNotNull(
@@ -5486,14 +5534,41 @@ internal sealed class HypergryphCapabilityContractChecks
             AssertEqual(1, gryphlineBackgrounds.Count, "Endfield global official visual assets should produce only valid public media backgrounds.");
             AssertGryphlineOfficialVideoBackgrounds(gryphlineBackgrounds);
 
-            var endfieldCnOfficialVideoBackgroundHandler = new GryphlineOfficialVideoJsonHandler("endfield.hypergryph.com");
-            object endfieldCnOfficialVideoBackgroundService = CreateBackgroundService(backgroundServiceType, endfieldCnOfficialVideoBackgroundHandler);
+            var endfieldCnBackgroundHandler = new EndfieldBackgroundJsonHandler(
+                "launcher.hypergryph.com",
+                HypergryphClient.EndfieldCnAppCode,
+                "1",
+                "1",
+                "zh-cn",
+                endfieldCnMainBackgroundMd5,
+                "endfield-cn-main-bg.webp",
+                "endfield.hypergryph.com",
+                "zh-cn");
+            object endfieldCnOfficialVideoBackgroundService = CreateBackgroundService(backgroundServiceType, endfieldCnBackgroundHandler);
             var endfieldCnBackgrounds = AssertObjectList(
                 InvokeReflectedTaskResult<object>(endfieldCnOfficialVideoBackgroundService, "GetGameBackgroundsAsync", [typeof(GameBiz), typeof(CancellationToken)], (GameBiz)GameBiz.endfield_cn, CancellationToken.None),
-                "endfield_cn official visual assets should return backgrounds.");
-            AssertEqual(1, endfieldCnOfficialVideoBackgroundHandler.RequestCount, "endfield_cn background loading should call only the public Hypergryph media endpoint.");
-            AssertEqual(1, endfieldCnBackgrounds.Count, "Endfield CN official visual assets should produce only valid public media backgrounds.");
-            AssertGryphlineOfficialVideoBackgrounds(endfieldCnBackgrounds, "zh-cn");
+                "endfield_cn visual assets should return backgrounds.");
+            AssertEqual(1, endfieldCnBackgroundHandler.LauncherVisualAssetRequestCount, "endfield_cn background loading should call the public Hypergryph launcher visual-assets endpoint once.");
+            AssertEqual(1, endfieldCnBackgroundHandler.OfficialVideoRequestCount, "endfield_cn background loading should call the public Hypergryph media endpoint once.");
+            AssertEqual(2, endfieldCnBackgrounds.Count, "Endfield CN visual assets should produce launcher main background plus valid public media background.");
+            AssertHypergryphMainBackground(endfieldCnBackgrounds[0], endfieldCnMainBackgroundMd5, "endfield-cn-main-bg.webp", "Endfield CN launcher main background");
+            AssertGryphlineOfficialVideoBackgrounds(new[] { endfieldCnBackgrounds[1] }, "zh-cn");
+
+            var endfieldBilibiliBackgroundHandler = new HypergryphLauncherVisualAssetJsonHandler(
+                "launcher.hypergryph.com",
+                HypergryphClient.EndfieldCnAppCode,
+                "2",
+                "2",
+                "zh-cn",
+                endfieldBilibiliMainBackgroundMd5,
+                "endfield-bilibili-main-bg.webp");
+            object endfieldBilibiliBackgroundService = CreateBackgroundService(backgroundServiceType, endfieldBilibiliBackgroundHandler);
+            var endfieldBilibiliBackgrounds = AssertObjectList(
+                InvokeReflectedTaskResult<object>(endfieldBilibiliBackgroundService, "GetGameBackgroundsAsync", [typeof(GameBiz), typeof(CancellationToken)], (GameBiz)GameBiz.endfield_bilibili, CancellationToken.None),
+                "endfield_bilibili visual assets should return backgrounds.");
+            AssertEqual(1, endfieldBilibiliBackgroundHandler.RequestCount, "endfield_bilibili background loading should call the public Hypergryph launcher visual-assets endpoint once.");
+            AssertEqual(1, endfieldBilibiliBackgrounds.Count, "Endfield Bilibili visual assets should produce only the launcher main background.");
+            AssertHypergryphMainBackground(endfieldBilibiliBackgrounds[0], endfieldBilibiliMainBackgroundMd5, "endfield-bilibili-main-bg.webp", "Endfield Bilibili launcher main background");
         }
         finally
         {
@@ -6828,6 +6903,22 @@ internal sealed class HypergryphCapabilityContractChecks
         }
     }
 
+    private static void AssertLauncherVisualAssets(HypergryphLauncherVisualAssets visualAssets, string expectedMd5, string expectedFileName, string message)
+    {
+        HypergryphLauncherMainBackgroundImage image = AssertNotNull(visualAssets.MainBackgroundImage, $"{message} main background should be present.");
+        AssertContains($"/{expectedFileName}?auth_key=secret", AssertNotNull(image.Url, $"{message} URL should be present."), $"{message} URL mismatch.");
+        AssertEqual(expectedMd5, image.Md5, $"{message} MD5 mismatch.");
+        AssertTrue(string.IsNullOrWhiteSpace(image.VideoUrl), $"{message} should not synthesize video support from an empty launcher field.");
+    }
+
+    private static void AssertHypergryphMainBackground(object background, string expectedMd5, string expectedFileName, string message)
+    {
+        AssertEqual($"hypergryph-main-bg:{expectedMd5}", GetString(background, "Id"), $"{message} id should be MD5-based.");
+        AssertEqual(GameBackground.BACKGROUND_TYPE_POSTER, GetString(background, "Type"), $"{message} should be a poster background.");
+        AssertStringEndsWith(GetString(GetProperty(background, "Background"), "Url"), $"/{expectedFileName}?auth_key=secret", $"{message} URL mismatch.");
+        AssertNull(GetNullableObject(background, "Video"), $"{message} should not synthesize a video background.");
+    }
+
     private static void AssertYostarOfficialVersionBackgrounds(IReadOnlyList<object> backgrounds)
     {
         object videoBackground = backgrounds[0];
@@ -7393,6 +7484,232 @@ internal sealed class HypergryphCapabilityContractChecks
             }
             return "";
         }
+    }
+
+    private sealed class HypergryphLauncherVisualAssetJsonHandler(
+        string expectedHost,
+        string expectedAppCode,
+        string expectedChannel,
+        string expectedSubChannel,
+        string expectedLanguage,
+        string expectedMd5,
+        string expectedFileName) : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            return await CreateLauncherVisualAssetResponseAsync(
+                request,
+                cancellationToken,
+                expectedHost,
+                expectedAppCode,
+                expectedChannel,
+                expectedSubChannel,
+                expectedLanguage,
+                expectedMd5,
+                expectedFileName);
+        }
+    }
+
+    private sealed class EndfieldBackgroundJsonHandler(
+        string expectedLauncherHost,
+        string expectedAppCode,
+        string expectedChannel,
+        string expectedSubChannel,
+        string expectedLanguage,
+        string expectedMd5,
+        string expectedFileName,
+        string expectedOfficialVideoHost,
+        string expectedOfficialVideoLanguage) : HttpMessageHandler
+    {
+        public int LauncherVisualAssetRequestCount { get; private set; }
+
+        public int OfficialVideoRequestCount { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                LauncherVisualAssetRequestCount++;
+                return await CreateLauncherVisualAssetResponseAsync(
+                    request,
+                    cancellationToken,
+                    expectedLauncherHost,
+                    expectedAppCode,
+                    expectedChannel,
+                    expectedSubChannel,
+                    expectedLanguage,
+                    expectedMd5,
+                    expectedFileName);
+            }
+
+            OfficialVideoRequestCount++;
+            return CreateOfficialVideoResponse(request, expectedOfficialVideoHost, expectedOfficialVideoLanguage);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> CreateLauncherVisualAssetResponseAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken,
+        string expectedHost,
+        string expectedAppCode,
+        string expectedChannel,
+        string expectedSubChannel,
+        string expectedLanguage,
+        string expectedMd5,
+        string expectedFileName)
+    {
+        if (request.Method != HttpMethod.Post
+            || request.RequestUri?.Host != expectedHost
+            || request.RequestUri.AbsolutePath != "/api/proxy/web/batch_proxy")
+        {
+            throw new InvalidOperationException($"Unexpected Hypergryph launcher visual asset request: {request.Method} {request.RequestUri}");
+        }
+
+        string body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+        AssertContains(@"""kind"":""get_main_bg_image""", body, "Launcher visual asset request should include get_main_bg_image.");
+        AssertContains($@"""appcode"":""{expectedAppCode}""", body, "Launcher visual asset request appcode mismatch.");
+        AssertContains($@"""channel"":""{expectedChannel}""", body, "Launcher visual asset request channel mismatch.");
+        AssertContains($@"""sub_channel"":""{expectedSubChannel}""", body, "Launcher visual asset request sub_channel mismatch.");
+        AssertContains($@"""language"":""{expectedLanguage}""", body, "Launcher visual asset request language mismatch.");
+        AssertContains(@"""platform"":""Windows""", body, "Launcher visual asset request platform mismatch.");
+        AssertContains(@"""source"":""launcher""", body, "Launcher visual asset request source mismatch.");
+
+        string json = $$"""
+            {
+              "proxy_rsps": [
+                {
+                  "kind": "get_main_bg_image",
+                  "get_main_bg_image_rsp": {
+                    "main_bg_image": {
+                      "url": "https://launcher-static.example.invalid/assets/{{expectedFileName}}?auth_key=secret",
+                      "md5": "{{expectedMd5}}",
+                      "video_url": ""
+                    }
+                  }
+                }
+              ]
+            }
+            """;
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        };
+    }
+
+    private static HttpResponseMessage CreateOfficialVideoResponse(HttpRequestMessage request, string expectedHost, string expectedLanguage)
+    {
+        if (request.Method != HttpMethod.Get
+            || request.RequestUri?.Host != expectedHost
+            || request.RequestUri.AbsolutePath != "/api/content/info_video"
+            || GetQueryValueFromQuery(request.RequestUri.Query, "lang") != expectedLanguage
+            || GetQueryValueFromQuery(request.RequestUri.Query, "page") != "1"
+            || GetQueryValueFromQuery(request.RequestUri.Query, "pageSize") != "10")
+        {
+            throw new InvalidOperationException($"Unexpected Gryphline official video request: {request.Method} {request.RequestUri}");
+        }
+
+        const string json = """
+            {
+              "code": 0,
+              "msg": "",
+              "data": {
+                "list": [
+                  {
+                    "cid": "6400",
+                    "name": "1.3PV",
+                    "content": {
+                      "cate": "VERSION",
+                      "cover": {
+                        "url": "https://web-static.hg-cdn.com/upload/image/20260525/version-cover.png",
+                        "size": 1864613,
+                        "width": 1280,
+                        "height": 720
+                      },
+                      "title": "Version Trailer",
+                      "video": "https://www.youtube.com/embed/example",
+                      "preview": {
+                        "url": "https://web-static.hg-cdn.com/upload/video/20260525/version-preview.mp4",
+                        "size": 45034242,
+                        "width": 1920,
+                        "height": 1080,
+                        "duration": 5.033333
+                      },
+                      "displayTime": "2026-05-22T07:43:54.285Z"
+                    },
+                    "sticky": false,
+                    "status": 1
+                  },
+                  {
+                    "cid": "7763",
+                    "name": "Invalid cover",
+                    "content": {
+                      "cate": "CHARACTER",
+                      "cover": {
+                        "url": "javascript:alert(1)",
+                        "size": 1258662,
+                        "width": 1280,
+                        "height": 720
+                      },
+                      "title": "Invalid Cover",
+                      "preview": {
+                        "url": "https://web-static.hg-cdn.com/upload/video/20260416/invalid-cover-preview.mp4",
+                        "size": 34114843,
+                        "width": 2340,
+                        "height": 1080,
+                        "duration": 14.25
+                      }
+                    },
+                    "sticky": false,
+                    "status": 1
+                  },
+                  {
+                    "cid": "4176",
+                    "name": "Disabled media",
+                    "content": {
+                      "cate": "VERSION",
+                      "cover": {
+                        "url": "https://web-static.hg-cdn.com/upload/image/20260411/disabled-cover.jpg",
+                        "size": 445574,
+                        "width": 1280,
+                        "height": 720
+                      },
+                      "title": "Disabled Media",
+                      "preview": {
+                        "url": "https://web-static.hg-cdn.com/upload/video/20260411/disabled-preview.mp4",
+                        "size": 19913823,
+                        "width": 2340,
+                        "height": 1080,
+                        "duration": 8.166667
+                      }
+                    },
+                    "sticky": false,
+                    "status": 0
+                  }
+                ],
+                "total": 3
+              }
+            }
+            """;
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        };
+    }
+
+    private static string GetQueryValueFromQuery(string query, string name)
+    {
+        string prefix = $"{name}=";
+        foreach (string item in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (item.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return Uri.UnescapeDataString(item[prefix.Length..]);
+            }
+        }
+        return "";
     }
 
     private sealed class HypergryphLauncherContentJsonHandler(string expectedHost, string expectedAppCode, string expectedChannel, string expectedSubChannel, string expectedLanguage) : HttpMessageHandler

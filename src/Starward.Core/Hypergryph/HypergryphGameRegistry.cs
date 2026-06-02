@@ -89,6 +89,7 @@ public static class HypergryphGameRegistry
             PackageMetadata = true,
             PackageInstall = true,
             LauncherFeed = true,
+            LauncherVisualAssets = true,
             OfficialNewsFeed = true,
             OfficialVisualAssets = true,
             AnnouncementWindow = true,
@@ -125,8 +126,17 @@ public static class HypergryphGameRegistry
     private static readonly HypergryphGameDescriptor endfield_bilibili = new()
     {
         GameBiz = GameBiz.endfield_bilibili,
+        LauncherIdentity = new()
+        {
+            AppCode = HypergryphClient.EndfieldCnAppCode,
+            Channel = 2,
+            SubChannel = 2,
+            LauncherAppCode = HypergryphClient.HypergryphLauncherAppCode,
+            LauncherSubChannel = 1,
+        },
         Capability = new()
         {
+            LauncherVisualAssets = true,
             AnnouncementWindow = true,
         },
     };

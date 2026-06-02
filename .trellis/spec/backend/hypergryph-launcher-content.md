@@ -282,7 +282,7 @@ Displayed response fields:
 
 ### 5. Tests Required
 
-- `HypergryphGameRegistry.HasCapability(GameBiz.endfield_global, OfficialNewsFeed)` is true, while package metadata/install, `LauncherVisualAssets`, repair, predownload, announcement window, and red-dot remain false.
+- `HypergryphGameRegistry.HasCapability(GameBiz.endfield_global, OfficialNewsFeed)` and `LauncherFeed` are true for compatibility, while `LauncherVisualAssets`, package metadata/install, repair, predownload, announcement window, and red-dot remain false.
 - `HypergryphClient.GetEndfieldOfficialNewsAsync(...)` requests `web-news.gryphline.com/api/bulletin` with `code=arknights_endfield_official` and repeated `tabs[]` parameters.
 - `zh-cn` input maps to `zh-tw`; an empty `zh-tw` response falls back to `en-us`; returned detail links use the resolved language.
 - `HypergryphLauncherContentService.GetLauncherContentAsync(GameBiz.endfield_global)` uses the verified Gryphline launcher feed when `LauncherFeed=true`; official CMS conversion must not imply package support.
@@ -296,7 +296,7 @@ Displayed response fields:
 
 - Trigger: adding or changing banner/post content for `GameBiz.endfield_cn`.
 - Trigger: adding or changing `HypergryphGameCapabilityKind.OfficialNewsFeed`, `GryphlineOfficialNews.SiteBaseUrl`, or `HypergryphClient.GetEndfieldOfficialNewsAsync(GameBiz.endfield_cn, ...)`.
-- This scenario is separate from `LauncherFeed` and from the verified `get_latest` package metadata/install contract. `endfield_cn` has verified launcher identity for package metadata/install and launcher feed, but official-site CMS presentation still does not expand repair, predownload, account, red-dot, or launcher visual-assets support.
+- This scenario is separate from `LauncherFeed`, `LauncherVisualAssets`, and from the verified `get_latest` package metadata/install contract. `endfield_cn` has verified launcher identity for package metadata/install, launcher feed, and launcher visual assets, but official-site CMS presentation still does not expand repair, predownload, account, red-dot, or launcher visual-assets support.
 
 ### 2. Contract
 
@@ -331,7 +331,7 @@ Displayed response fields match the Endfield Global CMS contract: `cid`, `tab`, 
 | HTTP failure, non-zero `code`, invalid JSON, or missing `data.list` | Core client throws; feature service catches, logs non-sensitive `GameBiz`, returns `null`. |
 | Article has no `cid`, no `title`, or generated detail URL is not public `http/https` | Drop that article. |
 | Article has non-HTTP(S) `cover` | Drop it from banners but keep it as a post if the title/detail URL are valid. |
-| `LauncherVisualAssets`, `AnnouncementWindow`, `AnnouncementRedDot`, `Repair`, or `Predownload` checks run for `endfield_cn` | Keep them disabled unless a separate verified contract exists. |
+| `AnnouncementRedDot`, `Repair`, or `Predownload` checks run for `endfield_cn` | Keep them disabled unless a separate verified contract exists. |
 
 ### 4. Good/Base/Bad Cases
 
@@ -345,7 +345,7 @@ Displayed response fields match the Endfield Global CMS contract: `cid`, `tab`, 
 
 ### 5. Tests Required
 
-- `HypergryphGameRegistry.HasCapability(GameBiz.endfield_cn, OfficialNewsFeed)` and `LauncherFeed` are true, while `LauncherVisualAssets`, repair, predownload, announcement window, and red-dot remain false.
+- `HypergryphGameRegistry.HasCapability(GameBiz.endfield_cn, OfficialNewsFeed)`, `LauncherFeed`, and `LauncherVisualAssets` are true, while repair, predownload, and red-dot remain false.
 - `HypergryphClient.GetEndfieldOfficialNewsAsync(GameBiz.endfield_cn, ...)` requests `web-news.hypergryph.com/api/bulletin` with `lang=zh-cn`, `code=endfield_web`, and repeated `tabs[]` parameters.
 - Returned CN official news has `SiteBaseUrl == "https://endfield.hypergryph.com"`.
 - `HypergryphLauncherContentService.GetLauncherContentAsync(GameBiz.endfield_cn)` uses the verified Hypergryph launcher feed when `LauncherFeed=true`; official CMS conversion must not imply additional package support.
@@ -1057,17 +1057,19 @@ private static readonly GameFeatureConfig arknights_cn = new()
 
 ## 13. Scenario: Hypergryph Public Visual Assets Provider Boundary
 
-> Status as of 2026-05-30: Limited-Go for `arknights_cn` runtime dynamic main background through a GameBiz-based launcher provider, Limited-Go for `arknights_global` official-site version presentation backgrounds through a public Yostar website provider, and Limited-Go for `endfield_cn` / `endfield_global` official-site media preview backgrounds through public Endfield website providers. Other Hypergryph channels still use static fallback until independently verified. CN Endfield package metadata/install is verified separately and does not imply launcher visual-assets support.
+> Status as of 2026-06-02: Limited-Go for `arknights_cn`, `endfield_cn`, and `endfield_bilibili` runtime dynamic main backgrounds through GameBiz-based launcher providers, Limited-Go for `arknights_global` official-site version presentation backgrounds through a public Yostar website provider, and Limited-Go for `endfield_cn` / compatibility-only hidden `endfield_global` official-site media preview backgrounds through public Endfield website providers. `endfield_global` is hidden from selector/auto-search and does not currently enable launcher visual assets. Other Hypergryph channels still use static fallback until independently verified. CN Endfield package metadata/install remains a separate capability and does not imply any other visual-assets provider.
 
 ### 1. Scope / Trigger
 
 - Trigger: adding Arknights dynamic launcher backgrounds, official-site version artwork/video backgrounds, selector thumbnails, cached public artwork, visual asset prefetch, or any Hypergryph/Yostar equivalent of HoYoPlay background switching.
-- This scenario includes two separate providers:
+- This scenario includes two separate provider families:
   - `arknights_cn` launcher visual assets from the public Hypergryph `batch_proxy` launcher endpoint.
+  - `endfield_cn` launcher visual assets from the public Hypergryph `batch_proxy` launcher endpoint.
+  - `endfield_bilibili` launcher visual assets from the public Hypergryph `batch_proxy` launcher endpoint with the verified Endfield appcode and channel/sub-channel `2/2`.
   - `arknights_global` official-site visual assets from the public Yostar `resource/version` website endpoint.
   - `endfield_cn` official-site media visual assets from the public Hypergryph Endfield `info_video` website endpoint.
   - `endfield_global` official-site media visual assets from the public Gryphline Endfield `info_video` website endpoint.
-- These providers must not reuse HoYoPlay `GameId` assumptions, and the Yostar/Gryphline official-site providers must not imply a Hypergryph/Gryphline `LauncherIdentity`.
+- These providers must not reuse HoYoPlay `GameId` assumptions, and the Yostar/Gryphline official-site providers must not imply a Hypergryph/Gryphline `LauncherIdentity` or launcher visual-assets support.
 - Static bundled Arknights assets remain the authoritative fallback:
   - `Assets/Image/bg_arknights.png`
   - `Assets/Image/icon_arknights.jpg`
@@ -1132,6 +1134,7 @@ Runtime Starward API shape is GameBiz-based:
 
 ```csharp
 public Task<HypergryphLauncherVisualAssets> GetLauncherVisualAssetsAsync(GameBiz gameBiz, CancellationToken cancellationToken = default);
+public Task<HypergryphLauncherVisualAssets> GetLauncherVisualAssetsAsync(GameBiz gameBiz, string? language, CancellationToken cancellationToken = default);
 public Task<YostarOfficialVersion> GetArknightsGlobalOfficialVersionAsync(CancellationToken cancellationToken = default);
 public Task<GryphlineOfficialVideos> GetEndfieldOfficialVideosAsync(string? language = null, CancellationToken cancellationToken = default);
 public Task<GryphlineOfficialVideos> GetEndfieldOfficialVideosAsync(GameBiz gameBiz, string? language = null, CancellationToken cancellationToken = default);
@@ -1184,14 +1187,14 @@ Required implementation boundaries:
 - Treat public visual assets as optional enhancement; network failure, invalid JSON, empty URL, checksum mismatch, or unsupported game must fall back to bundled static assets.
 - Dynamic visual asset URLs may keep query strings or fragments only for the HTTP request. Cache file names, saved background selection keys, copy/save lookup paths, and diagnostics must derive the file name from the URL path with `UrlFileName.GetFromUrlPath(...)`.
 - Keep HoYoPlay background switching and HoYoPlay background cache paths unchanged for HoYoPlay-backed games.
-- Arknights/Endfield support must be capability-gated separately from `LauncherFeed`; feed support does not automatically imply dynamic visual-assets support. Current runtime support sets `LauncherVisualAssets=true` only for `arknights_cn` and `OfficialVisualAssets=true` only for `arknights_global`, `endfield_cn`, and `endfield_global`.
+- Arknights/Endfield support must be capability-gated separately from `LauncherFeed`; feed support does not automatically imply dynamic visual-assets support. Current runtime support sets `LauncherVisualAssets=true` only for `arknights_cn`, `endfield_cn`, and `endfield_bilibili`, and `OfficialVisualAssets=true` only for `arknights_global`, `endfield_cn`, and compatibility-only hidden `endfield_global`.
 - `arknights_global` official-site visual assets are presentation-only. They do not prove `LauncherVisualAssets`, `LauncherFeed`, `LauncherIdentity`, package metadata/install/update, repair, predownload, announcement-window, red-dot, account, or launcher dynamic provider support.
 - `arknights_global` official-site assets have no MD5/checksum contract. Do not use the `hypergryph-main-bg:*` id/checksum path for them; use a separate `yostar-official-version:*` id derived from `versionName` plus `UrlFileName.GetFromUrlPath(...)`.
 - Yostar `videoImage` is a preview/poster image, not a Starward `Theme` overlay. A Yostar video background must not draw `videoImage` over every video frame.
-- Endfield official-site media assets are presentation-only. They do not prove `LauncherVisualAssets`, `LauncherFeed`, `LauncherIdentity`, package metadata/install/update, repair, predownload, announcement-window, red-dot, account, or launcher dynamic provider support.
+- Endfield official-site media assets are presentation-only. They do not prove `LauncherFeed`, `LauncherIdentity`, package metadata/install/update, repair, predownload, announcement-window, red-dot, account, or launcher dynamic provider support. Endfield `LauncherVisualAssets` support comes only from the separately verified launcher `get_main_bg_image` contract.
 - Endfield official-site media assets have no MD5/checksum contract. Do not use the `hypergryph-main-bg:*` id/checksum path for them; use a separate `gryphline-official-video:*` id derived from resolved language, `cid`, and `UrlFileName.GetFromUrlPath(...)`.
 - Gryphline media `cover.url` is a preview/accent image and must not be mapped to `Theme`. Gryphline media `content.video` may be an embedded YouTube URL and must not be used as a local playable background; use only the public `preview.url` mp4.
-- Endfield bundled artwork remains the static fallback. Public official website images may be used as checked-in app assets or optional `OfficialVisualAssets`, but they do not prove Endfield launcher feed, announcement window, account, repair, predownload, red-dot, or `LauncherVisualAssets` provider capability. CN Endfield package metadata/install is a separate provider capability and must not be treated as visual-assets proof; likewise, CN Endfield official-site visual assets do not expand package, repair, or predownload support.
+- Endfield bundled artwork remains the static fallback. Public official website images may be used as checked-in app assets or optional `OfficialVisualAssets`, but they do not prove Endfield launcher feed, announcement window, account, repair, predownload, red-dot, or any additional launcher visual-assets provider capability. Bilibili launcher visual assets are enabled only by the separately verified `channel/sub_channel=2/2` `get_main_bg_image` contract. CN Endfield package metadata/install is a separate provider capability and must not be treated as visual-assets proof; likewise, CN Endfield official-site visual assets do not expand package, repair, or predownload support.
 
 ### 4. Validation & Error Matrix
 
@@ -1208,8 +1211,11 @@ Required implementation boundaries:
 | Yostar `video` exists but `videoImage` is missing or non-public | Do not create the video background; keep any valid poster background. |
 | Yostar `imageM` or `avatars[]` exist | Ignore for current desktop background switching. |
 | Yostar `resource/version` fails, returns non-zero `code`, invalid JSON, non-public URLs, or no usable image/video | Log non-sensitive `GameBiz` context and use bundled/custom fallback. |
-| `CurrentGameBiz == GameBiz.endfield_global` and `OfficialVisualAssets=true` | Request only `endfield.gryphline.com/api/content/info_video`; do not call Hypergryph/Gryphline launcher package APIs, `batch_proxy`, HoYoPlay backgrounds, store/download URLs, GRYPHLINK installer URLs, or Android package URLs. |
-| `CurrentGameBiz == GameBiz.endfield_cn` and `OfficialVisualAssets=true` | Request only `endfield.hypergryph.com/api/content/info_video?lang=zh-cn`; do not call `batch_proxy`, HoYoPlay backgrounds, store/download URLs, GRYPHLINK installer URLs, or Android package URLs. |
+| `CurrentGameBiz == GameBiz.endfield_cn` and `LauncherVisualAssets=true` | Request `launcher.hypergryph.com/api/proxy/web/batch_proxy` `get_main_bg_image` with verified Endfield CN launcher identity, channel/sub-channel `1/1`, fixed `zh-cn` language, public `http/https` URL, and valid MD5. |
+| `CurrentGameBiz == GameBiz.endfield_bilibili` and `LauncherVisualAssets=true` | Request `launcher.hypergryph.com/api/proxy/web/batch_proxy` `get_main_bg_image` with verified Endfield appcode, channel/sub-channel `2/2`, fixed `zh-cn` language, public `http/https` URL, and valid MD5. |
+| `CurrentGameBiz == GameBiz.endfield_global` | Do not enable `LauncherVisualAssets` in the current scope; keep constants and compatibility-only official-site paths but hide Global from selector and Hypergryph auto-search. |
+| `CurrentGameBiz == GameBiz.endfield_global` and `OfficialVisualAssets=true` | Also request `endfield.gryphline.com/api/content/info_video` for presentation media previews; do not call package APIs, HoYoPlay backgrounds, store/download URLs, GRYPHLINK installer URLs, or Android package URLs. |
+| `CurrentGameBiz == GameBiz.endfield_cn` and `OfficialVisualAssets=true` | Also request `endfield.hypergryph.com/api/content/info_video?lang=zh-cn` for presentation media previews; do not call HoYoPlay backgrounds, store/download URLs, GRYPHLINK installer URLs, Android package URLs, or package APIs. |
 | Gryphline media item has public `cover.url` and public `preview.url` | Add a video background with `preview.url` as playable URL and `cover.url` as preview/accent background; leave `Theme` null. |
 | Gryphline media item has non-public `cover.url`, non-public/missing `preview.url`, empty `cid`, or `status` present and not `1` | Drop that media item from background switching. |
 | Gryphline `info_video` selected language returns an empty list and selected language is not `en-us` | Retry once with `en-us`. |
@@ -1221,12 +1227,13 @@ Required implementation boundaries:
 ### 5. Good/Base/Bad Cases
 
 - Good: `arknights_cn` renders selector icon, selector thumbnail, and app background from bundled assets when the network is unavailable.
-- Good: known Endfield entries render selector icon, selector thumbnail, app background fallback, and empty-state artwork from bundled Endfield assets; `endfield_cn` and `endfield_global` additionally use their verified official-site media preview backgrounds.
+- Good: selectable Endfield entries render selector icon, selector thumbnail, app background fallback, and empty-state artwork from bundled Endfield assets; `endfield_cn` uses its verified launcher main background plus official-site media preview backgrounds, `endfield_bilibili` uses its verified launcher main background, and hidden `endfield_global` keeps only compatibility official-site media preview paths.
 - Good: `arknights_cn` dynamic background code fetches `get_main_bg_image` through a Hypergryph GameBiz provider, caches the image under the existing derived background cache, verifies MD5, and falls back quietly on failure.
 - Good: `arknights_global` dynamic background code fetches `resource/version` through the Yostar official-site provider, creates optional video/poster backgrounds from public URLs, and falls back quietly on failure.
 - Good: `arknights_global` video backgrounds use `videoImage` as preview/accent art without drawing it as a `Theme` overlay over the running video.
-- Good: `endfield_global` dynamic background code fetches `info_video` through the Gryphline official-site provider, creates optional video backgrounds from public `cover.url` + `preview.url`, and falls back quietly on failure.
-- Good: `endfield_cn` dynamic background code fetches `info_video` through the CN Endfield official-site provider with fixed `lang=zh-cn`, creates optional video backgrounds from public `cover.url` + `preview.url`, and falls back quietly on failure.
+- Good: `endfield_cn` dynamic background code fetches `get_main_bg_image` through the Hypergryph launcher provider with fixed `zh-cn`, verifies MD5, and then also fetches `info_video` through the CN Endfield official-site provider for optional video backgrounds from public `cover.url` + `preview.url`.
+- Good: `endfield_bilibili` dynamic background code fetches `get_main_bg_image` through the Hypergryph launcher provider with fixed `zh-cn`, channel/sub-channel `2/2`, verifies MD5, and does not call official-site media providers.
+- Good: `endfield_global` remains hidden from selector/auto-search and does not call launcher visual-assets APIs; any existing direct compatibility path may still use the public Gryphline `info_video` official-site media provider.
 - Good: Endfield video backgrounds use `cover.url` as preview/accent art without drawing it as a `Theme` overlay over the running video.
 - Good: a dynamic background URL such as `main-bg.png?auth_key=...#fragment` downloads with the full URL but is cached, matched, copied, and saved as `main-bg.png`.
 - Good: HoYoPlay games continue using `BackgroundService.GetCachedBackgroundFile(GameId)` and related HoYoPlay background switching.
@@ -1234,7 +1241,7 @@ Required implementation boundaries:
 - Bad: mapping `arknights_cn` to a fake HoYoPlay `GameId` so background switching can run.
 - Bad: using `Path.GetFileName(background.Background.Url)` on a signed visual-asset URL, producing a cache lookup that includes `?auth_key` or `#fragment`.
 - Bad: removing `bg_arknights.png`, `icon_arknights.jpg`, or `thumbnail_arknights.jpg` after adding a network provider.
-- Bad: treating Endfield public website artwork or package metadata as proof of a runtime launcher visual-assets endpoint or feed capability.
+- Bad: treating Endfield public website artwork, launcher feed support, or package metadata as proof of any launcher visual-assets endpoint beyond the separately verified `endfield_cn` / `endfield_bilibili` `get_main_bg_image` contracts.
 - Bad: using Gryphline `info_video`, GRYPHLINK installer URLs, or `game/latest` Android APK redirects as package/install/update, repair, predownload, red-dot, announcement-window, or account evidence.
 - Bad: treating `get_banner` images as selector thumbnails without a documented UI contract and fallback behavior.
 - Bad: enabling `LauncherVisualAssets` or creating a `HypergryphGameId` for `arknights_global` because the Yostar official site exposes `resource/version`.
@@ -1248,10 +1255,12 @@ For the current runtime code, assert:
 
 - `arknights_cn` dynamic visual asset fetch does not call HoYoPlay background or content services.
 - `arknights_global` official visual asset fetch calls only `www.arknights.global/api/resource/version`, remains `LauncherVisualAssets=false`, and does not call Hypergryph launcher `batch_proxy`, HoYoPlay background/content services, package APIs, or store/download URLs.
-- `endfield_global` official visual asset fetch calls only `endfield.gryphline.com/api/content/info_video`, remains `LauncherVisualAssets=false`, and does not call launcher `batch_proxy`, HoYoPlay background/content services, package APIs, GRYPHLINK installer URLs, Android package URLs, or store/download URLs.
-- `endfield_cn` official visual asset fetch calls only `endfield.hypergryph.com/api/content/info_video?lang=zh-cn`, remains `LauncherVisualAssets=false`, and does not call launcher `batch_proxy`, HoYoPlay background/content services, GRYPHLINK installer URLs, Android package URLs, or store/download URLs.
+- `endfield_cn` launcher visual asset fetch calls `launcher.hypergryph.com/api/proxy/web/batch_proxy` `get_main_bg_image`, uses `LauncherVisualAssets=true`, channel/sub-channel `1/1`, fixed `zh-cn`, validates MD5, and does not call HoYoPlay background/content services, GRYPHLINK installer URLs, Android package URLs, or store/download URLs.
+- `endfield_bilibili` launcher visual asset fetch calls `launcher.hypergryph.com/api/proxy/web/batch_proxy` `get_main_bg_image`, uses `LauncherVisualAssets=true`, channel/sub-channel `2/2`, fixed `zh-cn`, validates MD5, and does not call HoYoPlay background/content services, package/feed/repair/predownload APIs, GRYPHLINK installer URLs, Android package URLs, or store/download URLs.
+- `endfield_global` remains `LauncherVisualAssets=false` and is hidden from selector/auto-search; compatibility-only official-site media paths remain separate.
+- Endfield official visual asset fetches still call only their public `info_video` website endpoints for media-preview backgrounds and remain separate from package/install/update capabilities.
 - `CurrentGameId == null` does not prevent static Arknights fallback assets from rendering.
-- Known Endfield entries render the bundled `bg_endfield.jpg`, `icon_endfield.jpg`, and `thumbnail_endfield.jpg` fallbacks without calling HoYoPlay background/content services or Hypergryph visual-assets APIs.
+- Known Endfield entries render the bundled `bg_endfield.jpg`, `icon_endfield.jpg`, and `thumbnail_endfield.jpg` fallbacks without calling HoYoPlay background/content services; `endfield_cn` / `endfield_bilibili` may call only their verified launcher visual-assets APIs, and hidden `endfield_global` must not appear in selector/auto-search.
 - Missing/invalid `get_main_bg_image` data falls back to `bg_arknights.png`.
 - Non-HTTP(S) visual asset URLs are rejected.
 - Signed visual asset URL query/fragment values do not appear in background cache file names, saved selection matching, or copy/save lookup paths.
@@ -1289,9 +1298,9 @@ private const string ArknightsFallbackBackgroundImage = "";
 
 ### 8. Runtime Implementation Notes (2026-05-30)
 
-- `HypergryphGameCapability` has `LauncherVisualAssets`; `HypergryphGameRegistry.HasCapability(..., LauncherVisualAssets)` still requires a verified launcher identity and is currently true only for `arknights_cn`.
+- `HypergryphGameCapability` has `LauncherVisualAssets`; `HypergryphGameRegistry.HasCapability(..., LauncherVisualAssets)` still requires a verified launcher identity and is currently true only for `arknights_cn`, `endfield_cn`, and `endfield_bilibili`.
 - `HypergryphGameCapability` has `OfficialVisualAssets`; `HypergryphGameRegistry.HasCapability(..., OfficialVisualAssets)` does not require launcher identity and is currently true only for `arknights_global`, `endfield_cn`, and `endfield_global`.
-- `HypergryphClient.GetLauncherVisualAssetsAsync(GameBiz)` sends only the public `batch_proxy` `get_main_bg_image` request with appcode/channel/sub_channel/language/platform/source. It does not send token, Cookie, device secret, real device id, HoYoPlay identifiers, or local launcher private values.
+- `HypergryphClient.GetLauncherVisualAssetsAsync(GameBiz, string? language = null, ...)` sends only the public `batch_proxy` `get_main_bg_image` request with appcode/channel/sub_channel/language/platform/source. Endfield CN uses channel/sub-channel `1/1`; Endfield Bilibili uses channel/sub-channel `2/2`; both use fixed `zh-cn` through the Hypergryph launcher host. It does not send token, Cookie, device secret, real device id, HoYoPlay identifiers, or local launcher private values.
 - `HypergryphClient.GetArknightsGlobalOfficialVersionAsync()` sends only `GET https://www.arknights.global/api/resource/version`, validates `code == 0`, and returns the public presentation payload.
 - `HypergryphClient.GetEndfieldOfficialVideosAsync(GameBiz.endfield_global, ...)` sends only `GET https://endfield.gryphline.com/api/content/info_video?lang={language}&page=1&pageSize=10`, maps `zh-cn` to `zh-tw` plus `es-es` to `es-mx` and `pt-pt` to `pt-br`, falls back once to `en-us` for an empty localized list, validates `code == 0`, and returns the public presentation payload.
 - `HypergryphClient.GetEndfieldOfficialVideosAsync(GameBiz.endfield_cn, ...)` sends only `GET https://endfield.hypergryph.com/api/content/info_video?lang=zh-cn&page=1&pageSize=10`, validates `code == 0`, and returns the public presentation payload without global locale fallback.

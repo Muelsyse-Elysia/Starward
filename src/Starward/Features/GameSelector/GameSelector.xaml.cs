@@ -172,6 +172,12 @@ public sealed partial class GameSelector : UserControl
     }
 
 
+    private static bool IsSelectableGameBiz(GameBiz gameBiz)
+    {
+        return gameBiz.Value is not GameBiz.endfield_global;
+    }
+
+
 
 
     #region Game Icon
@@ -191,12 +197,12 @@ public sealed partial class GameSelector : UserControl
             string? bizs = AppConfig.SelectedGameBizs;
             foreach (string str in bizs?.Split(',')?.Distinct() ?? [])
             {
-                if (GameBiz.TryParse(str, out GameBiz biz))
+                if (GameBiz.TryParse(str, out GameBiz biz) && IsSelectableGameBiz(biz))
                 {
                     // 已知的 GameBiz
                     GameBizIcons.Add(new GameBizIcon(biz));
                 }
-                else if (gameInfos.FirstOrDefault(x => x.GameBiz == biz) is GameInfo info)
+                else if (IsSelectableGameBiz(biz) && gameInfos.FirstOrDefault(x => x.GameBiz == biz) is GameInfo info)
                 {
                     // 由 HoYoPlay API 获取，但未适配的 GameBiz
                     GameBizIcons.Add(new GameBizIcon(info));
@@ -211,13 +217,13 @@ public sealed partial class GameSelector : UserControl
                 CurrentGameBizIcon.IsSelected = true;
                 CurrentGameBiz = lastSelectedGameBiz;
             }
-            else if (lastSelectedGameBiz.IsKnown())
+            else if (lastSelectedGameBiz.IsKnown() && IsSelectableGameBiz(lastSelectedGameBiz))
             {
                 CurrentGameBizIcon = new GameBizIcon(lastSelectedGameBiz);
                 CurrentGameBizIcon.IsSelected = true;
                 CurrentGameBiz = lastSelectedGameBiz;
             }
-            else if (gameInfos.FirstOrDefault(x => x.GameBiz == lastSelectedGameBiz) is GameInfo info)
+            else if (IsSelectableGameBiz(lastSelectedGameBiz) && gameInfos.FirstOrDefault(x => x.GameBiz == lastSelectedGameBiz) is GameInfo info)
             {
                 CurrentGameBizIcon = new GameBizIcon(info);
                 CurrentGameBizIcon.IsSelected = true;
@@ -592,7 +598,7 @@ public sealed partial class GameSelector : UserControl
                 // 当前语言为简体中文时，游戏信息显示从中国官服获取的内容
                 foreach (var info in gameInfos)
                 {
-                    if (info.GameBiz.IsChinaServer() && !info.IsBilibiliServer())
+                    if (info.GameBiz.IsChinaServer() && !info.IsBilibiliServer() && IsSelectableGameBiz(info.GameBiz))
                     {
                         list.Add(new GameBizDisplay { GameBiz = info.GameBiz, GameInfo = info });
                     }
@@ -603,7 +609,7 @@ public sealed partial class GameSelector : UserControl
                 // 当前语言不为简体中文时，游戏信息显示从国际服获取的内容
                 foreach (var info in gameInfos)
                 {
-                    if (info.GameBiz.IsGlobalServer())
+                    if (info.GameBiz.IsGlobalServer() && IsSelectableGameBiz(info.GameBiz))
                     {
                         list.Add(new GameBizDisplay { GameBiz = info.GameBiz, GameInfo = info });
                     }
@@ -612,7 +618,7 @@ public sealed partial class GameSelector : UserControl
 
             bool isSimplifiedChinese = LanguageUtil.FilterLanguage(CultureInfo.CurrentUICulture.Name) is "zh-cn";
             list.Add(new GameBizDisplay { GameBiz = isSimplifiedChinese ? GameBiz.arknights_cn : GameBiz.arknights_global });
-            list.Add(new GameBizDisplay { GameBiz = isSimplifiedChinese ? GameBiz.endfield_cn : GameBiz.endfield_global });
+            list.Add(new GameBizDisplay { GameBiz = GameBiz.endfield_cn });
 
             // 分类每个游戏的服务器信息
             foreach (var item in list)
@@ -621,7 +627,7 @@ public sealed partial class GameSelector : UserControl
                 foreach (string suffix in (string[])["_cn", "_global", "_bilibili"])
                 {
                     GameBiz biz = game + suffix;
-                    if (biz.IsKnown())
+                    if (biz.IsKnown() && IsSelectableGameBiz(biz))
                     {
                         var server = new GameBizIcon(biz)
                         {
@@ -629,7 +635,7 @@ public sealed partial class GameSelector : UserControl
                         };
                         item.Servers.Add(server);
                     }
-                    else if (gameInfos.FirstOrDefault(x => x.GameBiz == biz) is GameInfo info)
+                    else if (IsSelectableGameBiz(biz) && gameInfos.FirstOrDefault(x => x.GameBiz == biz) is GameInfo info)
                     {
                         var server = new GameBizIcon(info)
                         {
@@ -824,7 +830,6 @@ public sealed partial class GameSelector : UserControl
         GameBiz.arknights_global,
         GameBiz.arknights_bilibili,
         GameBiz.endfield_cn,
-        GameBiz.endfield_global,
         GameBiz.endfield_bilibili,
     ];
 
