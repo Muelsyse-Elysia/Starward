@@ -1,0 +1,4 @@
+{"path":"src/Starward.ContractTests/Program.cs","reason":"Contract boundaries for Hypergryph gacha support, hidden global entries, and capability gates."}
+{"path":"src/Starward/Features/Gacha/ArknightsGachaService.cs","reason":"Primary service implementation and persistence write paths."}
+{"path":"src/Starward.Core/Gacha/Arknights/ArknightsGachaClient.cs","reason":"Core Endfield API request and response boundary."}
+{"path":"src/Starward/Features/Database/DatabaseService.cs","reason":"SQLite migration sequence for added source fields."}

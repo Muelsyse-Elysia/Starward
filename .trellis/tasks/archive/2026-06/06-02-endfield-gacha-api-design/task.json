@@ -1,0 +1,28 @@
+{
+  "id": "endfield-gacha-api-design",
+  "name": "endfield-gacha-api-design",
+  "title": "终末地抽卡接口设计",
+  "description": "按照明日方舟抽卡接口设计完成终末地国服/B服寻访记录接口、短期凭据、分页同步、持久化和页面入口。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "Muelsyse",
+  "assignee": "Muelsyse",
+  "createdAt": "2026-06-02",
+  "completedAt": "2026-06-03",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "06-03-endfield-announcement-not-showing"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

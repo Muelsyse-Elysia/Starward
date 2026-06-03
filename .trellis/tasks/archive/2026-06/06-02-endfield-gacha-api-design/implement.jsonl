@@ -1,0 +1,5 @@
+{"path":".trellis/spec/backend/arknights-gacha-account-center.md","reason":"Existing Hypergryph gacha credential, storage, import/export, statistics, and token-safety contract."}
+{"path":".trellis/spec/backend/database.md","reason":"SQLite migration and Dapper mapping rules for adding Endfield source fields."}
+{"path":".trellis/spec/frontend/type-safety.md","reason":"GameBiz-only Hypergryph gacha page capability and online-sync gating boundaries."}
+{"path":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Endfield gacha spans Core API, service, SQLite, and WinUI page/window code."}
+{"path":".trellis/spec/guides/db-schema-change-guide.md","reason":"ArknightsGachaRecord schema changes must migrate old databases safely."}
