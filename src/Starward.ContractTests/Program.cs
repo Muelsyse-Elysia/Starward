@@ -3698,6 +3698,7 @@ internal sealed class HypergryphCapabilityContractChecks
             "ClearDisplayInformation();",
             "StackPanel_Emoji.Visibility = Visibility.Collapsed;",
             "StackPanel_StarRailFPS.Visibility = Visibility.Collapsed;",
+            "StackPanel_HypergryphFPS.Visibility = Visibility.Collapsed;",
             "StackPanel_GenshinHDR.Visibility = Visibility.Collapsed;",
             "IsBaseSettingEnable = false;",
             "IsResolutionSettingEnable = false;",
@@ -3711,6 +3712,7 @@ internal sealed class HypergryphCapabilityContractChecks
             "ResolutionHeight = 0;",
             "LanguageIndex = 0;",
             "StarRailFpsIndex = 0;",
+            "HypergryphFpsIndex = 0;",
             "EnableGenshinHDR = false;",
             "HDRNotSupported = false;",
             "HDRNotEnabled = false;",
@@ -3808,14 +3810,37 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertMethodContains(
             pageSource,
             "private async Task InitializeGameSettingAsync()",
-            "IsResolutionSettingEnable = CurrentGameBiz.Game is GameBiz.bh3 or GameBiz.hk4e or GameBiz.hkrpg or GameBiz.nap;",
-            "Hypergryph game settings must not enable HoYo resolution/fullscreen registry controls.");
+            "IsResolutionSettingEnable = GameSettingService.IsResolutionSettingSupported(CurrentGameBiz);",
+            "Game settings page must delegate provider-specific resolution support to the service boundary.");
+        AssertMethodContains(
+            serviceSource,
+            "public static bool IsResolutionSettingSupported(GameBiz biz)",
+            "IsHypergryphOfficialGameSettingSupported(biz)",
+            "Hypergryph official game settings should be enabled only through the dedicated service support gate.");
+        AssertMethodContains(
+            serviceSource,
+            "private static bool IsHypergryphOfficialGameSettingSupported(GameBiz biz)",
+            "return biz.Value is GameBiz.arknights_cn or GameBiz.endfield_cn;",
+            "Only Arknights CN and Endfield CN may use the verified Hypergryph game-setting registry path for now.");
+        AssertMethodDoesNotContain(
+            serviceSource,
+            "private static bool IsHypergryphOfficialGameSettingSupported(GameBiz biz)",
+            "bilibili",
+            "Bilibili Hypergryph game settings must remain disabled until their registry paths are verified.");
+        AssertContains(
+            @"HKEY_CURRENT_USER\Software\Hypergryph\Arknights",
+            serviceSource,
+            "Arknights CN game settings must use the verified Hypergryph Unity PlayerPrefs registry path.");
+        AssertContains(
+            @"HKEY_CURRENT_USER\Software\Hypergryph\Endfield",
+            serviceSource,
+            "Endfield CN game settings must use the verified Hypergryph Unity PlayerPrefs registry path.");
         AssertMethodContainsBefore(
             pageSource,
             "private async Task InitializeGameSettingAsync()",
             "GameSettingService.GetGameResolutionSetting(CurrentGameBiz)",
             "if (IsResolutionSettingEnable)",
-            "Hypergryph game settings must not read HoYo resolution registry values.");
+            "Game settings must not read resolution registry values unless the service support gate enabled them.");
         AssertMethodContainsBefore(
             pageSource,
             "private async Task InitializeGameSettingAsync()",
@@ -3840,6 +3865,50 @@ internal sealed class HypergryphCapabilityContractChecks
             "GameSettingService.SetStarRailFPSIndex(CurrentGameBiz, StarRailFpsIndex)",
             "if (CurrentGameBiz.Game is GameBiz.hkrpg)",
             "Hypergryph game settings must not write Star Rail graphics registry values.");
+        AssertContains(
+            "StackPanel_HypergryphFPS",
+            xamlSource,
+            "Hypergryph official game settings should expose the verified FPS dropdown in the graphics area.");
+        AssertMethodContains(
+            pageSource,
+            "private async Task InitializeGameSettingAsync()",
+            "GameSettingService.IsHypergryphFpsSettingSupported(CurrentGameBiz)",
+            "Hypergryph FPS UI must be gated by the service support boundary.");
+        AssertMethodContains(
+            pageSource,
+            "private void ApplySetting()",
+            "GameSettingService.SetHypergryphFPSIndex(CurrentGameBiz, HypergryphFpsIndex)",
+            "Hypergryph FPS writes must go through the provider-specific service method.");
+        AssertMethodContains(
+            serviceSource,
+            "public static bool IsHypergryphFpsSettingSupported(GameBiz biz)",
+            "return IsHypergryphOfficialGameSettingSupported(biz);",
+            "Hypergryph FPS support must stay limited to verified official game settings.");
+        AssertMethodContains(
+            serviceSource,
+            "public static int GetHypergryphFPSIndex(GameBiz biz)",
+            "3000 => 0",
+            "Endfield FPS mapping must preserve the verified 30 FPS registry value.");
+        AssertMethodContains(
+            serviceSource,
+            "public static int GetHypergryphFPSIndex(GameBiz biz)",
+            "2000 => 1",
+            "Endfield FPS mapping must preserve the verified 60 FPS registry value.");
+        AssertMethodContains(
+            serviceSource,
+            "public static int GetHypergryphFPSIndex(GameBiz biz)",
+            "1000 => 2",
+            "Endfield FPS mapping must preserve the verified 120 FPS registry value.");
+        AssertMethodContains(
+            serviceSource,
+            "public static void SetHypergryphFPSIndex(GameBiz biz, int fpsIndex)",
+            "node[\"fpsStrategy\"] = fpsIndex;",
+            "Arknights FPS writes must update common_setting.fpsStrategy.");
+        AssertMethodContains(
+            serviceSource,
+            "public static void SetHypergryphFPSIndex(GameBiz biz, int fpsIndex)",
+            "Registry.SetValue(Hypergryph_GamePath_EndfieldCn, Endfield_Video_Frame_Rate_8_h697513772, value);",
+            "Endfield FPS writes must update the verified video_frame_rate registry key.");
         AssertMethodContainsBefore(
             pageSource,
             "private void ApplySetting()",
@@ -3877,15 +3946,27 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertMethodContainsBefore(
             serviceSource,
             "public static GraphicsSettings_PCResolution_h431323223? GetGameResolutionSetting(GameBiz biz)",
-            "var keyPath = biz.GetGameRegistryKey();",
+            "if (IsHypergryphOfficialGameSettingSupported(biz))",
             "if (!IsResolutionSettingSupported(biz))",
-            "GameSettingService must reject unsupported games before reading HoYo resolution registry keys.");
+            "GameSettingService must reject unsupported games before reading provider-specific resolution registry keys.");
+        AssertMethodContainsBefore(
+            serviceSource,
+            "public static GraphicsSettings_PCResolution_h431323223? GetGameResolutionSetting(GameBiz biz)",
+            "var keyPath = biz.GetGameRegistryKey();",
+            "if (IsHypergryphOfficialGameSettingSupported(biz))",
+            "GameSettingService must route Hypergryph official games to their own registry path before HoYo registry key resolution.");
+        AssertMethodContainsBefore(
+            serviceSource,
+            "public static void SetGameResolutionSetting(GameBiz biz, GraphicsSettings_PCResolution_h431323223 model)",
+            "if (IsHypergryphOfficialGameSettingSupported(biz))",
+            "if (!IsResolutionSettingSupported(biz))",
+            "GameSettingService must reject unsupported games before writing provider-specific resolution registry keys.");
         AssertMethodContainsBefore(
             serviceSource,
             "public static void SetGameResolutionSetting(GameBiz biz, GraphicsSettings_PCResolution_h431323223 model)",
             "var keyPath = biz.GetGameRegistryKey();",
-            "if (!IsResolutionSettingSupported(biz))",
-            "GameSettingService must reject unsupported games before writing HoYo resolution registry keys.");
+            "if (IsHypergryphOfficialGameSettingSupported(biz))",
+            "GameSettingService must route Hypergryph official games to their own registry path before HoYo registry key writes.");
         AssertMethodContainsBefore(
             serviceSource,
             "public static int? GetGameVoiceLanguageSetting(GameBiz biz)",
@@ -3900,20 +3981,24 @@ internal sealed class HypergryphCapabilityContractChecks
             "GameSettingService must reject unsupported games before writing HoYo voice-language registry keys.");
         AssertMethodContains(
             serviceSource,
-            "private static bool IsResolutionSettingSupported(GameBiz biz)",
-            "return biz.Game is GameBiz.bh3 or GameBiz.hk4e or GameBiz.hkrpg or GameBiz.nap;",
-            "GameSettingService resolution support must stay limited to existing HoYo registry-backed games.");
+            "public static bool IsResolutionSettingSupported(GameBiz biz)",
+            "return biz.Game is GameBiz.bh3 or GameBiz.hk4e or GameBiz.hkrpg or GameBiz.nap",
+            "GameSettingService resolution support must preserve existing HoYo registry-backed games.");
+        AssertMethodContains(
+            serviceSource,
+            "public static bool IsResolutionSettingSupported(GameBiz biz)",
+            "|| IsHypergryphOfficialGameSettingSupported(biz)",
+            "GameSettingService resolution support must add only the verified Hypergryph official gate.");
         AssertMethodContains(
             serviceSource,
             "private static bool IsVoiceLanguageSettingSupported(GameBiz biz)",
             "return biz.Game is GameBiz.hk4e or GameBiz.hkrpg;",
             "GameSettingService voice-language support must stay limited to existing HoYo registry-backed games.");
-        AssertFalse(
-            serviceSource.Contains("GameBiz.arknights", StringComparison.Ordinal),
-            "GameSettingService must not contain Arknights-specific HoYo-shaped registry writers.");
-        AssertFalse(
-            serviceSource.Contains("GameBiz.endfield", StringComparison.Ordinal),
-            "GameSettingService must not contain Endfield-specific HoYo-shaped registry writers.");
+        AssertMethodContains(
+            serviceSource,
+            "private static void SetHypergryphGameResolutionSetting(GameBiz biz, GraphicsSettings_PCResolution_h431323223 model)",
+            "GetHypergryphOfficialGameRegistryKey(biz)",
+            "Hypergryph official resolution writes must use the dedicated Hypergryph registry path resolver.");
     }
 
     private static void AssertHoYoPlayServiceBoundaries()

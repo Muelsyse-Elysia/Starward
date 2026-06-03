@@ -133,6 +133,20 @@
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
+                    <!--  鹰角帧率  -->
+                    <StackPanel x:Name="StackPanel_HypergryphFPS"
+                                Spacing="8"
+                                Visibility="Collapsed">
+                        <TextBlock VerticalAlignment="Bottom"
+                                   FontWeight="Bold"
+                                   Text="{x:Bind lang:Lang.GameSettingPage_FPS}" />
+                        <ComboBox Width="120" SelectedIndex="{x:Bind HypergryphFpsIndex, Mode=TwoWay}">
+                            <ComboBoxItem Content="30" />
+                            <ComboBoxItem Content="60" />
+                            <ComboBoxItem Content="120" />
+                        </ComboBox>
+                    </StackPanel>
+
                     <!--  原神 HDR  -->
                     <StackPanel x:Name="StackPanel_GenshinHDR"
                                 Spacing="8"

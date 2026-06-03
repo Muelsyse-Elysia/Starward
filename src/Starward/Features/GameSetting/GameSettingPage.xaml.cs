@@ -216,6 +216,22 @@ public sealed partial class GameSettingPage : PageBase
     }
 
 
+    public int HypergryphFpsIndex
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                if (!isLoadingGameSettingState)
+                {
+                    IsApplyButtonEnable = true;
+                }
+            }
+        }
+    }
+
+
     public bool EnableGenshinHDR
     {
         get;
@@ -257,7 +273,7 @@ public sealed partial class GameSettingPage : PageBase
                 return;
             }
             IsBaseSettingEnable = true;
-            IsResolutionSettingEnable = CurrentGameBiz.Game is GameBiz.bh3 or GameBiz.hk4e or GameBiz.hkrpg or GameBiz.nap;
+            IsResolutionSettingEnable = GameSettingService.IsResolutionSettingSupported(CurrentGameBiz);
             if (CurrentGameBiz.ToGame().Value is GameBiz.hk4e or GameBiz.hkrpg)
             {
                 IsLanguageSettingEnable = true;
@@ -276,6 +292,12 @@ public sealed partial class GameSettingPage : PageBase
                 _displayInformation = DisplayInformation.CreateForWindowId(this.XamlRoot.GetAppWindow().Id);
                 _displayInformation.AdvancedColorInfoChanged += _displayInformation_AdvancedColorInfoChanged;
                 UpdateHdrState(_displayInformation);
+            }
+            if (GameSettingService.IsHypergryphFpsSettingSupported(CurrentGameBiz))
+            {
+                IsGraphicsSettingEnable = true;
+                StackPanel_HypergryphFPS.Visibility = Visibility.Visible;
+                HypergryphFpsIndex = GameSettingService.GetHypergryphFPSIndex(CurrentGameBiz);
             }
             StartArgument = AppConfig.GetStartArgument(CurrentGameBiz);
             UsePopupWindow = AppConfig.GetUsePopupWindow(CurrentGameBiz);
@@ -327,6 +349,7 @@ public sealed partial class GameSettingPage : PageBase
         ClearDisplayInformation();
         StackPanel_Emoji.Visibility = Visibility.Collapsed;
         StackPanel_StarRailFPS.Visibility = Visibility.Collapsed;
+        StackPanel_HypergryphFPS.Visibility = Visibility.Collapsed;
         StackPanel_GenshinHDR.Visibility = Visibility.Collapsed;
         IsBaseSettingEnable = false;
         IsResolutionSettingEnable = false;
@@ -343,6 +366,7 @@ public sealed partial class GameSettingPage : PageBase
         ResolutionHeight = 0;
         LanguageIndex = 0;
         StarRailFpsIndex = 0;
+        HypergryphFpsIndex = 0;
         EnableGenshinHDR = false;
         HDRNotSupported = false;
         HDRNotEnabled = false;
@@ -518,6 +542,10 @@ public sealed partial class GameSettingPage : PageBase
                 {
                     AppConfig.EnableGenshinHDR = EnableGenshinHDR;
                     GameSettingService.SetGenshinEnableHDR(CurrentGameBiz, EnableGenshinHDR);
+                }
+                if (GameSettingService.IsHypergryphFpsSettingSupported(CurrentGameBiz))
+                {
+                    GameSettingService.SetHypergryphFPSIndex(CurrentGameBiz, HypergryphFpsIndex);
                 }
             }
             // 游戏运行时应用的设置无法生效
