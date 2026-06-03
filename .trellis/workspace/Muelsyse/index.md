@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 18
-- **Last Active**: 2026-06-02
+- **Total Sessions**: 19
+- **Last Active**: 2026-06-03
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~609 | Active |
+| `journal-1.md` | ~642 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 19 | 2026-06-03 | Endfield gacha and announcement support | `c85f2cd` | `main` |
 | 18 | 2026-06-02 | Endfield background auto update | `d8a4e12` | `main` |
 | 17 | 2026-06-02 | Hypergryph incremental patch updates | `e756cdb` | `main` |
 | 16 | 2026-06-01 | Hypergryph server switching | `bf7701f` | `main` |

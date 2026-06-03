@@ -607,3 +607,36 @@ Implemented Endfield launcher main background auto-update for CN and Bilibili by
 
 - If Global Endfield should be reintroduced, create a separate task to decide selection visibility and launcher visual-assets contract.
 - If launcher `video_url` becomes populated, design a separate media playback/cache contract before using it.
+
+
+## Session 19: Endfield gacha and announcement support
+
+**Date**: 2026-06-03
+**Task**: Endfield gacha and announcement support
+**Branch**: `main`
+
+### Summary
+
+Implemented Endfield CN/Bilibili online gacha sync, fixed in-game announcement WebView environment conflict, added top-right close handling, verified and archived both related tasks.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c85f2cd` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
