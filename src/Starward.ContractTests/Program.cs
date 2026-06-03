@@ -382,10 +382,13 @@ internal sealed class HypergryphCapabilityContractChecks
                     $"{gameBiz} supported pages should be readable.")
                 .ToHashSet(StringComparer.Ordinal);
 
+            string[] expectedHypergryphPages = gameBiz == GameBiz.arknights_cn
+                ? ["GameLauncherPage", "GameSettingPage", "ScreenshotPage", "GachaLogPage", "SklandPage"]
+                : ["GameLauncherPage", "GameSettingPage", "ScreenshotPage", "GachaLogPage"];
             AssertSetEqual(
-                ["GameLauncherPage", "GameSettingPage", "ScreenshotPage", "GachaLogPage"],
+                expectedHypergryphPages,
                 supportedPages,
-                $"{gameBiz} should expose only local Hypergryph pages.");
+                $"{gameBiz} should expose only verified local Hypergryph pages.");
             AssertFalse(GetBool(config, "InGameNoticesWindow"), $"{gameBiz} must not use HoYo notice window capability.");
             AssertFalse(GetBool(config, "SupportHardLink"), $"{gameBiz} must not enable HoYo hardlink capability.");
             AssertFalse(GetBool(config, "SupportCloudGame"), $"{gameBiz} must not enable HoYo cloud game capability.");
@@ -443,6 +446,7 @@ internal sealed class HypergryphCapabilityContractChecks
 
         foreach (string itemName in new[]
         {
+            "NavigationViewItem_Skland",
             "NavigationViewItem_HoyolabToolbox",
             "NavigationViewItem_SelfQuery",
             "NavigationViewItem_GenshinBeyondGacha",

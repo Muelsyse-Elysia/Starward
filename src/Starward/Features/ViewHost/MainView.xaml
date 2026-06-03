@@ -103,6 +103,20 @@
                         </Border>
                     </NavigationViewItem.Content>
                 </NavigationViewItem>
+                <!--  森空岛  -->
+                <NavigationViewItem Name="NavigationViewItem_Skland"
+                                    Tag="SklandPage"
+                                    ToolTipService.ToolTip="森空岛"
+                                    Visibility="Collapsed">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8F1;" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.Content>
+                        <Border Height="40">
+                            <TextBlock VerticalAlignment="Center" Text="森空岛" />
+                        </Border>
+                    </NavigationViewItem.Content>
+                </NavigationViewItem>
                 <!--  工具箱  -->
                 <NavigationViewItem Name="NavigationViewItem_HoyolabToolbox"
                                     Tag="GameRecordPage"

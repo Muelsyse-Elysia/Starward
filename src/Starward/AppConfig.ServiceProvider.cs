@@ -13,6 +13,7 @@ using Starward.Core.GameRecord;
 using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using Starward.Core.SelfQuery;
+using Starward.Core.Skland;
 using Starward.Features.Background;
 using Starward.Features.Database;
 using Starward.Features.Gacha;
@@ -26,6 +27,7 @@ using Starward.Features.PlayTime;
 using Starward.Features.RPC;
 using Starward.Features.Screenshot;
 using Starward.Features.SelfQuery;
+using Starward.Features.Skland;
 using Starward.Features.Update;
 using Starward.Setup.Core;
 using System;
@@ -89,6 +91,9 @@ public static partial class AppConfig
 
             sc.AddSingleton<SelfQueryClient>();
             sc.AddSingleton<SelfQueryService>();
+
+            sc.AddSingleton<SklandClient>();
+            sc.AddSingleton<SklandService>();
 
             sc.AddHttpClient<ReleaseClient>().ConfigStarwardHttpClient();
             sc.AddTransient<UpdateService>();

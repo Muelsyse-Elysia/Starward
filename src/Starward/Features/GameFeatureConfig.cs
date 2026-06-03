@@ -8,6 +8,7 @@ using Starward.Features.GameRecord;
 using Starward.Features.GameSetting;
 using Starward.Features.Screenshot;
 using Starward.Features.SelfQuery;
+using Starward.Features.Skland;
 using System.Collections.Generic;
 
 namespace Starward.Features;
@@ -120,6 +121,7 @@ internal partial class GameFeatureConfig
             nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
+            nameof(SklandPage),
         ],
     };
 
