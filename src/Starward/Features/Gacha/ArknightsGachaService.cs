@@ -36,6 +36,14 @@ internal partial class ArknightsGachaService : GachaLogService
 
     private const string FirstTenGuaranteeUnusedText = "5★首次十连保底：未使用";
 
+    private const string EndfieldCharacterItemType = "干员";
+
+    private const string EndfieldWeaponItemType = "武器";
+
+    private const int EndfieldPageSize = 5;
+
+    private const string EndfieldDefaultLanguage = "zh-cn";
+
     private static readonly TimeSpan GachaInfoRefreshInterval = TimeSpan.FromDays(7);
 
     private static readonly TimeSpan GachaPoolRefreshInterval = TimeSpan.FromDays(7);
@@ -57,7 +65,7 @@ internal partial class ArknightsGachaService : GachaLogService
     {
         get
         {
-            return base.QueryGachaTypes;
+            return ActiveGameBiz.Game is GameBiz.endfield ? _client.EndfieldQueryGachaTypes : base.QueryGachaTypes;
         }
     }
 
@@ -94,6 +102,18 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
+    public static bool SupportsEndfieldGachaSync(GameBiz gameBiz)
+    {
+        return gameBiz.Value is GameBiz.endfield_cn or GameBiz.endfield_bilibili;
+    }
+
+
+    public static bool SupportsOnlineSync(GameBiz gameBiz)
+    {
+        return SupportsAccountCenterSync(gameBiz) || SupportsEndfieldGachaSync(gameBiz);
+    }
+
+
     public override List<long> GetUids()
     {
         using var dapper = DatabaseService.CreateConnection();
@@ -109,8 +129,11 @@ internal partial class ArknightsGachaService : GachaLogService
 
     public override List<GachaLogItemEx> GetGachaLogItemEx(long uid)
     {
-        TryRefreshGachaPoolsIfNeeded();
-        var pools = GetCachedGachaPools();
+        if (ActiveGameBiz.Game is not GameBiz.endfield)
+        {
+            TryRefreshGachaPoolsIfNeeded();
+        }
+        var pools = ActiveGameBiz.Game is GameBiz.endfield ? [] : GetCachedGachaPools();
         using var dapper = DatabaseService.CreateConnection();
         var records = dapper.Query<ArknightsGachaRecord>($"""
             SELECT *
@@ -119,7 +142,7 @@ internal partial class ArknightsGachaService : GachaLogService
             ORDER BY GachaTs, Position, CharName;
             """, new { GameBiz = CurrentGameBiz, uid }).ToList();
 
-        var icons = GetIcons(records);
+        var icons = ActiveGameBiz.Game is GameBiz.endfield ? [] : GetIcons(records);
         var list = records.Select(record => ToGachaLogItemEx(record, pools, icons)).ToList();
         var queryGachaTypeValues = QueryGachaTypes.Select(x => x.Value).ToHashSet();
         foreach (var group in list.Where(x => queryGachaTypeValues.Contains(x.GachaType)).GroupBy(GetSixStarPityScopeKey))
@@ -211,6 +234,152 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
+    public async Task<long> GetEndfieldGachaLogAsync(EndfieldGachaCredentials credentials, bool all, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+        if (!SupportsEndfieldGachaSync(credentials.GameBiz))
+        {
+            throw new NotSupportedException($"Endfield gacha sync is not verified for {credentials.GameBiz}.");
+        }
+        if (string.IsNullOrWhiteSpace(credentials.U8Token))
+        {
+            throw new ArgumentException("Endfield u8 token cannot be empty.", nameof(credentials));
+        }
+
+        progress?.Report(Lang.GachaLogService_GettingUid);
+        await ValidateEndfieldRoleInfoIfAvailableAsync(credentials, cancellationToken);
+        if (credentials.Uid <= 0)
+        {
+            throw new ArgumentException("Uid cannot be 0.", nameof(credentials));
+        }
+
+        using var dapper = DatabaseService.CreateConnection();
+        int oldCount = dapper.QueryFirstOrDefault<int>($"SELECT COUNT(*) FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @Uid;", new { credentials.GameBiz, credentials.Uid });
+        var list = new List<ArknightsGachaRecord>();
+        foreach (string poolType in EndfieldGachaType.CharacterPoolTypes)
+        {
+            string? stopSeqId = all ? null : GetLatestEndfieldSeqId(dapper, credentials.GameBiz, credentials.Uid, poolType, null);
+            var gachaType = EndfieldGachaType.FromCharacterPoolType(poolType);
+            list.AddRange(await GetEndfieldCharacterRecordsAsync(credentials, poolType, gachaType, stopSeqId, progress, cancellationToken));
+        }
+        list.AddRange(await GetEndfieldWeaponRecordsAsync(credentials, all, progress, cancellationToken));
+
+        var mergeSummary = new ArknightsGachaImportSummary { Source = ArknightsGachaImportSource.Official, Uid = credentials.Uid };
+        InsertGachaRecords(CreateOfficialMillisecondsRecords(list), mergeSummary);
+        if (mergeSummary.ConflictCount > 0)
+        {
+            _logger.LogWarning("Endfield gacha sync kept existing values for {ConflictCount} conflicting fields (Uid: {Uid}).", mergeSummary.ConflictCount, credentials.Uid);
+        }
+        int newCount = dapper.QueryFirstOrDefault<int>($"SELECT COUNT(*) FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @Uid;", new { credentials.GameBiz, credentials.Uid });
+        progress?.Report(string.Format(Lang.GachaLogService_GetGachaResult, list.Count, newCount - oldCount));
+        return credentials.Uid;
+    }
+
+
+    private async Task<List<ArknightsGachaRecord>> GetEndfieldCharacterRecordsAsync(EndfieldGachaCredentials credentials, string poolType, EndfieldGachaType gachaType, string? stopSeqId, IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        var records = new List<ArknightsGachaRecord>();
+        string? seqId = null;
+        int page = 1;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(string.Format(Lang.GachaLogService_GetGachaProgressText, gachaType.ToLocalization(), page));
+            var data = await _client.GetEndfieldCharacterGachaHistoryAsync(credentials, poolType, seqId, EndfieldDefaultLanguage, cancellationToken);
+            if (data.List.Count == 0)
+            {
+                break;
+            }
+            bool reachedExisting = false;
+            foreach (var item in data.List)
+            {
+                if (IsEndfieldExistingOrOlder(item.SeqId, stopSeqId))
+                {
+                    reachedExisting = true;
+                    continue;
+                }
+                if (TryCreateEndfieldCharacterRecord(credentials, poolType, gachaType, item, out var record, out string reason))
+                {
+                    records.Add(record);
+                }
+                else
+                {
+                    _logger.LogWarning("Skip invalid Endfield character gacha record (Uid: {Uid}, PoolType: {PoolType}, SeqId: {SeqId}, Reason: {Reason}).", credentials.Uid, poolType, item.SeqId, reason);
+                }
+            }
+            if (reachedExisting || !data.ShouldFetchNextPage(EndfieldPageSize))
+            {
+                break;
+            }
+            string? nextSeqId = data.List.Last().SeqId;
+            if (string.IsNullOrWhiteSpace(nextSeqId) || string.Equals(seqId, nextSeqId, StringComparison.Ordinal))
+            {
+                _logger.LogWarning("Endfield character gacha paging is not advancing (Uid: {Uid}, PoolType: {PoolType}, SeqId: {SeqId}).", credentials.Uid, poolType, nextSeqId);
+                break;
+            }
+            seqId = nextSeqId;
+            page++;
+        }
+        return records;
+    }
+
+
+    private async Task<List<ArknightsGachaRecord>> GetEndfieldWeaponRecordsAsync(EndfieldGachaCredentials credentials, bool all, IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        var records = new List<ArknightsGachaRecord>();
+        progress?.Report(string.Format(Lang.GachaLogService_GetGachaProgressText, new EndfieldGachaType(EndfieldGachaType.Weapon).ToLocalization(), 1));
+        var pools = await _client.GetEndfieldWeaponPoolsAsync(credentials, EndfieldDefaultLanguage, cancellationToken);
+        using var dapper = DatabaseService.CreateConnection();
+        foreach (var pool in pools.Where(x => !string.IsNullOrWhiteSpace(x.PoolId)))
+        {
+            string? stopSeqId = all ? null : GetLatestEndfieldSeqId(dapper, credentials.GameBiz, credentials.Uid, EndfieldGachaType.Weapon.ToString(), pool.PoolId);
+            string? seqId = null;
+            int page = 1;
+            string poolName = string.IsNullOrWhiteSpace(pool.PoolName) ? pool.PoolId! : pool.PoolName!;
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(string.Format(Lang.GachaLogService_GetGachaProgressText, poolName, page));
+                var data = await _client.GetEndfieldWeaponGachaHistoryAsync(credentials, pool.PoolId!, seqId, EndfieldDefaultLanguage, cancellationToken);
+                if (data.List.Count == 0)
+                {
+                    break;
+                }
+                bool reachedExisting = false;
+                foreach (var item in data.List)
+                {
+                    if (IsEndfieldExistingOrOlder(item.SeqId, stopSeqId))
+                    {
+                        reachedExisting = true;
+                        continue;
+                    }
+                    if (TryCreateEndfieldWeaponRecord(credentials, pool, item, out var record, out string reason))
+                    {
+                        records.Add(record);
+                    }
+                    else
+                    {
+                        _logger.LogWarning("Skip invalid Endfield weapon gacha record (Uid: {Uid}, PoolId: {PoolId}, SeqId: {SeqId}, Reason: {Reason}).", credentials.Uid, pool.PoolId, item.SeqId, reason);
+                    }
+                }
+                if (reachedExisting || !data.ShouldFetchNextPage(EndfieldPageSize))
+                {
+                    break;
+                }
+                string? nextSeqId = data.List.Last().SeqId;
+                if (string.IsNullOrWhiteSpace(nextSeqId) || string.Equals(seqId, nextSeqId, StringComparison.Ordinal))
+                {
+                    _logger.LogWarning("Endfield weapon gacha paging is not advancing (Uid: {Uid}, PoolId: {PoolId}, SeqId: {SeqId}).", credentials.Uid, pool.PoolId, nextSeqId);
+                    break;
+                }
+                seqId = nextSeqId;
+                page++;
+            }
+        }
+        return records;
+    }
+
+
     private async Task ValidateRoleInfoIfAvailableAsync(ArknightsGachaCredentials credentials, CancellationToken cancellationToken)
     {
         try
@@ -232,6 +401,214 @@ internal partial class ArknightsGachaService : GachaLogService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Arknights role info validation failed for uid {Uid}; continue with gacha history API validation.", credentials.Uid);
+        }
+    }
+
+
+    private async Task ValidateEndfieldRoleInfoIfAvailableAsync(EndfieldGachaCredentials credentials, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _client.ConfirmEndfieldServerAsync(credentials, cancellationToken);
+            var role = await _client.GetEndfieldRoleInfoAsync(credentials, cancellationToken);
+            if (long.TryParse(role.Uid, out long uid) && uid > 0)
+            {
+                if (credentials.Uid <= 0)
+                {
+                    credentials.Uid = uid;
+                }
+                else if (uid != credentials.Uid)
+                {
+                    throw new InvalidOperationException($"Endfield token belongs to uid {uid}, not {credentials.Uid}.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("uid", StringComparison.OrdinalIgnoreCase))
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Endfield role info validation failed for uid {Uid}; continue with gacha history API validation.", credentials.Uid);
+        }
+    }
+
+
+    private static string? GetLatestEndfieldSeqId(System.Data.IDbConnection dapper, GameBiz gameBiz, long uid, string categoryId, string? gachaPoolId)
+    {
+        if (string.IsNullOrWhiteSpace(gachaPoolId))
+        {
+            return dapper.QueryFirstOrDefault<string>($"""
+                SELECT SeqId
+                FROM ArknightsGachaRecord
+                WHERE GameBiz = @GameBiz AND Uid = @Uid AND CategoryId = @CategoryId AND SeqId IS NOT NULL AND SeqId <> ''
+                ORDER BY length(SeqId) DESC, SeqId DESC
+                LIMIT 1;
+                """, new { GameBiz = gameBiz, Uid = uid, CategoryId = categoryId });
+        }
+        return dapper.QueryFirstOrDefault<string>($"""
+            SELECT SeqId
+            FROM ArknightsGachaRecord
+            WHERE GameBiz = @GameBiz AND Uid = @Uid AND CategoryId = @CategoryId AND GachaPoolId = @GachaPoolId AND SeqId IS NOT NULL AND SeqId <> ''
+            ORDER BY length(SeqId) DESC, SeqId DESC
+            LIMIT 1;
+            """, new { GameBiz = gameBiz, Uid = uid, CategoryId = categoryId, GachaPoolId = gachaPoolId });
+    }
+
+
+    private static bool IsEndfieldExistingOrOlder(string? seqId, string? stopSeqId)
+    {
+        return !string.IsNullOrWhiteSpace(seqId)
+            && !string.IsNullOrWhiteSpace(stopSeqId)
+            && CompareSeqId(seqId, stopSeqId) <= 0;
+    }
+
+
+    private static int CompareSeqId(string? left, string? right)
+    {
+        string a = left?.Trim() ?? "";
+        string b = right?.Trim() ?? "";
+        if (string.Equals(a, b, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+        bool aDigits = a.All(char.IsDigit);
+        bool bDigits = b.All(char.IsDigit);
+        if (aDigits && bDigits && a.Length != b.Length)
+        {
+            return a.Length.CompareTo(b.Length);
+        }
+        if (aDigits != bDigits)
+        {
+            return aDigits ? 1 : -1;
+        }
+        return string.CompareOrdinal(a, b);
+    }
+
+
+    private static bool TryCreateEndfieldCharacterRecord(EndfieldGachaCredentials credentials, string poolType, EndfieldGachaType gachaType, EndfieldCharacterGachaItem item, out ArknightsGachaRecord record, out string reason)
+    {
+        record = new ArknightsGachaRecord();
+        reason = "";
+        if (string.IsNullOrWhiteSpace(item.CharName))
+        {
+            reason = "missing charName";
+            return false;
+        }
+        if (item.Rarity is not >= 1)
+        {
+            reason = "missing rarity";
+            return false;
+        }
+        if (!TryParseEndfieldTimestamp(item.GachaTs, out long gachaTs))
+        {
+            reason = "missing gachaTs";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(item.SeqId) || !TryCreateEndfieldPosition(item.SeqId, out long position))
+        {
+            reason = "missing seqId";
+            return false;
+        }
+
+        record = new ArknightsGachaRecord
+        {
+            GameBiz = credentials.GameBiz,
+            Uid = credentials.Uid,
+            CategoryId = poolType,
+            CategoryName = gachaType.ToLocalization(),
+            PoolName = EmptyToNull(item.PoolName) ?? gachaType.ToLocalization(),
+            GachaPoolId = EmptyToNull(item.PoolId),
+            ItemId = EmptyToNull(item.CharId),
+            ItemType = EndfieldCharacterItemType,
+            CharName = item.CharName.Trim(),
+            Rarity = item.Rarity.Value,
+            IsNew = item.IsNew,
+            Position = position,
+            GachaTs = gachaTs,
+            SeqId = item.SeqId.Trim(),
+            Lang = EndfieldDefaultLanguage,
+        };
+        return true;
+    }
+
+
+    private static bool TryCreateEndfieldWeaponRecord(EndfieldGachaCredentials credentials, EndfieldWeaponPool pool, EndfieldWeaponGachaItem item, out ArknightsGachaRecord record, out string reason)
+    {
+        record = new ArknightsGachaRecord();
+        reason = "";
+        string? weaponName = EmptyToNull(item.WeaponName);
+        if (string.IsNullOrWhiteSpace(weaponName))
+        {
+            reason = "missing weaponName";
+            return false;
+        }
+        if (item.Rarity is not >= 1)
+        {
+            reason = "missing rarity";
+            return false;
+        }
+        if (!TryParseEndfieldTimestamp(item.GachaTs, out long gachaTs))
+        {
+            reason = "missing gachaTs";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(item.SeqId) || !TryCreateEndfieldPosition(item.SeqId, out long position))
+        {
+            reason = "missing seqId";
+            return false;
+        }
+
+        string poolId = EmptyToNull(item.PoolId) ?? EmptyToNull(pool.PoolId) ?? EndfieldGachaType.Weapon.ToString();
+        string poolName = EmptyToNull(item.PoolName) ?? EmptyToNull(pool.PoolName) ?? new EndfieldGachaType(EndfieldGachaType.Weapon).ToLocalization();
+        record = new ArknightsGachaRecord
+        {
+            GameBiz = credentials.GameBiz,
+            Uid = credentials.Uid,
+            CategoryId = EndfieldGachaType.Weapon.ToString(),
+            CategoryName = new EndfieldGachaType(EndfieldGachaType.Weapon).ToLocalization(),
+            PoolName = poolName,
+            GachaPoolId = poolId,
+            ItemId = EmptyToNull(item.WeaponId),
+            ItemType = EndfieldWeaponItemType,
+            CharName = weaponName,
+            Rarity = item.Rarity.Value,
+            IsNew = item.IsNew,
+            Position = position,
+            GachaTs = gachaTs,
+            SeqId = item.SeqId.Trim(),
+            Lang = EndfieldDefaultLanguage,
+        };
+        return true;
+    }
+
+
+    private static bool TryParseEndfieldTimestamp(string? value, out long unixMilliseconds)
+    {
+        unixMilliseconds = 0;
+        if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long timestamp) || timestamp <= 0)
+        {
+            return false;
+        }
+        unixMilliseconds = timestamp < 10_000_000_000 ? timestamp * 1000 : timestamp;
+        return true;
+    }
+
+
+    private static bool TryCreateEndfieldPosition(string seqId, out long position)
+    {
+        if (long.TryParse(seqId, NumberStyles.Integer, CultureInfo.InvariantCulture, out position) && position >= 0)
+        {
+            return true;
+        }
+        unchecked
+        {
+            position = GetStableItemId(seqId);
+            return true;
         }
     }
 
@@ -303,7 +680,11 @@ internal partial class ArknightsGachaService : GachaLogService
             record.CategoryId = EmptyToNull(record.CategoryId);
             record.CategoryName = EmptyToNull(record.CategoryName);
             record.PoolName = EmptyToNull(record.PoolName);
+            record.GachaPoolId = EmptyToNull(record.GachaPoolId);
+            record.ItemId = EmptyToNull(record.ItemId);
+            record.ItemType = EmptyToNull(record.ItemType);
             record.CharName = record.CharName.Trim();
+            record.SeqId = EmptyToNull(record.SeqId);
             record.Lang = EmptyToNull(record.Lang);
         }
     }
@@ -323,6 +704,7 @@ internal partial class ArknightsGachaService : GachaLogService
               AND Position = @Position
               AND CharName = @CharName
               AND Rarity = @Rarity
+              AND (SeqId IS NULL OR SeqId = '')
               AND GachaTs >= @SecondStartUnixMilliseconds
               AND GachaTs < @SecondEndUnixMilliseconds
             ORDER BY GachaTs;
@@ -368,7 +750,7 @@ internal partial class ArknightsGachaService : GachaLogService
             int updated = dapper.Execute("""
                 UPDATE ArknightsGachaRecord
                 SET GachaTs = @NewGachaTs
-                WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @OldGachaTs AND CharName = @CharName;
+                WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @OldGachaTs AND CharName = @CharName AND (SeqId IS NULL OR SeqId = '');
                 """, new
             {
                 NewGachaTs = record.GachaTs,
@@ -397,7 +779,7 @@ internal partial class ArknightsGachaService : GachaLogService
         }
         dapper.Execute("""
             DELETE FROM ArknightsGachaRecord
-            WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName;
+            WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName AND (SeqId IS NULL OR SeqId = '');
             """, secondsRecord, transaction);
         summary.TimestampUpgradeCount++;
     }
@@ -405,10 +787,23 @@ internal partial class ArknightsGachaService : GachaLogService
 
     private static ArknightsGachaRecord? QueryRecordByUniqueKey(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record)
     {
+        if (!string.IsNullOrWhiteSpace(record.SeqId))
+        {
+            return dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
+                SELECT *
+                FROM ArknightsGachaRecord
+                WHERE GameBiz = @GameBiz
+                  AND Uid = @Uid
+                  AND CategoryId IS @CategoryId
+                  AND GachaPoolId IS @GachaPoolId
+                  AND SeqId = @SeqId
+                LIMIT 1;
+                """, record, transaction);
+        }
         return dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
             SELECT *
             FROM ArknightsGachaRecord
-            WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName
+            WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName AND (SeqId IS NULL OR SeqId = '')
             LIMIT 1;
             """, record, transaction);
     }
@@ -417,8 +812,8 @@ internal partial class ArknightsGachaService : GachaLogService
     private static int InsertRecord(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record)
     {
         return dapper.Execute("""
-            INSERT INTO ArknightsGachaRecord (GameBiz, Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang)
-            VALUES (@GameBiz, @Uid, @CategoryId, @CategoryName, @PoolName, @CharName, @Rarity, @IsNew, @Position, @GachaTs, @Lang);
+            INSERT INTO ArknightsGachaRecord (GameBiz, Uid, CategoryId, CategoryName, PoolName, GachaPoolId, ItemId, ItemType, CharName, Rarity, IsNew, Position, GachaTs, SeqId, Lang)
+            VALUES (@GameBiz, @Uid, @CategoryId, @CategoryName, @PoolName, @GachaPoolId, @ItemId, @ItemType, @CharName, @Rarity, @IsNew, @Position, @GachaTs, @SeqId, @Lang);
             """, record, transaction);
     }
 
@@ -430,8 +825,12 @@ internal partial class ArknightsGachaService : GachaLogService
             SET CategoryId = @CategoryId,
                 CategoryName = @CategoryName,
                 PoolName = @PoolName,
+                GachaPoolId = @GachaPoolId,
+                ItemId = @ItemId,
+                ItemType = @ItemType,
                 Rarity = @Rarity,
                 IsNew = @IsNew,
+                SeqId = @SeqId,
                 Lang = @Lang
             WHERE GameBiz = @OldGameBiz AND Uid = @OldUid AND Position = @OldPosition AND GachaTs = @OldGachaTs AND CharName = @OldCharName;
             """, new
@@ -439,8 +838,12 @@ internal partial class ArknightsGachaService : GachaLogService
             record.CategoryId,
             record.CategoryName,
             record.PoolName,
+            record.GachaPoolId,
+            record.ItemId,
+            record.ItemType,
             record.Rarity,
             record.IsNew,
+            record.SeqId,
             record.Lang,
             OldGameBiz = oldKey.GameBiz,
             OldUid = oldKey.Uid,
@@ -458,11 +861,15 @@ internal partial class ArknightsGachaService : GachaLogService
         merged.CategoryId = MergeCategoryField(merged.CategoryId, record.CategoryId, old, incoming, pools, summary, isCategoryId: true);
         merged.CategoryName = MergeCategoryField(merged.CategoryName, record.CategoryName, old, incoming, pools, summary, isCategoryId: false);
         merged.PoolName = MergeStringField(merged.PoolName, record.PoolName, summary);
+        merged.GachaPoolId = MergeStringField(merged.GachaPoolId, record.GachaPoolId, summary);
+        merged.ItemId = MergeStringField(merged.ItemId, record.ItemId, summary);
+        merged.ItemType = MergeStringField(merged.ItemType, record.ItemType, summary);
         if (merged.Rarity != record.Rarity)
         {
             summary.ConflictCount++;
         }
         merged.IsNew = MergeBoolField(merged.IsNew, record.IsNew, summary);
+        merged.SeqId = MergeStringField(merged.SeqId, record.SeqId, summary);
         merged.Lang = MergeStringField(merged.Lang, record.Lang, summary);
         return merged;
     }
@@ -541,6 +948,10 @@ internal partial class ArknightsGachaService : GachaLogService
             && string.Equals(left.CategoryId, right.CategoryId, StringComparison.Ordinal)
             && string.Equals(left.CategoryName, right.CategoryName, StringComparison.Ordinal)
             && string.Equals(left.PoolName, right.PoolName, StringComparison.Ordinal)
+            && string.Equals(left.GachaPoolId, right.GachaPoolId, StringComparison.Ordinal)
+            && string.Equals(left.ItemId, right.ItemId, StringComparison.Ordinal)
+            && string.Equals(left.ItemType, right.ItemType, StringComparison.Ordinal)
+            && string.Equals(left.SeqId, right.SeqId, StringComparison.Ordinal)
             && string.Equals(left.Lang, right.Lang, StringComparison.Ordinal);
     }
 
@@ -554,11 +965,15 @@ internal partial class ArknightsGachaService : GachaLogService
             CategoryId = record.CategoryId,
             CategoryName = record.CategoryName,
             PoolName = record.PoolName,
+            GachaPoolId = record.GachaPoolId,
+            ItemId = record.ItemId,
+            ItemType = record.ItemType,
             CharName = record.CharName,
             Rarity = record.Rarity,
             IsNew = record.IsNew,
             Position = record.Position,
             GachaTs = record.GachaTs,
+            SeqId = record.SeqId,
             Lang = record.Lang,
         };
     }
@@ -645,7 +1060,7 @@ internal partial class ArknightsGachaService : GachaLogService
                 stats.Pity_5 = GetCurrentPity(currentSixStarPityItems, 6);
                 stats.Average_5 = stats.Count_5 == 0 ? 0 : (double)(stats.Count - stats.Pity_5) / stats.Count_5;
                 stats.Pity_4 = GetCurrentPity(currentFiveStarPityItems, 5);
-                stats.ArknightsFirstTenGuaranteeText = GetFirstTenGuaranteeText(list);
+                stats.ArknightsFirstTenGuaranteeText = ActiveGameBiz.Game is GameBiz.endfield ? null : GetFirstTenGuaranteeText(list);
                 stats.List_5 = CreateRarityListWithPoolSeparators(list, 6, type.Value, limitedPoolTotalCounts);
                 stats.List_4 = CreateRarityListWithPoolSeparators(list, 5, type.Value, limitedPoolTotalCounts);
 
@@ -783,6 +1198,10 @@ internal partial class ArknightsGachaService : GachaLogService
     private static bool ShouldUseConcreteSixStarPityScope(GachaLogItemEx item)
     {
         string? gachaPoolId = item.GachaPoolId;
+        if (item.GachaType is EndfieldGachaType.CharacterSpecial or EndfieldGachaType.CharacterJoint or EndfieldGachaType.Weapon)
+        {
+            return true;
+        }
         if (!string.IsNullOrWhiteSpace(gachaPoolId))
         {
             if (IsOfficialLimitedException(gachaPoolId)
@@ -1060,6 +1479,10 @@ internal partial class ArknightsGachaService : GachaLogService
 
     private static GachaLogItemEx ToGachaLogItemEx(ArknightsGachaRecord record, IReadOnlyCollection<ArknightsGachaPool> pools, IReadOnlyDictionary<(string Name, int RankType), string> icons)
     {
+        if (record.GameBiz.Game is GameBiz.endfield)
+        {
+            return ToEndfieldGachaLogItemEx(record);
+        }
         var match = MatchGachaPool(record, pools);
         int gachaType = GetDisplayGachaType(record, match);
         int rankType = record.Rarity + 1;
@@ -1082,6 +1505,47 @@ internal partial class ArknightsGachaService : GachaLogService
             IsNew = record.IsNew ?? false,
             Icon = icons.GetValueOrDefault((record.CharName, rankType)) ?? "",
         };
+    }
+
+
+    private static GachaLogItemEx ToEndfieldGachaLogItemEx(ArknightsGachaRecord record)
+    {
+        int gachaType = GetEndfieldDisplayGachaType(record);
+        string itemIdSource = string.IsNullOrWhiteSpace(record.ItemId) ? record.CharName : record.ItemId!;
+        return new GachaLogItemEx
+        {
+            Uid = record.Uid,
+            Id = CreateDerivedId(record),
+            Name = record.CharName,
+            Time = GetRecordTime(record.GachaTs),
+            ItemId = GetStableItemId(itemIdSource),
+            ItemType = string.IsNullOrWhiteSpace(record.ItemType) ? EndfieldCharacterItemType : record.ItemType!,
+            RankType = record.Rarity,
+            GachaType = gachaType,
+            Count = 1,
+            Lang = record.Lang ?? EndfieldDefaultLanguage,
+            PoolName = record.PoolName,
+            GachaPoolId = record.GachaPoolId ?? record.CategoryId,
+            Position = record.Position,
+            GachaTs = record.GachaTs,
+            IsNew = record.IsNew ?? false,
+            Icon = "",
+        };
+    }
+
+
+    private static int GetEndfieldDisplayGachaType(ArknightsGachaRecord record)
+    {
+        if (string.Equals(record.CategoryId, EndfieldGachaType.Weapon.ToString(), StringComparison.Ordinal)
+            || string.Equals(record.ItemType, EndfieldWeaponItemType, StringComparison.OrdinalIgnoreCase))
+        {
+            return EndfieldGachaType.Weapon;
+        }
+        if (!string.IsNullOrWhiteSpace(record.CategoryId))
+        {
+            return EndfieldGachaType.FromCharacterPoolType(record.CategoryId).Value;
+        }
+        return EndfieldGachaType.CharacterSpecial;
     }
 
 

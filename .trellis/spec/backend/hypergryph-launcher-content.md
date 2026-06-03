@@ -290,13 +290,15 @@ Displayed response fields:
 
 ## Scenario: Endfield CN Public Official News Feed
 
-> Status as of 2026-05-30: Limited-Go for `endfield_cn` public official-site bulletin/news/event presentation feed only. Runtime launcher card content now prefers the separately verified Hypergryph launcher `batch_proxy` feed. This official-site CMS feed remains presentation evidence only, not a package/install/update contract and not an announcement-window or unread/red-dot contract.
+> Status as of 2026-06-02: Limited-Go for `endfield_cn` public official-site bulletin/news/event presentation feed only. Runtime launcher card content now prefers the separately verified Hypergryph launcher `batch_proxy` feed. This official-site CMS feed remains presentation evidence only, not a package/install/update contract and not an announcement-window, unread/red-dot, or account contract.
 
 ### 1. Scope / Trigger
 
 - Trigger: adding or changing banner/post content for `GameBiz.endfield_cn`.
 - Trigger: adding or changing `HypergryphGameCapabilityKind.OfficialNewsFeed`, `GryphlineOfficialNews.SiteBaseUrl`, or `HypergryphClient.GetEndfieldOfficialNewsAsync(GameBiz.endfield_cn, ...)`.
-- This scenario is separate from `LauncherFeed`, `LauncherVisualAssets`, and from the verified `get_latest` package metadata/install contract. `endfield_cn` has verified launcher identity for package metadata/install, launcher feed, and launcher visual assets, but official-site CMS presentation still does not expand repair, predownload, account, red-dot, or launcher visual-assets support.
+- This scenario is separate from `LauncherFeed`, `LauncherVisualAssets`, the verified `get_latest` package metadata/install contract, and the separate Endfield game-internal announcement-window contract. `endfield_cn` has verified launcher identity for package metadata/install, launcher feed, and launcher visual assets, but official-site CMS presentation still does not expand repair, predownload, account, red-dot, launcher visual-assets, or game-internal announcement-window support.
+- `https://endfield.hypergryph.com/zh-cn/news` is an official website/news page and may be used only as public presentation/news content, not as the game-internal announcement window behind the megaphone button.
+- `https://ef-webview.hypergryph.com/gameBulletin` and related public Endfield bulletin candidates returned 404 or no public announcement-window home during 2026-06-02 checks. Do not use that route.
 
 ### 2. Contract
 
@@ -331,6 +333,7 @@ Displayed response fields match the Endfield Global CMS contract: `cid`, `tab`, 
 | HTTP failure, non-zero `code`, invalid JSON, or missing `data.list` | Core client throws; feature service catches, logs non-sensitive `GameBiz`, returns `null`. |
 | Article has no `cid`, no `title`, or generated detail URL is not public `http/https` | Drop that article. |
 | Article has non-HTTP(S) `cover` | Drop it from banners but keep it as a post if the title/detail URL are valid. |
+| `AnnouncementWindow` behavior is inferred from this public CMS feed | No-Go; announcement-window support must come only from the separate game-internal WebView contract, not from `web-news.hypergryph.com` or official website pages. |
 | `AnnouncementRedDot`, `Repair`, or `Predownload` checks run for `endfield_cn` | Keep them disabled unless a separate verified contract exists. |
 
 ### 4. Good/Base/Bad Cases
@@ -338,18 +341,95 @@ Displayed response fields match the Endfield Global CMS contract: `cid`, `tab`, 
 - Good: `endfield_cn` with `LauncherFeed=true` displays public Hypergryph launcher feed banners/posts without HoYoPlay content calls.
 - Good: direct official-news client calls can still parse public CN CMS news/events/notices for evidence and future fallback decisions.
 - Good: `endfield_cn` keeps package metadata/install enabled only through the separate `get_latest` package contract while launcher feed remains presentation-only.
-- Good: detail links use `https://endfield.hypergryph.com/zh-cn/news/{cid}`.
+- Good: detail links use `https://endfield.hypergryph.com/zh-cn/news/{cid}` for public website/news navigation only.
+- Good: `endfield_cn` and `endfield_bilibili` may show the megaphone announcement-window entry only through the separate game-internal `gate_bulletin` contract; this public CMS feed must not be used as that entry.
 - Bad: enabling additional package/repair/predownload behavior for `endfield_cn` from this CMS contract or from the separate launcher-feed contract.
-- Bad: using `web-news.hypergryph.com` as package/install/update, repair, predownload, announcement-window, or red-dot evidence.
+- Bad: wiring `https://endfield.hypergryph.com/zh-cn/news`, `web-news.hypergryph.com`, or launcher-feed item links to the game-internal announcement window.
 - Bad: falling back from CN Endfield official news to `web-news.gryphline.com` or generating `https://endfield.gryphline.com/...` links for CN articles.
 
 ### 5. Tests Required
 
 - `HypergryphGameRegistry.HasCapability(GameBiz.endfield_cn, OfficialNewsFeed)`, `LauncherFeed`, and `LauncherVisualAssets` are true, while repair, predownload, and red-dot remain false.
+- Official-site CMS tests must not require or justify `AnnouncementWindow`; Endfield announcement-window capability is governed by the separate `gate_bulletin` contract.
 - `HypergryphClient.GetEndfieldOfficialNewsAsync(GameBiz.endfield_cn, ...)` requests `web-news.hypergryph.com/api/bulletin` with `lang=zh-cn`, `code=endfield_web`, and repeated `tabs[]` parameters.
 - Returned CN official news has `SiteBaseUrl == "https://endfield.hypergryph.com"`.
 - `HypergryphLauncherContentService.GetLauncherContentAsync(GameBiz.endfield_cn)` uses the verified Hypergryph launcher feed when `LauncherFeed=true`; official CMS conversion must not imply additional package support.
 - CN Endfield official-news failures return `null` content rather than falling back to Gryphline/global CMS.
+
+## Scenario: Endfield CN/B Game-Internal Announcement Window
+
+> Status as of 2026-06-02: Limited-Go for `endfield_cn` and `endfield_bilibili` game-internal announcement-window entry. Evidence comes from captured Endfield game WebView traffic, not from the public official website news center or launcher feed.
+
+### 1. Scope / Trigger
+
+- Trigger: enabling or changing `HypergryphGameCapabilityKind.AnnouncementWindow` for `GameBiz.endfield_cn` or `GameBiz.endfield_bilibili`.
+- Trigger: changing `ArknightsAnnouncementWindow` Endfield URL construction, WebView allow-list, or credential capture behavior.
+- `endfield_global` remains disabled until a separate Gryphline/global game-internal announcement contract and token flow are verified.
+- This contract is separate from Endfield gacha record persistence. It may reuse the existing short-lived Endfield credential parsing/exchange helpers only to obtain a transient U8 token for the current announcement WebView load.
+- The megaphone flow must not open the standalone gacha credential window for Endfield. It should use a hidden credential WebView inside `ArknightsAnnouncementWindow` to silently reuse the current Hypergryph account-center WebView2 session when available; if no usable login state appears quickly, reveal the same credential WebView inside the announcement window for interactive login instead of opening a second window.
+
+### 2. Contract
+
+Captured game WebView entry from `zmd.har` on 2026-06-02:
+
+```text
+GET https://ef-webview.hypergryph.com/page/gate_bulletin
+    ?platform=Windows
+    &u8_token=<redacted>
+    &channel=1
+    &lang=zh-cn
+    &subChannel=1
+```
+
+Observed WebView backend routes:
+
+```text
+GET https://game-hub.hypergryph.com/bulletin/v2/aggregate
+    ?lang=zh-cn
+    &platform=Windows
+    &channel=1
+    &subChannel=1
+    &type=1
+    &code=<redacted>
+    &hideDetail=1
+
+GET https://game-hub.hypergryph.com/bulletin/detail/{id}
+    ?lang=zh-cn
+    &code=<redacted>
+```
+
+Channel mapping:
+
+| GameBiz | `channel` | `subChannel` |
+| --- | --- | --- |
+| `endfield_cn` | `1` | `1` |
+| `endfield_bilibili` | `2` | `2` |
+
+### 3. Security / Validation Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `GameBiz` is `endfield_cn` or `endfield_bilibili` | Show the Hypergryph megaphone announcement entry and construct `gate_bulletin` only after capturing Endfield credentials. |
+| `GameBiz` is `endfield_global` | Keep `AnnouncementWindow=false`; do not use Hypergryph CN/B U8 flow or `ef-webview` for global. |
+| Hidden credential WebView sees `binding_list?token=...&appCode=endfield` | Capture the OAuth token in memory, exchange it for U8 credentials, then continue to `gate_bulletin`. |
+| Hidden credential WebView sees an Endfield login-token message | Exchange login token to OAuth token, then exchange OAuth token for U8 credentials. |
+| Hidden credential WebView has no usable account-center login state within the short silent timeout | Reveal the same credential WebView inside `ArknightsAnnouncementWindow` for account-center login; do not open `ArknightsGachaCredentialWindow`. |
+| Interactive same-window credential capture times out or fails | Close/fail the announcement window visibly; do not navigate to a partial `gate_bulletin` URL and do not persist any token. |
+| U8 token, loginToken, OAuth token, Cookie, `code`, or full sensitive URL is available | Keep it in memory for the current navigation only; do not persist, export, or log it. |
+| Endfield WebView navigates internally | Allow only `https://ef-webview.hypergryph.com/page/gate_bulletin`, `https://ef-webview.hypergryph.com/analytics/collect`, and `https://game-hub.hypergryph.com/bulletin/...`. |
+| Endfield WebView attempts public external navigation | Open externally only after the shared public-content navigation filter accepts the URL. |
+| Public website/news URL such as `https://endfield.hypergryph.com/zh-cn/news` is reachable | Do not use it as the game-internal announcement-window home. |
+| Candidate route `https://ef-webview.hypergryph.com/gameBulletin` is proposed | No-Go; this route returned 404 / no valid public Endfield announcement-window home in 2026-06-02 checks. |
+
+### 4. Tests Required
+
+- `HypergryphGameRegistry.HasCapability(GameBiz.endfield_cn, AnnouncementWindow)` and `endfield_bilibili` are true; `endfield_global` remains false.
+- `ArknightsAnnouncementWindow` maps Arknights CN/B to `https://ak-webview.hypergryph.com/gameBulletin?target=Windows` and Endfield CN/B to `https://ef-webview.hypergryph.com/page/gate_bulletin`.
+- Endfield gate URL includes `platform=Windows`, transient `u8_token`, verified `channel`, fixed `lang=zh-cn`, and verified `subChannel`.
+- Endfield U8 token capture uses the hidden `credentialWebView` inside `ArknightsAnnouncementWindow`, not `new ArknightsGachaCredentialWindow(...)`, so the megaphone entry stays a single announcement-window flow. Tests should assert the silent timeout path reveals that same WebView rather than launching a second window.
+- Endfield U8 token capture reuses the existing `ArknightsGachaCredentialWindow` static account-center URL, login-token script, record-token parser, and `binding_list` OAuth-token parser instead of duplicating token URL rules.
+- WebView internal allow-list contains the verified `ef-webview` gate path and `game-hub.hypergryph.com/bulletin/` routes, but does not treat `endfield.hypergryph.com` website pages as internal announcement navigation.
+- Contract tests forbid `EndfieldNewsCenterUri` and `ef-webview.hypergryph.com/gameBulletin` as announcement-window implementation details.
 
 ## Scenario: Arknights Global Public Official News Feed
 
@@ -536,7 +616,7 @@ Required contract before an embedded implementation may proceed:
 - Good: the WebView script only bridges close/public external-open behavior and explicitly does not service player token/info.
 - Good: WebView navigation, new-window requests, and `HGSDK.postMessage({ type: "openUrl" })` all route through the same public-content navigation filter used by launcher feed links before calling `Launcher.LaunchUriAsync`.
 - Good: `GameFeatureConfig.arknights_cn.InGameNoticesWindow` remains `false`.
-- Good: `arknights_global` and Endfield entries keep `AnnouncementWindow=false` until their own official announcement-window contract is proven.
+- Good: `arknights_global` and `endfield_global` keep `AnnouncementWindow=false`; `endfield_cn` and `endfield_bilibili` use only their own captured game-internal `gate_bulletin` route and must not substitute the public official news page for the Arknights `ak-webview` route.
 - Base: single article pages under `https://ak.hypergryph.com/news/{id}` can be public and readable, but they are still item links rather than a window home contract.
 - Bad: using the first announcement `jump_url` as the independent window URL.
 - Bad: hard-coding `https://ak.hypergryph.com/news` as an announcement center.
@@ -548,7 +628,7 @@ When this gate is re-evaluated or code is added, assert:
 
 - Research report records the exact public request payloads and response fields that prove the home / center URL.
 - `arknights_cn` does not call `GameNoticeService.GetGameNoticeUrl`, `GameNoticeClient.GetGameNoticeUrl`, or `GameNoticeClient.IsNoticeAlertAsync`.
-- `HypergryphGameRegistry.HasCapability(GameBiz.arknights_cn, HypergryphGameCapabilityKind.AnnouncementWindow)` and `HypergryphGameRegistry.HasCapability(GameBiz.arknights_bilibili, HypergryphGameCapabilityKind.AnnouncementWindow)` are true, while global Arknights and Endfield values return false.
+- `HypergryphGameRegistry.HasCapability(GameBiz.arknights_cn, HypergryphGameCapabilityKind.AnnouncementWindow)`, `arknights_bilibili`, `endfield_cn`, and `endfield_bilibili` are true; `arknights_global` and `endfield_global` remain false.
 - `GameFeatureConfig.InGameNoticesWindow` is not used to express Arknights announcement-window support.
 - `GameLauncherSettingDialog` shows the generic announcement visibility toggle when either HoYoPlay `InGameNoticesWindow` or Hypergryph `AnnouncementWindow` is supported, but the red-dot disable toggle stays HoYoPlay-only until `AnnouncementRedDot` is separately verified.
 - Banner-only feed does not show a window entry.

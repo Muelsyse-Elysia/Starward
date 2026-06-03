@@ -10,7 +10,8 @@
              mc:Ignorable="d">
 
     <Grid Loaded="Grid_Loaded">
-        <Border Padding="20"
+        <Border x:Name="LoadingOverlay"
+                Padding="20"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Background="#60000000"
@@ -22,9 +23,17 @@
                           Foreground="{ThemeResource AccentFillColorDefaultBrush}"
                           IsIndeterminate="True" />
         </Border>
+        <WebView2 x:Name="credentialWebView"
+                  Width="1"
+                  Height="1"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Top"
+                  IsHitTestVisible="False"
+                  Opacity="0" />
         <WebView2 Name="webview"
                   DefaultBackgroundColor="Transparent"
-                  Visibility="Collapsed">
+                  IsHitTestVisible="False"
+                  Opacity="0">
             <WebView2.Resources>
                 <SolidColorBrush x:Key="BrushForThemeBackgroundColor" Color="Transparent" />
             </WebView2.Resources>

@@ -4,6 +4,7 @@ using Starward.Core.Gacha.Genshin;
 using Starward.Core.Gacha.Arknights;
 using Starward.Core.Gacha.StarRail;
 using Starward.Core.Gacha.ZZZ;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Starward.Core.Gacha;
@@ -19,6 +20,18 @@ namespace Starward.Core.Gacha;
 [JsonSerializable(typeof(List<ArknightsGachaCategory>))]
 [JsonSerializable(typeof(ArknightsGachaHistoryResult))]
 [JsonSerializable(typeof(ArknightsRoleInfo))]
+[JsonSerializable(typeof(EndfieldConfirmServerRequest))]
+[JsonSerializable(typeof(EndfieldQueryRoleListRequest))]
+[JsonSerializable(typeof(EndfieldOAuthGrantRequest))]
+[JsonSerializable(typeof(EndfieldOAuthGrantData))]
+[JsonSerializable(typeof(EndfieldBindingListData))]
+[JsonSerializable(typeof(EndfieldU8TokenByUidRequest))]
+[JsonSerializable(typeof(EndfieldU8TokenData))]
+[JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(EndfieldRoleInfo))]
+[JsonSerializable(typeof(EndfieldGachaResult<EndfieldCharacterGachaItem>))]
+[JsonSerializable(typeof(EndfieldGachaResult<EndfieldWeaponGachaItem>))]
+[JsonSerializable(typeof(List<EndfieldWeaponPool>))]
 [JsonSerializable(typeof(Dictionary<string, ArknightsCharacterInfo>))]
 [JsonSerializable(typeof(ArknightsGachaTable))]
 [JsonSerializable(typeof(List<ArknightsGachaPool>))]

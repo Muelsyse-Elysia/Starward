@@ -28,6 +28,21 @@ public class ArknightsGachaRecord
     public string? PoolName { get; set; }
 
 
+    [JsonPropertyName("gachaPoolId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GachaPoolId { get; set; }
+
+
+    [JsonPropertyName("itemId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ItemId { get; set; }
+
+
+    [JsonPropertyName("itemType")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ItemType { get; set; }
+
+
     [JsonPropertyName("charName")]
     public string CharName { get; set; } = "";
 
@@ -49,6 +64,11 @@ public class ArknightsGachaRecord
     [JsonPropertyName("gachaTs")]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public long GachaTs { get; set; }
+
+
+    [JsonPropertyName("seqId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SeqId { get; set; }
 
 
     [JsonPropertyName("lang")]

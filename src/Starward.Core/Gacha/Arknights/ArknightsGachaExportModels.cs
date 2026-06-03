@@ -71,7 +71,7 @@ public class ArknightsGachaDerivedExportRecord : ArknightsGachaRecord
 
 
     [JsonPropertyName("gacha_pool_id")]
-    public string? GachaPoolId { get; set; }
+    public new string? GachaPoolId { get; set; }
 
 
     [JsonPropertyName("rank_type")]

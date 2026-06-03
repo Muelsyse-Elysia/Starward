@@ -10,7 +10,7 @@ Use this spec before changing Arknights gacha credential capture, sync, database
 
 - Trigger: code touches `src/Starward.Core/Gacha/Arknights`, `src/Starward/Features/Gacha/ArknightsGachaService.cs`, `ArknightsGachaCredentialWindow`, gacha database tables, or Arknights gacha UI commands.
 - Trigger: code proposes replacing or bypassing the Hypergryph Account Center WebView flow.
-- Trigger: code changes Arknights category, pagination, token, UID, import/export, pool metadata, derived gacha type, or statistics semantics.
+- Trigger: code changes Arknights or Endfield category, pagination, token, UID, import/export, pool metadata, derived gacha type, source identity, or statistics semantics.
 - This is a cross-layer contract: WebView2 request capture -> transient credentials -> Core API client -> service sync/import/export -> SQLite -> UI stats/export.
 
 ### 2. Signatures
@@ -135,7 +135,7 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 ### 3. Contracts
 
 - Only `GameBiz.arknights_cn` has verified Account Center online gacha sync. Other Hypergryph `GameBiz` values must not call `/user/api/inquiry/gacha/*` unless a current official endpoint contract is documented.
-- `GameBiz.arknights_global`, `GameBiz.arknights_bilibili`, `GameBiz.endfield_cn`, `GameBiz.endfield_global`, and `GameBiz.endfield_bilibili` may expose the gacha page for local JSON import/export/statistics only. Their online sync commands stay hidden or return a controlled unsupported message.
+- `GameBiz.endfield_cn` and `GameBiz.endfield_bilibili` use the separate Endfield U8/WebView gacha contract below. `GameBiz.arknights_global`, `GameBiz.arknights_bilibili`, and `GameBiz.endfield_global` may expose the gacha page for local JSON import/export/statistics only. Their online sync commands stay hidden or return a controlled unsupported message.
 - `GameBiz` is part of the source-record identity. Reads, writes, deletes, imports, exports, UID lists, duplicate merge, and timestamp repair must filter or key by `GameBiz` as well as `Uid`.
 - `ArknightsGachaRecord.GameBiz` is persisted in SQLite but ignored in official JSON export. Official JSON identity still follows the external format; Starward chooses the target `GameBiz` from the active page/import context.
 - `Uid` may be persisted as `arknights_gacha_uid`; `AccountToken`, `RoleToken`, `Cookie`, WebView cookies, and raw request headers are transient sync inputs only.
@@ -144,7 +144,7 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 - `x-account-token` and `x-role-token` are required headers for API calls; `Cookie` is optional but may be needed to mirror the official WebView session.
 - Generic `GetGachaLogAsync(string gachaUrl, ...)` and HoYo game-local WebCache extraction stay unsupported for Arknights unless a verified official local source is documented.
 - `ArknightsGachaRecord` is the sole persisted source of truth for Arknights gacha records. It stores only official history fields and request context.
-- Do not persist these derived or non-official fields in `ArknightsGachaRecord`: `Id`, `GachaType`, `GachaPoolId`, `RankType`, `Time`, `ItemId`, `ItemType`, `Count`.
+- For Arknights Account Center records, do not persist these derived or non-official fields in `ArknightsGachaRecord`: `Id`, `GachaType`, `GachaPoolId`, `RankType`, `Time`, `ItemId`, `ItemType`, `SeqId`, `Count`. Endfield records may use `GachaPoolId`, `ItemId`, `ItemType`, and `SeqId` only under the Endfield contract below.
 - `CategoryId` stores the raw official category `id` / history request `category` value. `CategoryName` stores the raw official category `name`. There is no separate category table.
 - Read order for source records is `ORDER BY GachaTs ASC, Position ASC, CharName ASC`.
 - Repeated sync/import uses merge/upsert by `GameBiz + Uid + Position + GachaTs + CharName`: fill old empty optional fields from new non-empty values; never overwrite old non-empty optional fields with empty values; keep old values on conflicts and report/log conflicts.
@@ -179,7 +179,7 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 ### 5. Good/Base/Bad Cases
 
 - Good: default Arknights `更新记录` opens the Account Center WebView, captures headers from official gacha requests, syncs using transient credentials, and persists only UID plus `ArknightsGachaRecord` rows.
-- Good: non-CN Arknights and Endfield gacha pages reuse `ArknightsGachaRecord` import/export/statistics with `GameBiz` isolation, while online sync stays disabled until official endpoint evidence exists.
+- Good: non-CN Arknights and `endfield_global` gacha pages reuse `ArknightsGachaRecord` import/export/statistics with `GameBiz` isolation, while online sync stays disabled until official endpoint evidence exists.
 - Good: `CategoryId = category.id` and `CategoryName = category.name` are copied onto each record during sync; no `ArknightsGachaCategory` write occurs.
 - Good: repeated sync pages all categories using `pos` and `gachaTs`, treats `pos=0` as valid, and lets SQLite upsert deduplicate repeated rows.
 - Good: query projects `RankType`, `Time`, display `GachaType`, exact-match `GachaPoolId`, stable display `Id`, and avatar `Icon` without persisting those values back to `ArknightsGachaRecord`.
@@ -199,7 +199,7 @@ DROP TABLE IF EXISTS ArknightsGachaCategory;
 - Pagination tests: all pages fetched for a category, `pos=0` accepted, non-advancing cursor stops without infinite loop, and duplicate existing rows do not stop sync early.
 - Database review: migration creates `ArknightsGachaRecord` with `GameBiz`, preserves existing rows as `arknights_cn`, allows the same `Uid + Position + GachaTs + CharName` under different `GameBiz` values, creates `ArknightsGachaPool`, drops only `ArknightsGachaItem`/`ArknightsGachaCategory`, and preserves `ArknightsGachaInfo`.
 - Query/statistics manual check: empty/partial/full datasets, standard/limited/kernel/special display sections, unknown records visible/exportable, limited pool separator rows, and pity/average unaffected by separators or unknown records.
-- Capability gate check: `arknights_cn` can open Account Center sync; all other Hypergryph gacha pages keep online sync hidden/blocked and still allow JSON import/export/statistics.
+- Capability gate check: `arknights_cn` can open Account Center sync; `endfield_cn` and `endfield_bilibili` can open Endfield sync; all other Hypergryph gacha pages keep online sync hidden/blocked and still allow JSON import/export/statistics.
 - Import checks: strict official JSON, derived JSON where official fields are still present, Xiaoheihe `info+data`, bare timestamp root, and `info+root timestamp`; missing required fields skip with reason; missing UID requires user confirmation only when otherwise importable records exist.
 - Export checks: official JSON has no derived fields; derived JSON adds `gacha_type`, `gacha_type_name`, `gacha_pool_id`, `rank_type`, and `time`; Excel mirrors the selected mode.
 - Build validation: run `dotnet build src/Starward/Starward.csproj -p:Platform=x64`; live sync still needs manual real-account validation.
@@ -273,6 +273,208 @@ var record = new ArknightsGachaRecord
     GachaTs = history.GachaTs,
     Lang = "zh-cn",
 };
+```
+
+## Scenario: Endfield U8/WebView Gacha Sync
+
+### 1. Scope / Trigger
+
+- Trigger: code changes `EndfieldGachaCredentials`, `EndfieldGachaType`, Endfield API DTOs, `ArknightsGachaClient` Endfield methods, `ArknightsGachaService.GetEndfieldGachaLogAsync(...)`, Endfield WebView capture, or `ArknightsGachaRecord` Endfield columns.
+- Trigger: code changes online sync capability gates for `GameBiz.endfield_cn`, `GameBiz.endfield_bilibili`, or `GameBiz.endfield_global`.
+- This scenario is a cross-layer contract: Hypergryph account WebView/login token or manual U8 token -> transient Endfield credentials -> U8/WebView record API -> normalized `ArknightsGachaRecord` rows -> shared Hypergryph gacha UI/statistics/export.
+
+### 2. Signatures
+
+Current Endfield credential/API boundary:
+
+```csharp
+public class EndfieldGachaCredentials
+{
+    public GameBiz GameBiz { get; set; } = GameBiz.endfield_cn;
+    public long Uid { get; set; }
+    public string U8Token { get; set; } = "";
+    public string ServerId { get; set; } = "1";
+}
+
+public static bool SupportsEndfieldGachaSync(GameBiz gameBiz);
+public static bool SupportsOnlineSync(GameBiz gameBiz);
+
+public Task<EndfieldGachaCredentials> GetEndfieldGachaCredentialsFromLoginTokenAsync(
+    GameBiz gameBiz,
+    string loginToken,
+    long? preferredUid = null,
+    CancellationToken cancellationToken = default);
+
+public Task<EndfieldGachaCredentials> GetEndfieldGachaCredentialsFromOAuthTokenAsync(
+    GameBiz gameBiz,
+    string oauthToken,
+    long? preferredUid = null,
+    CancellationToken cancellationToken = default);
+
+public Task ConfirmEndfieldServerAsync(
+    EndfieldGachaCredentials credentials,
+    CancellationToken cancellationToken = default);
+
+public Task<EndfieldRoleInfo> GetEndfieldRoleInfoAsync(
+    EndfieldGachaCredentials credentials,
+    CancellationToken cancellationToken = default);
+
+public Task<EndfieldGachaResult<EndfieldCharacterGachaItem>> GetEndfieldCharacterGachaHistoryAsync(
+    EndfieldGachaCredentials credentials,
+    string poolType,
+    string? seqId = null,
+    string? lang = null,
+    CancellationToken cancellationToken = default);
+
+public Task<List<EndfieldWeaponPool>> GetEndfieldWeaponPoolsAsync(
+    EndfieldGachaCredentials credentials,
+    string? lang = null,
+    CancellationToken cancellationToken = default);
+
+public Task<EndfieldGachaResult<EndfieldWeaponGachaItem>> GetEndfieldWeaponGachaHistoryAsync(
+    EndfieldGachaCredentials credentials,
+    string poolId,
+    string? seqId = null,
+    string? lang = null,
+    CancellationToken cancellationToken = default);
+
+public Task<long> GetEndfieldGachaLogAsync(
+    EndfieldGachaCredentials credentials,
+    bool all,
+    IProgress<string>? progress = null,
+    CancellationToken cancellationToken = default);
+```
+
+Current external endpoints for `endfield_cn` / `endfield_bilibili`:
+
+```text
+POST https://as.hypergryph.com/user/oauth2/v2/grant
+GET  https://binding-api-account-prod.hypergryph.com/account/binding/v1/binding_list?token={oauthToken}&appCode=endfield
+POST https://binding-api-account-prod.hypergryph.com/account/binding/v1/u8_token_by_uid
+POST https://u8.hypergryph.com/game/role/v1/confirm_server
+POST https://u8.hypergryph.com/game/role/v1/query_role_list
+GET  https://ef-webview.hypergryph.com/api/record/char?lang=zh-cn&token={u8Token}&server_id=1&pool_type={poolType}&seq_id={seqId?}
+GET  https://ef-webview.hypergryph.com/api/record/weapon/pool?lang=zh-cn&token={u8Token}&server_id=1
+GET  https://ef-webview.hypergryph.com/api/record/weapon?lang=zh-cn&token={u8Token}&server_id=1&pool_id={poolId}&seq_id={seqId?}
+```
+
+Endfield source columns in `ArknightsGachaRecord`:
+
+```text
+GachaPoolId TEXT NULL
+ItemId      TEXT NULL
+ItemType    TEXT NULL
+SeqId       TEXT NULL
+
+UNIQUE INDEX UX_ArknightsGachaRecord_GameBiz_Uid_Category_Pool_SeqId
+ON ArknightsGachaRecord(GameBiz, Uid, COALESCE(CategoryId, ''), COALESCE(GachaPoolId, ''), SeqId)
+WHERE SeqId IS NOT NULL AND SeqId <> ''
+```
+
+### 3. Contracts
+
+- Only `GameBiz.endfield_cn` and `GameBiz.endfield_bilibili` have verified Endfield online gacha sync. `GameBiz.endfield_global` must not enter login-token capture, U8 token exchange, U8 role APIs, or `ef-webview` record APIs.
+- Endfield online sync uses Hypergryph provider host `hypergryph` only. Do not add a Gryphline/global provider branch without a separate verified official gacha-record contract.
+- `server_id` is fixed to `"1"` for current CN/Bilibili Endfield gacha sync. Manual input may show the value, but it must not allow an alternate online provider path.
+- `U8Token`, OAuth token, login token, WebView cookies, and raw record URLs are transient sync inputs only. Persist only UID and normalized records.
+- Endfield WebView credential capture may continue from the Hypergryph account-center `binding_list?token=...&appCode=endfield` request: capture the OAuth token in memory, call `GetEndfieldGachaCredentialsFromOAuthTokenAsync(...)`, then complete with short-lived U8 credentials. Do not wait exclusively for an `ef-webview` record URL after the personal center is opened.
+- While an Endfield OAuth/U8 exchange is already in progress, ignore later Endfield WebView resource requests from the same temporary credential window so duplicate request events cannot complete the capture twice.
+- Endfield HTTP failure exceptions must not include raw response bodies or full URLs because either may contain or echo token values into logs.
+- `ArknightsGachaRecord` remains the shared source table. For Endfield, `SeqId` is the official source identity; `GachaPoolId`, `ItemId`, and `ItemType` are source/display fields, not derived Arknights fields.
+- Endfield source identity is `GameBiz + Uid + CategoryId + GachaPoolId + SeqId`. The SQLite unique index must use `COALESCE` for nullable category/pool fields so `NULL` does not allow duplicate source rows.
+- Endfield records with `SeqId` use the Endfield key path. Legacy Arknights records with `SeqId` null keep the old `GameBiz + Uid + Position + GachaTs + CharName` key path.
+- Character records store `CategoryId = pool_type`, `CategoryName = EndfieldGachaType.ToLocalization()`, `GachaPoolId = poolId`, `ItemId = charId`, `ItemType = "干员"`, `CharName = charName`, `Rarity = rarity`, `GachaTs = Unix milliseconds`, `SeqId = seqId`, and `Lang = "zh-cn"`.
+- Weapon records store `CategoryId = EndfieldGachaType.Weapon.ToString()`, `CategoryName = "武器寻访"`, `GachaPoolId = poolId`, `ItemId = weaponId`, `ItemType = "武器"`, `CharName = weaponName`, `Rarity = rarity`, `GachaTs = Unix milliseconds`, `SeqId = seqId`, and `Lang = "zh-cn"`.
+- Incremental sync stops per character `pool_type` or weapon `poolId` when the API returns a `SeqId` less than or equal to the latest stored `SeqId` for that same source bucket. `all: true` disables this stop condition.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| Endfield sync requested for any `GameBiz` except `endfield_cn` / `endfield_bilibili` | Throw `NotSupportedException` before token exchange, U8 HTTP, WebView URL capture, or record API calls |
+| `Uid <= 0` after role validation and credential capture | Reject before writing records |
+| Missing U8 token | Reject before HTTP |
+| Account-center `binding_list` request lacks `appCode=endfield` or `token` | Ignore it and keep waiting; do not log the URL |
+| Login token exchange returns empty OAuth token, binding UID, or U8 token | Throw a controlled error; do not write records |
+| OAuth token exchange returns empty binding UID or U8 token | Throw a controlled error; do not write records |
+| Role info returns a UID different from the selected/captured UID | Fail sync and do not write records |
+| Role info validation fails without UID mismatch | Log warning with UID only and continue to history API validation |
+| HTTP non-success from Endfield APIs | Throw with API name and status code only; do not log raw response body, full URL, U8 token, OAuth token, or login token |
+| Endfield API error object (`code`/`status` non-success) | Throw/surface controlled failure; do not log token values |
+| Character item missing `charName`, `rarity`, `gachaTs`, or `seqId` | Skip and log UID, pool type, seqId, and reason only |
+| Weapon item missing `weaponName`, `rarity`, `gachaTs`, or `seqId` | Skip and log UID, pool id, seqId, and reason only |
+| `gachaTs` is seconds | Convert to Unix milliseconds before storage |
+| `seqId` is non-numeric | Store raw `SeqId`; use a stable numeric hash only for legacy `Position` projection |
+| Page returns no items or `hasMore`/`has_more` false | Stop that page loop |
+| Cursor does not advance | Log UID plus pool bucket and stop that page loop |
+| Token/cookie/raw URL appears in logs, database, config, export, or screenshots | Security bug; remove before release |
+
+### 5. Good/Base/Bad Cases
+
+- Good: `endfield_cn` and `endfield_bilibili` show online sync controls, capture either a login token or the account-center `binding_list` OAuth token from `user.hypergryph.com`, exchange it for a transient U8 token, fetch character and weapon history, and persist only UID plus normalized records.
+- Good: `endfield_global` can still use local import/export/statistics paths but rejects online sync before provider URL selection or HTTP.
+- Good: repeated Endfield sync fetches newer pages until stored `SeqId` is reached, then deduplicates through the service key path and SQLite `SeqId` unique index.
+- Good: Endfield character rows with missing `GachaPoolId` still deduplicate because the unique index normalizes nullable category/pool values with `COALESCE`.
+- Base: Arknights CN Account Center sync continues to use `x-account-token` / `x-role-token` and old `Position + GachaTs + CharName` identity for rows with null `SeqId`.
+- Bad: adding `GameBiz.endfield_global => "gryphline"` in the Endfield gacha provider switch without a documented Global gacha endpoint.
+- Bad: logging `HttpRequestException` messages built from raw Endfield response bodies when the response may echo token-bearing URLs.
+- Bad: using `Uid` alone, or `SeqId` alone, to query/update/delete records across Hypergryph gacha pages.
+
+### 6. Tests Required
+
+- Contract tests assert `SupportsEndfieldGachaSync(endfield_cn/endfield_bilibili) == true`, all other Hypergryph games false, and `SupportsOnlineSync` is true only for `arknights_cn`, `endfield_cn`, and `endfield_bilibili`.
+- Direct service-call tests assert `GetEndfieldGachaLogAsync(GameBiz.endfield_global, ...)` throws `NotSupportedException` before HTTP.
+- Source/contract tests assert the Endfield provider switch maps only `endfield_cn` and `endfield_bilibili` to `hypergryph`.
+- WebView/source tests assert `GetInitialUrl` maps only CN/Bilibili Endfield to `https://user.hypergryph.com/bindCharacters?game=endfield` and does not include `endfield_global`.
+- WebView/source tests assert `TryGetEndfieldOAuthToken` rejects unsupported `GameBiz`, matches only `binding-api-account-prod.hypergryph.com/account/binding/v1/binding_list`, requires `appCode=endfield`, extracts only a non-empty `token`, and does not log the token-bearing URL.
+- WebView/source tests assert `CoreWebView2_WebResourceRequested` calls the OAuth-token exchange path and ignores later Endfield resource requests while `isEndfieldCredentialCapturing` is true.
+- Persistence tests/assertions cover nullable columns, the `COALESCE(CategoryId, '')` / `COALESCE(GachaPoolId, '')` unique index, insert/update/merge/equality fields, and legacy null-`SeqId` key behavior.
+- Token-safety review searches for `U8Token`, `oauthToken`, `loginToken`, `AccountToken`, `RoleToken`, `Cookie`, and `token=`; assert new Endfield paths do not persist tokens and do not log raw token values, raw response bodies, or full token-bearing URLs.
+- Build validation: run `dotnet run --project src/Starward.ContractTests/Starward.ContractTests.csproj`, a quick `dotnet build src/Starward/Starward.csproj -p:Platform=x64 --no-restore`, and `git diff --check`. Live Endfield sync still requires manual real-account validation.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```csharp
+private static string GetEndfieldProvider(GameBiz gameBiz)
+{
+    return gameBiz.Value switch
+    {
+        GameBiz.endfield_cn => "hypergryph",
+        GameBiz.endfield_global => "gryphline",
+        _ => throw new NotSupportedException(),
+    };
+}
+```
+
+#### Correct
+
+```csharp
+private static string GetEndfieldProvider(GameBiz gameBiz)
+{
+    return gameBiz.Value switch
+    {
+        GameBiz.endfield_cn or GameBiz.endfield_bilibili => "hypergryph",
+        _ => throw new NotSupportedException($"Endfield gacha sync is not verified for {gameBiz}."),
+    };
+}
+```
+
+#### Wrong
+
+```csharp
+string message = await response.Content.ReadAsStringAsync(cancellationToken);
+throw new HttpRequestException(message, null, response.StatusCode);
+```
+
+#### Correct
+
+```csharp
+string reason = string.IsNullOrWhiteSpace(response.ReasonPhrase)
+    ? response.StatusCode.ToString()
+    : response.ReasonPhrase;
+throw new HttpRequestException($"{apiName} failed with HTTP {(int)response.StatusCode} {reason}", null, response.StatusCode);
 ```
 
 ## Scenario: Arknights JSON Import Source Normalization

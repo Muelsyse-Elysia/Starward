@@ -261,7 +261,8 @@ internal static class DatabaseService
         Sql_v19,
         Sql_v20,
         Sql_v21,
-        Sql_v22
+        Sql_v22,
+        Sql_v23
     ];
 
 
@@ -1147,6 +1148,19 @@ internal static class DatabaseService
         CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
 
         PRAGMA USER_VERSION = 22;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v23 = """
+        BEGIN TRANSACTION;
+
+        ALTER TABLE ArknightsGachaRecord ADD COLUMN GachaPoolId TEXT;
+        ALTER TABLE ArknightsGachaRecord ADD COLUMN ItemId TEXT;
+        ALTER TABLE ArknightsGachaRecord ADD COLUMN ItemType TEXT;
+        ALTER TABLE ArknightsGachaRecord ADD COLUMN SeqId TEXT;
+        CREATE UNIQUE INDEX IF NOT EXISTS UX_ArknightsGachaRecord_GameBiz_Uid_Category_Pool_SeqId ON ArknightsGachaRecord (GameBiz, Uid, COALESCE(CategoryId, ''), COALESCE(GachaPoolId, ''), SeqId) WHERE SeqId IS NOT NULL AND SeqId <> '';
+
+        PRAGMA USER_VERSION = 23;
         COMMIT TRANSACTION;
         """;
 

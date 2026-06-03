@@ -51,6 +51,7 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertHypergryphGameRecordPageBoundaries();
         AssertHypergryphGameRecordCoreClientBoundaries();
         AssertHypergryphGachaBoundaries();
+        AssertHypergryphGachaPersistenceBoundaries();
         AssertHypergryphGachaCoreWebCacheBoundaries();
         AssertGenshinBeyondGachaPageBoundaries();
         AssertArknightsGachaServiceLifetimeBoundary();
@@ -1543,6 +1544,7 @@ internal sealed class HypergryphCapabilityContractChecks
     private static void AssertHypergryphGachaBoundaries()
     {
         LoadStarwardAssembly();
+        string coreClientSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward.Core", "Gacha", "Arknights", "ArknightsGachaClient.cs"));
         Type arknightsGachaServiceType = AssertNotNull(
             Type.GetType("Starward.Features.Gacha.ArknightsGachaService, Starward", throwOnError: false),
             "ArknightsGachaService type should be available.");
@@ -1563,6 +1565,32 @@ internal sealed class HypergryphCapabilityContractChecks
                 InvokeBool(arknightsGachaServiceType, "SupportsAccountCenterSync", gameBiz),
                 $"{gameBiz} must not enable Account Center online sync without a verified contract.");
         }
+        GameBiz[] onlineSyncGameBizes =
+        [
+            GameBiz.arknights_cn,
+            GameBiz.endfield_cn,
+            GameBiz.endfield_bilibili,
+        ];
+        foreach (GameBiz gameBiz in new[] { GameBiz.endfield_cn, GameBiz.endfield_bilibili })
+        {
+            AssertTrue(
+                InvokeBool(arknightsGachaServiceType, "SupportsEndfieldGachaSync", gameBiz),
+                $"{gameBiz} should enable verified Endfield online gacha sync.");
+        }
+        foreach (GameBiz gameBiz in KnownHypergryphGames.Where(x => x.Value is not (GameBiz.endfield_cn or GameBiz.endfield_bilibili)))
+        {
+            AssertFalse(
+                InvokeBool(arknightsGachaServiceType, "SupportsEndfieldGachaSync", gameBiz),
+                $"{gameBiz} must not enable Endfield online gacha sync without a verified contract.");
+        }
+        foreach (GameBiz gameBiz in KnownHypergryphGames)
+        {
+            bool expected = onlineSyncGameBizes.Contains(gameBiz);
+            AssertEqual(
+                expected,
+                InvokeBool(arknightsGachaServiceType, "SupportsOnlineSync", gameBiz),
+                $"{gameBiz} online gacha sync gate mismatch.");
+        }
 
         object arknightsGachaService = CreateArknightsGachaService(arknightsGachaServiceType);
         MethodInfo syncMethod = AssertNotNull(
@@ -1575,6 +1603,39 @@ internal sealed class HypergryphCapabilityContractChecks
                 () => AwaitReflectedTask(syncMethod.Invoke(arknightsGachaService, [credentials, true, null, CancellationToken.None])),
                 $"{gameBiz} Account Center sync should be rejected at the app service boundary before HTTP.");
         }
+        MethodInfo endfieldSyncMethod = AssertNotNull(
+            arknightsGachaServiceType.GetMethod("GetEndfieldGachaLogAsync", BindingFlags.Public | BindingFlags.Instance),
+            "ArknightsGachaService.GetEndfieldGachaLogAsync should be available.");
+        object globalEndfieldCredentials = CreateEndfieldCredentials(GameBiz.endfield_global);
+        AssertThrows<NotSupportedException>(
+            () => AwaitReflectedTask(endfieldSyncMethod.Invoke(arknightsGachaService, [globalEndfieldCredentials, true, null, CancellationToken.None])),
+            "endfield_global online gacha sync should stay disabled while Global is deferred.");
+
+        AssertMethodDoesNotContain(
+            coreClientSource,
+            "private async Task<T> ReadEndfieldDataAsync<T>(HttpResponseMessage response, JsonTypeInfo<T> valueJsonTypeInfo, string apiName, CancellationToken cancellationToken)",
+            "ReadAsStringAsync",
+            "Endfield HTTP failure exceptions must not include raw response bodies because they may echo transient token values into logs.");
+        AssertMethodContains(
+            coreClientSource,
+            "public async Task<EndfieldGachaCredentials> GetEndfieldGachaCredentialsFromLoginTokenAsync(GameBiz gameBiz, string loginToken, long? preferredUid = null, CancellationToken cancellationToken = default)",
+            "return await GetEndfieldGachaCredentialsFromOAuthTokenAsync(gameBiz, auth.Token, preferredUid, cancellationToken)",
+            "Endfield login-token flow must delegate OAuth token handling to the shared short-lived OAuth-token path.");
+        AssertMethodContains(
+            coreClientSource,
+            "public async Task<EndfieldGachaCredentials> GetEndfieldGachaCredentialsFromOAuthTokenAsync(GameBiz gameBiz, string oauthToken, long? preferredUid = null, CancellationToken cancellationToken = default)",
+            "SendEndfieldGetAsync(bindingUrl, \"Endfield binding list\", cancellationToken)",
+            "Endfield binding-list GET includes an OAuth token in the query string and must wrap request failures before logging can see the raw URL.");
+        AssertMethodContains(
+            coreClientSource,
+            "private async Task<T> GetEndfieldRecordAsync<T>(string url, JsonTypeInfo<T> valueJsonTypeInfo, CancellationToken cancellationToken)",
+            "SendEndfieldGetAsync(url, \"Endfield gacha API\", cancellationToken)",
+            "Endfield record GET includes a U8 token in the query string and must wrap request failures before logging can see the raw URL.");
+        AssertMethodContains(
+            coreClientSource,
+            "private async Task<HttpResponseMessage> SendEndfieldGetAsync(string url, string apiName, CancellationToken cancellationToken)",
+            "throw new HttpRequestException($\"{apiName} request failed.\", null, ex.StatusCode);",
+            "Endfield token-bearing GET failures must not preserve the original exception as an inner exception because it can include the full URL.");
     }
 
 
@@ -1595,6 +1656,33 @@ internal sealed class HypergryphCapabilityContractChecks
                 () => GenshinBeyondGachaClient.GetGachaCacheFilePath(gameBiz, "C:/StarwardContractTests/Unsupported"),
                 $"{gameBiz} must not resolve Genshin Beyond gacha WebCache paths.");
         }
+    }
+
+
+    private static void AssertHypergryphGachaPersistenceBoundaries()
+    {
+        string databaseSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "Database", "DatabaseService.cs"));
+
+        AssertContains(
+            "ALTER TABLE ArknightsGachaRecord ADD COLUMN GachaPoolId TEXT;",
+            databaseSource,
+            "Endfield gacha migration must add nullable pool id storage.");
+        AssertContains(
+            "ALTER TABLE ArknightsGachaRecord ADD COLUMN ItemId TEXT;",
+            databaseSource,
+            "Endfield gacha migration must add nullable item id storage.");
+        AssertContains(
+            "ALTER TABLE ArknightsGachaRecord ADD COLUMN ItemType TEXT;",
+            databaseSource,
+            "Endfield gacha migration must add nullable item type storage.");
+        AssertContains(
+            "ALTER TABLE ArknightsGachaRecord ADD COLUMN SeqId TEXT;",
+            databaseSource,
+            "Endfield gacha migration must add nullable seq id storage.");
+        AssertContains(
+            "CREATE UNIQUE INDEX IF NOT EXISTS UX_ArknightsGachaRecord_GameBiz_Uid_Category_Pool_SeqId ON ArknightsGachaRecord (GameBiz, Uid, COALESCE(CategoryId, ''), COALESCE(GachaPoolId, ''), SeqId) WHERE SeqId IS NOT NULL AND SeqId <> '';",
+            databaseSource,
+            "Endfield seq id identity must treat missing category/pool ids as a single value so SQLite NULL uniqueness cannot allow duplicate source records.");
     }
 
 
@@ -1824,8 +1912,8 @@ internal sealed class HypergryphCapabilityContractChecks
             source,
             "private async Task UpdateGachaLogAsync(string? param = null)",
             "await SyncFromArknightsWebAsync(param)",
-            "EnsureArknightsAccountCenterSyncSupported",
-            "Default Arknights update should verify Account Center support before opening the WebView sync flow.");
+            "EnsureHypergryphGachaSyncSupported",
+            "Default Hypergryph update should verify online gacha support before opening the WebView sync flow.");
         AssertMethodContainsBefore(
             source,
             "private async Task UpdateGachaLogAsync(string? param = null)",
@@ -1835,15 +1923,15 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertMethodContainsBefore(
             source,
             "private async Task SyncFromArknightsAsync(string? param = null)",
-            "InputArknightsCredentialsAsync",
-            "EnsureArknightsAccountCenterSyncSupported",
-            "Manual Arknights token sync should reject unsupported GameBiz before showing the token input dialog.");
+            "InputHypergryphGachaCredentialsAsync",
+            "EnsureHypergryphGachaSyncSupported",
+            "Manual Hypergryph token sync should reject unsupported GameBiz before showing the token input dialog.");
         AssertMethodContainsBefore(
             source,
             "private async Task SyncFromArknightsWebAsync(string? param = null)",
-            "CaptureArknightsCredentialsFromWebAsync",
-            "EnsureArknightsAccountCenterSyncSupported",
-            "Arknights WebView sync should reject unsupported GameBiz before opening Account Center.");
+            "CaptureHypergryphGachaCredentialsFromWebAsync",
+            "EnsureHypergryphGachaSyncSupported",
+            "Hypergryph WebView sync should reject unsupported GameBiz before opening Account Center.");
         AssertMethodContainsBefore(
             source,
             "private async Task SyncFromMiyousheAsync(string? param = null)",
@@ -1907,8 +1995,8 @@ internal sealed class HypergryphCapabilityContractChecks
             source,
             "protected override void OnNavigatedTo(NavigationEventArgs e)",
             "SplitButton_UpdateGachaLog.Visibility = Visibility.Collapsed",
-            "ArknightsGachaService.SupportsAccountCenterSync(CurrentGameBiz)",
-            "Hypergryph local-only gacha pages must hide the primary online update button when Account Center sync is not verified.");
+            "ArknightsGachaService.SupportsOnlineSync(CurrentGameBiz)",
+            "Hypergryph local-only gacha pages must hide the primary online update button when online sync is not verified.");
         AssertMethodContainsBefore(
             source,
             "protected override void OnNavigatedTo(NavigationEventArgs e)",
@@ -1997,15 +2085,20 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertMethodContainsBefore(
             credentialWindowSource,
             "private async void RootGrid_Loaded(object sender, RoutedEventArgs e)",
-            "webview.CoreWebView2.WebResourceRequested += CoreWebView2_WebResourceRequested",
-            "if (!ArknightsGachaService.SupportsAccountCenterSync(GameBiz))",
+            "coreWebView2.WebResourceRequested += CoreWebView2_WebResourceRequested",
+            "if (!ArknightsGachaService.SupportsOnlineSync(GameBiz))",
             "Arknights credential WebView must reject unsupported GameBiz before registering request capture.");
         AssertMethodContainsBefore(
             credentialWindowSource,
             "private async void RootGrid_Loaded(object sender, RoutedEventArgs e)",
-            "webview.CoreWebView2.Navigate(AccountCenterUrl)",
-            "if (!ArknightsGachaService.SupportsAccountCenterSync(GameBiz))",
-            "Arknights credential WebView must reject unsupported GameBiz before navigating to Account Center.");
+            "coreWebView2.Navigate(GetInitialUrl(GameBiz))",
+            "if (!ArknightsGachaService.SupportsOnlineSync(GameBiz))",
+            "Hypergryph credential WebView must reject unsupported GameBiz before navigating to a provider page.");
+        AssertMethodContains(
+            credentialWindowSource,
+            "private async Task<CoreWebView2> InitializeCoreWebView2Async()",
+            "webview.CoreWebView2\r\n            ?? throw new InvalidOperationException",
+            "Hypergryph credential WebView must fail clearly if WebView2 initialization leaves CoreWebView2 null.");
         AssertMethodContainsBefore(
             credentialWindowSource,
             "private static bool TryGetCredentials(CoreWebView2WebResourceRequestedEventArgs args, GameBiz gameBiz, out ArknightsGachaCredentials credentials)",
@@ -2023,6 +2116,56 @@ internal sealed class HypergryphCapabilityContractChecks
             "private static bool TryGetCredentials(CoreWebView2WebResourceRequestedEventArgs args, GameBiz gameBiz, out ArknightsGachaCredentials credentials)",
             "GameBiz = gameBiz",
             "Captured Arknights credentials must preserve the active GameBiz instead of defaulting to arknights_cn.");
+        AssertMethodContainsBefore(
+            credentialWindowSource,
+            "internal static bool TryGetEndfieldCredentials(CoreWebView2WebResourceRequestedEventArgs args, GameBiz gameBiz, out EndfieldGachaCredentials credentials)",
+            "Uri.TryCreate(args.Request.Uri",
+            "if (!ArknightsGachaService.SupportsEndfieldGachaSync(gameBiz))",
+            "Endfield credential parsing must reject unsupported GameBiz before reading request URLs.");
+        AssertMethodContainsBefore(
+            credentialWindowSource,
+            "private async void CoreWebView2_WebResourceRequested(CoreWebView2 sender, CoreWebView2WebResourceRequestedEventArgs args)",
+            "TryGetEndfieldCredentials(args, GameBiz, out var endfieldCredentials)",
+            "ArknightsGachaService.SupportsEndfieldGachaSync(GameBiz) && isEndfieldCredentialCapturing",
+            "Endfield credential capture must ignore later resource requests while the OAuth/U8 exchange is already in progress.");
+        AssertMethodContainsBefore(
+            credentialWindowSource,
+            "private async void CoreWebView2_WebResourceRequested(CoreWebView2 sender, CoreWebView2WebResourceRequestedEventArgs args)",
+            "await CompleteEndfieldOAuthCredentialCaptureAsync(sender, oauthToken)",
+            "TryGetEndfieldOAuthToken(args, GameBiz, out string oauthToken)",
+            "Endfield credential WebView must continue from the account-center binding-list OAuth token instead of waiting for a record URL.");
+        AssertMethodContainsBefore(
+            credentialWindowSource,
+            "private async Task CompleteEndfieldOAuthCredentialCaptureAsync(CoreWebView2 sender, string oauthToken)",
+            "CompleteEndfieldCredentialCapture(sender, credentials)",
+            "GetEndfieldGachaCredentialsFromOAuthTokenAsync(GameBiz, oauthToken, preferredUid)",
+            "Endfield account-center OAuth token capture must exchange the token for short-lived U8 credentials before completing.");
+        AssertMethodContainsBefore(
+            credentialWindowSource,
+            "internal static bool TryGetEndfieldOAuthToken(CoreWebView2WebResourceRequestedEventArgs args, GameBiz gameBiz, out string oauthToken)",
+            "Uri.TryCreate(args.Request.Uri",
+            "if (!ArknightsGachaService.SupportsEndfieldGachaSync(gameBiz))",
+            "Endfield OAuth-token parsing must reject unsupported GameBiz before reading token-bearing request URLs.");
+        AssertMethodContains(
+            credentialWindowSource,
+            "internal static bool TryGetEndfieldOAuthToken(CoreWebView2WebResourceRequestedEventArgs args, GameBiz gameBiz, out string oauthToken)",
+            "IsEndfieldBindingListApi(uri)",
+            "Endfield OAuth-token parsing must only inspect the account binding-list endpoint.");
+        AssertMethodContains(
+            credentialWindowSource,
+            "internal static bool TryGetEndfieldOAuthToken(CoreWebView2WebResourceRequestedEventArgs args, GameBiz gameBiz, out string oauthToken)",
+            "query[\"appCode\"]",
+            "Endfield OAuth-token parsing must require the endfield appCode query before using the token.");
+        AssertMethodContains(
+            credentialWindowSource,
+            "internal static string GetInitialUrl(GameBiz gameBiz)",
+            "GameBiz.endfield_cn or GameBiz.endfield_bilibili => EndfieldCnAccountUrl",
+            "Endfield credential WebView should only map CN/Bilibili to the Hypergryph account page.");
+        AssertMethodDoesNotContain(
+            credentialWindowSource,
+            "internal static string GetInitialUrl(GameBiz gameBiz)",
+            "GameBiz.endfield_global",
+            "Endfield global must not get an online gacha credential WebView URL while Global sync is deferred.");
     }
 
     private static void AssertHypergryphGachaLocalizationBoundaries()
@@ -2188,6 +2331,7 @@ internal sealed class HypergryphCapabilityContractChecks
         string noticeClientSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward.Core", "GameNotice", "GameNoticeClient.cs"));
         string gameNoticeWindowSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "GameLauncher", "GameNoticeWindow.xaml.cs"));
         string windowSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "GameLauncher", "ArknightsAnnouncementWindow.xaml.cs"));
+        string windowXamlSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "GameLauncher", "ArknightsAnnouncementWindow.xaml"));
 
         AssertMethodContainsBefore(
             bannerSource,
@@ -2380,17 +2524,187 @@ internal sealed class HypergryphCapabilityContractChecks
             "Arknights announcement WebView must not inject a HoYo notice bridge.");
         AssertMethodContains(
             windowSource,
-            "private static Uri GetAnnouncementCenterUri(GameBiz gameBiz)",
+            "private const string ArknightsBridgeScript",
+            "isTopRightCloseClick",
+            "Hypergryph announcement WebView must translate the in-page top-right close button into a host window close request.");
+        AssertMethodContains(
+            windowSource,
+            "private const string ArknightsBridgeScript",
+            "window.innerWidth - edge",
+            "Hypergryph announcement WebView close hit-test must stay scoped to the page top-right corner.");
+        AssertMethodContains(
+            windowSource,
+            "private async Task<Uri> GetAnnouncementCenterUriAsync()",
             "GameBiz.arknights_cn or GameBiz.arknights_bilibili => ArknightsWindowsAnnouncementCenterUri",
             "Arknights announcement window must map CN and Bilibili Arknights values to the embedded WebView home.");
         AssertMethodContains(
             windowSource,
-            "private static Uri GetAnnouncementCenterUri(GameBiz gameBiz)",
-            "GameBiz.endfield_cn or GameBiz.endfield_bilibili => EndfieldNewsCenterUri",
-            "Hypergryph announcement window must map CN and Bilibili Endfield values to the verified official news center.");
+            "private async Task<Uri> GetAnnouncementCenterUriAsync()",
+            "GameBiz.endfield_cn or GameBiz.endfield_bilibili => await CreateEndfieldAnnouncementCenterUriAsync()",
+            "Endfield CN/B announcement window must use the verified game-internal gate_bulletin WebView path.");
+        AssertMethodDoesNotContain(
+            windowSource,
+            "private async Task<Uri> GetAnnouncementCenterUriAsync()",
+            "GameBiz.endfield_global",
+            "Endfield global announcement window must stay disabled until a separate official contract is verified.");
+        AssertContains(
+            "https://ef-webview.hypergryph.com/page/gate_bulletin",
+            windowSource,
+            "Endfield announcement window must use the HAR-verified gate_bulletin WebView home.");
+        AssertMethodContainsBefore(
+            windowSource,
+            "private async Task<Uri> CreateEndfieldAnnouncementCenterUriAsync()",
+            "query[\"u8_token\"] = credentials.U8Token",
+            "EndfieldGachaCredentials credentials = await CaptureEndfieldCredentialsAsync();",
+            "Endfield announcement window must capture a short-lived U8 token before building the gate_bulletin URL.");
+        AssertMethodContainsBefore(
+            windowSource,
+            "private async Task<Uri> CreateEndfieldAnnouncementCenterUriAsync()",
+            "query[\"u8_token\"] = credentials.U8Token",
+            "string.IsNullOrWhiteSpace(credentials.U8Token)",
+            "Endfield announcement window must reject empty U8 tokens before navigating to gate_bulletin.");
         AssertMethodContains(
             windowSource,
-            "private static Uri GetAnnouncementCenterUri(GameBiz gameBiz)",
+            "private async Task<Uri> CreateEndfieldAnnouncementCenterUriAsync()",
+            "query[\"platform\"] = \"Windows\"",
+            "Endfield announcement gate URL must include the Windows platform parameter.");
+        AssertMethodContains(
+            windowSource,
+            "private async Task<Uri> CreateEndfieldAnnouncementCenterUriAsync()",
+            "query[\"channel\"] = identity.Channel.ToString",
+            "Endfield announcement gate URL must use the verified Hypergryph channel identity.");
+        AssertMethodContains(
+            windowSource,
+            "private async Task<Uri> CreateEndfieldAnnouncementCenterUriAsync()",
+            "query[\"subChannel\"] = identity.SubChannel.ToString",
+            "Endfield announcement gate URL must use the verified Hypergryph sub-channel identity.");
+        AssertContains(
+            "x:Name=\"credentialWebView\"",
+            windowXamlSource,
+            "Endfield announcement window must host a silent credential WebView inside the announcement window instead of opening a second visible window.");
+        AssertContains(
+            "Name=\"webview\"",
+            windowXamlSource,
+            "Hypergryph announcement window must keep the announcement WebView declared in XAML.");
+        AssertMethodDoesNotContain(
+            windowXamlSource,
+            "<WebView2 Name=\"webview\"",
+            "Visibility=\"Collapsed\"",
+            "Announcement WebView must not start collapsed because WebView2 can leave CoreWebView2 null when initialized from a collapsed element.");
+        AssertMethodContains(
+            windowSource,
+            "private async void Grid_Loaded(object sender, RoutedEventArgs e)",
+            "await webview.EnsureCoreWebView2Async();",
+            "Announcement WebView must use the process-level WebView2 environment so it stays compatible with the in-window credential WebView initialized first.");
+        AssertMethodDoesNotContain(
+            windowSource,
+            "private async void Grid_Loaded(object sender, RoutedEventArgs e)",
+            "CreateWithOptionsAsync",
+            "Announcement WebView must not create a custom WebView2 environment after the credential WebView has initialized with the process WebView2 user data folder.");
+        AssertMethodContains(
+            windowSource,
+            "private void CoreWebView2_NavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)",
+            "ShowAnnouncementWebView();",
+            "Announcement WebView should become visible only after navigation succeeds.");
+        AssertContains(
+            "Opacity=\"0\"",
+            windowXamlSource,
+            "Endfield announcement credential WebView must stay hidden while the announcement window shows its normal loading state.");
+        AssertMethodDoesNotContain(
+            windowSource,
+            "private async Task<EndfieldGachaCredentials> CaptureEndfieldCredentialsAsync()",
+            "new ArknightsGachaCredentialWindow",
+            "Endfield announcement window must not open a separate credential window for the megaphone flow.");
+        AssertMethodContains(
+            windowSource,
+            "private async Task<EndfieldGachaCredentials> CaptureEndfieldCredentialsAsync()",
+            "credentialWebView.EnsureCoreWebView2Async()",
+            "Endfield announcement window must use the hidden credential WebView for silent account-center capture.");
+        AssertMethodContains(
+            windowSource,
+            "private async Task<EndfieldGachaCredentials> CaptureEndfieldCredentialsAsync()",
+            "ArknightsGachaCredentialWindow.GetEndfieldLoginCaptureScript(_gameBiz)",
+            "Endfield announcement silent capture must reuse the existing login-token capture script.");
+        AssertMethodContains(
+            windowSource,
+            "private async Task<EndfieldGachaCredentials> CaptureEndfieldCredentialsAsync()",
+            "coreWebView2.Navigate(ArknightsGachaCredentialWindow.GetInitialUrl(_gameBiz))",
+            "Endfield announcement silent capture must navigate to the verified account-center URL.");
+        AssertMethodContains(
+            windowSource,
+            "private async Task<EndfieldGachaCredentials> CaptureEndfieldCredentialsAsync()",
+            "Task.Delay(EndfieldSilentCredentialCaptureTimeout)",
+            "Endfield announcement credential capture must first try a short silent account-center capture.");
+        AssertMethodContainsBefore(
+            windowSource,
+            "private async Task<EndfieldGachaCredentials> CaptureEndfieldCredentialsAsync()",
+            "Task.Delay(EndfieldInteractiveCredentialCaptureTimeout)",
+            "ShowEndfieldCredentialWebView();",
+            "Endfield announcement capture must reveal the same in-window credential WebView when silent capture has no usable login state.");
+        AssertMethodContains(
+            windowSource,
+            "private void ShowEndfieldCredentialWebView()",
+            "credentialWebView.IsHitTestVisible = true",
+            "Endfield announcement same-window fallback must make the account-center WebView interactive.");
+        AssertMethodContains(
+            windowSource,
+            "private void HideEndfieldCredentialWebView()",
+            "credentialWebView.IsHitTestVisible = false",
+            "Endfield announcement credential WebView must return to hidden mode after capture finishes.");
+        AssertMethodContainsBefore(
+            windowSource,
+            "private async void CredentialWebView_WebResourceRequested(CoreWebView2 sender, CoreWebView2WebResourceRequestedEventArgs args)",
+            "ArknightsGachaCredentialWindow.TryGetEndfieldCredentials(args, _gameBiz, out EndfieldGachaCredentials endfieldCredentials)",
+            "if (_isEndfieldCredentialCapturing)",
+            "Endfield announcement silent capture must ignore later resource requests while credential exchange is in progress.");
+        AssertMethodContainsBefore(
+            windowSource,
+            "private async void CredentialWebView_WebResourceRequested(CoreWebView2 sender, CoreWebView2WebResourceRequestedEventArgs args)",
+            "await CompleteEndfieldOAuthCredentialCaptureAsync(oauthToken)",
+            "ArknightsGachaCredentialWindow.TryGetEndfieldOAuthToken(args, _gameBiz, out string oauthToken)",
+            "Endfield announcement silent capture must continue from the account-center binding-list OAuth token.");
+        AssertMethodContainsBefore(
+            windowSource,
+            "private async Task CompleteEndfieldOAuthCredentialCaptureAsync(string oauthToken)",
+            "CompleteEndfieldCredentialCapture(credentials)",
+            "GetEndfieldGachaCredentialsFromOAuthTokenAsync(_gameBiz, oauthToken, preferredUid)",
+            "Endfield announcement silent capture must exchange OAuth token for a short-lived U8 token before opening gate_bulletin.");
+        AssertMethodContains(
+            windowSource,
+            "private static bool IsAllowedInternalUri(Uri uri)",
+            "ef-webview.hypergryph.com",
+            "Endfield announcement WebView must allow the verified ef-webview host internally.");
+        AssertMethodContains(
+            windowSource,
+            "private static bool IsAllowedInternalUri(Uri uri)",
+            "uri.AbsolutePath is \"/page/gate_bulletin\" or \"/analytics/collect\"",
+            "Endfield announcement WebView must keep ef-webview internal navigation limited to the verified gate page and analytics path.");
+        AssertMethodContains(
+            windowSource,
+            "private static bool IsAllowedInternalUri(Uri uri)",
+            "game-hub.hypergryph.com",
+            "Endfield announcement WebView must allow the game-hub bulletin API host used by the gate page.");
+        AssertMethodContains(
+            windowSource,
+            "private static bool IsAllowedInternalUri(Uri uri)",
+            "uri.AbsolutePath.StartsWith(\"/bulletin/\"",
+            "Endfield announcement WebView must keep game-hub internal navigation limited to bulletin routes.");
+        AssertDoesNotContain(
+            "EndfieldNewsCenterUri",
+            windowSource,
+            "Endfield official website news center must not be wired to the game-internal announcement window.");
+        AssertMethodDoesNotContain(
+            windowSource,
+            "private static bool IsAllowedInternalUri(Uri uri)",
+            "endfield.hypergryph.com",
+            "Endfield official website pages must not be treated as internal game announcement WebView navigation.");
+        AssertDoesNotContain(
+            "ef-webview.hypergryph.com/gameBulletin",
+            windowSource,
+            "Endfield announcement window must not use the unverified ef-webview gameBulletin route.");
+        AssertMethodContains(
+            windowSource,
+            "private async Task<Uri> GetAnnouncementCenterUriAsync()",
             "_ => throw new NotSupportedException",
             "Arknights announcement window must reject unsupported Hypergryph GameBiz values instead of falling back to a public website or store page.");
 
@@ -6139,6 +6453,19 @@ internal sealed class HypergryphCapabilityContractChecks
         SetProperty(credentials, "Uid", 1L);
         SetProperty(credentials, "AccountToken", "contract-account-token");
         SetProperty(credentials, "RoleToken", "contract-role-token");
+        return credentials;
+    }
+
+    private static object CreateEndfieldCredentials(GameBiz gameBiz)
+    {
+        Type credentialsType = AssertNotNull(
+            Type.GetType("Starward.Core.Gacha.Arknights.EndfieldGachaCredentials, Starward.Core", throwOnError: false),
+            "EndfieldGachaCredentials type should be available.");
+        object credentials = AssertNotNull(Activator.CreateInstance(credentialsType), "EndfieldGachaCredentials should be constructible.");
+        SetProperty(credentials, "GameBiz", gameBiz);
+        SetProperty(credentials, "Uid", 1L);
+        SetProperty(credentials, "U8Token", "contract-u8-token");
+        SetProperty(credentials, "ServerId", "1");
         return credentials;
     }
 
