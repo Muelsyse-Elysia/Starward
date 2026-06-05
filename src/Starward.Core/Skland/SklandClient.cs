@@ -144,6 +144,23 @@ public sealed class SklandClient
     }
 
 
+    public async Task<string> GetUserIdAsync(SklandCredential credential, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(credential);
+        var data = await SendSignedGetAsync($"{ZonaiOrigin}/api/v1/user/teenager", "", credential, SklandJsonContext.Default.JsonElement, "Skland user id", cancellationToken).ConfigureAwait(false);
+        if (data.ValueKind is JsonValueKind.Object
+            && data.TryGetProperty("teenager", out var teenager)
+            && teenager.ValueKind is JsonValueKind.Object
+            && teenager.TryGetProperty("userId", out var userId)
+            && userId.ValueKind is JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(userId.GetString()))
+        {
+            return userId.GetString()!;
+        }
+        throw new InvalidDataException("Skland user id is empty.");
+    }
+
+
     public async Task<SklandPlayerInfo> GetPlayerInfoAsync(SklandCredential credential, string uid, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credential);
@@ -160,6 +177,27 @@ public sealed class SklandClient
     {
         ArgumentNullException.ThrowIfNull(credential);
         return await SendSignedGetAsync($"{ZonaiOrigin}/api/v1/game/cards", "", credential, SklandJsonContext.Default.SklandCardsData, "Skland game cards", cancellationToken).ConfigureAwait(false);
+    }
+
+
+    public async Task<SklandEndfieldCard> GetEndfieldCardAsync(SklandCredential credential, string roleId, string serverId, string userId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(credential);
+        if (string.IsNullOrWhiteSpace(roleId))
+        {
+            throw new ArgumentException("Endfield role id cannot be empty.", nameof(roleId));
+        }
+        if (string.IsNullOrWhiteSpace(serverId))
+        {
+            throw new ArgumentException("Endfield server id cannot be empty.", nameof(serverId));
+        }
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            throw new ArgumentException("Skland user id cannot be empty.", nameof(userId));
+        }
+        string query = $"roleId={Uri.EscapeDataString(roleId)}&serverId={Uri.EscapeDataString(serverId)}&userId={Uri.EscapeDataString(userId)}";
+        var data = await SendSignedGetAsync($"{ZonaiOrigin}/web/v1/game/endfield/card/detail", query, credential, SklandJsonContext.Default.SklandEndfieldCardData, "Skland Endfield card", cancellationToken).ConfigureAwait(false);
+        return data.Detail ?? throw new InvalidDataException("Skland Endfield card detail is empty.");
     }
 
 

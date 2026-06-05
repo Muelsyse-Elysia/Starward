@@ -640,3 +640,36 @@ Implemented Endfield CN/Bilibili online gacha sync, fixed in-game announcement W
 ### Next Steps
 
 - None - task complete
+
+
+## Session 20: Skland Arknights profile page
+
+**Date**: 2026-06-04
+**Task**: Skland Arknights profile page
+**Branch**: `main`
+
+### Summary
+
+Implemented the Skland page for Arknights CN profile data with QR/OAuth login, signed Skland API client, profile/stat/game-data displays, character cards with public asset avatars, navigation gating, and contract checks.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fbe348c` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

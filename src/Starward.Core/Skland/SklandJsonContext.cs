@@ -10,6 +10,7 @@ namespace Starward.Core.Skland;
 [JsonSerializable(typeof(SklandApiResponse<SklandBindingData>))]
 [JsonSerializable(typeof(SklandApiResponse<SklandPlayerInfo>))]
 [JsonSerializable(typeof(SklandApiResponse<SklandCardsData>))]
+[JsonSerializable(typeof(SklandApiResponse<SklandEndfieldCardData>))]
 [JsonSerializable(typeof(SklandScanRequest))]
 [JsonSerializable(typeof(SklandTokenByScanCodeRequest))]
 [JsonSerializable(typeof(SklandOAuthGrantRequest))]

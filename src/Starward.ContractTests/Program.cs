@@ -41,6 +41,7 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertGlobalOfficialPresentationSourcesDoNotEnablePackageManagement();
         AssertCoreClientRejectsInvalidPackageMetadata();
         AssertHypergryphFeatureConfigBoundaries();
+        AssertSklandGameBindingBoundaries();
         AssertMainViewNavigationFeatureGate();
         AssertPageBaseNavigationIdentityBoundaries();
         AssertHypergryphSelfQueryBoundaries();
@@ -107,6 +108,8 @@ internal sealed class HypergryphCapabilityContractChecks
 
         AssertFalse(HypergryphGameRegistry.IsKnown(GameBiz.hk4e_cn), "HoYoPlay games must not be Hypergryph games.");
         AssertNull(HypergryphGameRegistry.FromGameBiz("unknown_game"), "Unknown games must not have Hypergryph descriptors.");
+        AssertTrue(GameBiz.AllGameBizs.Contains(GameBiz.arknights_global), "Arknights global should remain known and available in the built-in GameBiz list.");
+        AssertTrue(GameBiz.AllGameBizs.Contains(GameBiz.arknights_bilibili), "Arknights Bilibili should remain in the built-in selectable GameBiz list.");
     }
 
     private static void AssertVerifiedLauncherIdentities()
@@ -382,7 +385,7 @@ internal sealed class HypergryphCapabilityContractChecks
                     $"{gameBiz} supported pages should be readable.")
                 .ToHashSet(StringComparer.Ordinal);
 
-            string[] expectedHypergryphPages = gameBiz == GameBiz.arknights_cn
+            string[] expectedHypergryphPages = gameBiz.Value is GameBiz.arknights_cn or GameBiz.arknights_bilibili or GameBiz.endfield_cn or GameBiz.endfield_bilibili
                 ? ["GameLauncherPage", "GameSettingPage", "ScreenshotPage", "GachaLogPage", "SklandPage"]
                 : ["GameLauncherPage", "GameSettingPage", "ScreenshotPage", "GachaLogPage"];
             AssertSetEqual(
@@ -436,6 +439,57 @@ internal sealed class HypergryphCapabilityContractChecks
             "Canonical HoYoPlay GameId feature config should exist.");
         AssertTrue(GetBool(canonicalHoYoPlayConfig, "SupportHardLink"), "Canonical HoYoPlay GameId should keep HoYo hardlink support.");
         AssertTrue(GetBool(canonicalHoYoPlayConfig, "SupportCloudGame"), "Canonical HoYoPlay GameId should keep HoYo cloud-game support.");
+    }
+
+
+    private static void AssertSklandGameBindingBoundaries()
+    {
+        string pageSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "Skland", "SklandPage.xaml.cs"));
+        string serviceSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "Skland", "SklandService.cs"));
+        string clientSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward.Core", "Skland", "SklandClient.cs"));
+
+        AssertContains(
+            "return gameBiz.Value is GameBiz.arknights_cn or GameBiz.arknights_bilibili or GameBiz.endfield_cn or GameBiz.endfield_bilibili;",
+            pageSource,
+            "Skland page should be available for verified Arknights and Endfield domestic channels only.");
+        AssertMethodContains(
+            pageSource,
+            "private async Task LoginAsync()",
+            "_sklandService.CompleteLoginAsync(CurrentGameBiz, scanUrl, progress, _loginCts.Token)",
+            "Skland login should pass the active game channel into binding selection.");
+        AssertMethodContains(
+            serviceSource,
+            "private static SklandBindingCharacter PickArknightsBinding(SklandBindingData binding, GameBiz gameBiz)",
+            "GameBiz.arknights_cn => \"1\"",
+            "Skland official-channel binding should use channelMasterId 1.");
+        AssertMethodContains(
+            serviceSource,
+            "private static SklandBindingCharacter PickArknightsBinding(SklandBindingData binding, GameBiz gameBiz)",
+            "GameBiz.arknights_bilibili => \"2\"",
+            "Skland Bilibili binding should use channelMasterId 2.");
+        AssertMethodContains(
+            serviceSource,
+            "private static SklandBindingCharacter PickArknightsBinding(SklandBindingData binding, GameBiz gameBiz)",
+            "string.Equals(x.ChannelMasterId, channelMasterId, StringComparison.OrdinalIgnoreCase)",
+            "Skland binding selection should filter by the active Arknights channel instead of always choosing official bindings.");
+        AssertMethodContains(
+            serviceSource,
+            "private static EndfieldBindingSelection PickEndfieldBinding(SklandBindingData binding, GameBiz gameBiz)",
+            "string.Equals(x.AppCode, \"endfield\", StringComparison.OrdinalIgnoreCase)",
+            "Endfield Skland binding selection should use the Endfield app binding, not Arknights bindings.");
+        AssertMethodContains(
+            serviceSource,
+            "private static bool IsEndfield(GameBiz gameBiz)",
+            "GameBiz.endfield_cn or GameBiz.endfield_bilibili",
+            "Endfield Skland MVP should include CN and Bilibili only.");
+        AssertContains(
+            "GetEndfieldCardAsync",
+            clientSource,
+            "SklandClient should expose the Endfield card-detail API through the existing signed request path.");
+        AssertDoesNotContain(
+            "GameBiz.endfield_global",
+            pageSource + serviceSource,
+            "Endfield Global must not be enabled for Skland MVP.");
     }
 
 

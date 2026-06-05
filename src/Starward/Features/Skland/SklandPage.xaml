@@ -90,7 +90,7 @@
                                            Text="{x:Bind OverviewName}" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Border Padding="10,4" Background="#25BFEF" CornerRadius="2">
-                                        <TextBlock FontWeight="Bold" Text="入职日" />
+                                        <TextBlock FontWeight="Bold" Text="{x:Bind RegisterDateLabel}" />
                                     </Border>
                                     <Border Padding="10,4" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" CornerRadius="2">
                                         <TextBlock Text="{x:Bind RegisterDateText}" />
@@ -114,7 +114,7 @@
 
                     <Border Style="{StaticResource SklandSectionCardStyle}" Visibility="{x:Bind IsDataSectionVisible}">
                         <StackPanel Spacing="16">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="▪ 我的收藏进度" />
+                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind CollectionSectionTitle}" />
                             <ItemsControl ItemsSource="{x:Bind CollectionStats}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -136,7 +136,7 @@
 
                     <Border Style="{StaticResource SklandSectionCardStyle}" Visibility="{x:Bind IsDataSectionVisible}">
                         <StackPanel Spacing="16">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="▪ 实时数据" />
+                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind RealtimeSectionTitle}" />
                             <ItemsControl ItemsSource="{x:Bind RealtimeStats}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -168,7 +168,7 @@
 
                     <Border Style="{StaticResource SklandSectionCardStyle}" Visibility="{x:Bind IsDataSectionVisible}">
                         <StackPanel Spacing="16">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="▪ 基建数据" />
+                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind BuildingSectionTitle}" />
                             <ItemsControl ItemsSource="{x:Bind BuildingStats}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -277,7 +277,7 @@
 
                     <Border Style="{StaticResource SklandSectionCardStyle}">
                         <StackPanel Spacing="14">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="▪ 我的干员" />
+                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind CharacterSectionTitle}" />
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="150" />
@@ -294,7 +294,7 @@
                                           ItemsSource="{x:Bind SortOptions}"
                                           SelectedItem="{x:Bind SelectedSort, Mode=TwoWay}" />
                                 <TextBox Grid.Column="3"
-                                         PlaceholderText="搜索干员"
+                                         PlaceholderText="{x:Bind SearchPlaceholder}"
                                          Text="{x:Bind SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
 

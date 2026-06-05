@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Starward.Core.Skland;
@@ -81,4 +82,41 @@ public sealed class SklandBindingCharacter
 
     [JsonPropertyName("gameName")]
     public string? GameName { get; set; }
+
+    [JsonPropertyName("isDelete")]
+    public bool IsDelete { get; set; }
+
+    [JsonPropertyName("roles")]
+    public List<SklandBindingRole> Roles { get; set; } = [];
+
+    [JsonPropertyName("defaultRole")]
+    public JsonElement? DefaultRole { get; set; }
+}
+
+
+public sealed class SklandBindingRole
+{
+    [JsonPropertyName("serverId")]
+    public string? ServerId { get; set; }
+
+    [JsonPropertyName("roleId")]
+    public string? RoleId { get; set; }
+
+    [JsonPropertyName("nickname")]
+    public string? Nickname { get; set; }
+
+    [JsonPropertyName("level")]
+    public int Level { get; set; }
+
+    [JsonPropertyName("isDefault")]
+    public bool IsDefault { get; set; }
+
+    [JsonPropertyName("isBanned")]
+    public bool IsBanned { get; set; }
+
+    [JsonPropertyName("serverType")]
+    public string? ServerType { get; set; }
+
+    [JsonPropertyName("serverName")]
+    public string? ServerName { get; set; }
 }

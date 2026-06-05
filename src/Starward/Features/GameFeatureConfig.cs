@@ -129,16 +129,26 @@ internal partial class GameFeatureConfig
     private static readonly GameFeatureConfig arknights_global = CreateHypergryphGachaConfig();
 
 
-    private static readonly GameFeatureConfig arknights_bilibili = CreateHypergryphGachaConfig();
+    private static readonly GameFeatureConfig arknights_bilibili = new()
+    {
+        SupportedPages =
+        [
+            nameof(GameLauncherPage),
+            nameof(GameSettingPage),
+            nameof(ScreenshotPage),
+            nameof(GachaLogPage),
+            nameof(SklandPage),
+        ],
+    };
 
 
-    private static readonly GameFeatureConfig endfield_cn = CreateHypergryphGachaConfig();
+    private static readonly GameFeatureConfig endfield_cn = CreateHypergryphSklandConfig();
 
 
     private static readonly GameFeatureConfig endfield_global = CreateHypergryphGachaConfig();
 
 
-    private static readonly GameFeatureConfig endfield_bilibili = CreateHypergryphGachaConfig();
+    private static readonly GameFeatureConfig endfield_bilibili = CreateHypergryphSklandConfig();
 
 
     private static GameFeatureConfig CreateHypergryphGachaConfig()
@@ -153,6 +163,14 @@ internal partial class GameFeatureConfig
                 nameof(GachaLogPage),
             ],
         };
+    }
+
+
+    private static GameFeatureConfig CreateHypergryphSklandConfig()
+    {
+        var config = CreateHypergryphGachaConfig();
+        config.SupportedPages.Add(nameof(SklandPage));
+        return config;
     }
 
 

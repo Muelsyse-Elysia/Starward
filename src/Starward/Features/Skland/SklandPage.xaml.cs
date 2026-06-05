@@ -53,9 +53,10 @@ public sealed partial class SklandPage : PageBase
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        IsUnsupportedVisible = CurrentGameBiz != GameBiz.arknights_cn ? Visibility.Visible : Visibility.Collapsed;
-        IsContentVisible = CurrentGameBiz == GameBiz.arknights_cn ? Visibility.Visible : Visibility.Collapsed;
-        if (CurrentGameBiz != GameBiz.arknights_cn)
+        bool isSupported = IsSklandSupported(CurrentGameBiz);
+        IsUnsupportedVisible = isSupported ? Visibility.Collapsed : Visibility.Visible;
+        IsContentVisible = isSupported ? Visibility.Visible : Visibility.Collapsed;
+        if (!isSupported)
         {
             WeakReferenceMessenger.Default.Send(new MainViewNavigateMessage(typeof(GameLauncherPage)));
         }
@@ -98,7 +99,19 @@ public sealed partial class SklandPage : PageBase
 
     public string RegisterDateText { get; set => SetProperty(ref field, value); } = "-";
 
+    public string RegisterDateLabel { get; set => SetProperty(ref field, value); } = "入职日";
+
     public string OverviewSubtitle { get; set => SetProperty(ref field, value); } = "使用森空岛 App 扫码登录，凭据仅在本次页面会话中使用。";
+
+    public string CollectionSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 我的收藏进度";
+
+    public string RealtimeSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 实时数据";
+
+    public string BuildingSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 基建数据";
+
+    public string CharacterSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 我的干员";
+
+    public string SearchPlaceholder { get; set => SetProperty(ref field, value); } = "搜索干员";
 
     public ObservableCollection<string> OverviewItems { get; set => SetProperty(ref field, value); }
 
@@ -112,11 +125,11 @@ public sealed partial class SklandPage : PageBase
 
     public ObservableCollection<SklandCharacterView> FilteredCharacters { get; set => SetProperty(ref field, value); }
 
-    public List<string> ProfessionOptions { get; }
+    public ObservableCollection<string> ProfessionOptions { get; }
 
-    public List<string> RarityOptions { get; }
+    public ObservableCollection<string> RarityOptions { get; }
 
-    public List<string> SortOptions { get; }
+    public ObservableCollection<string> SortOptions { get; }
 
     [ObservableProperty]
     public partial string SelectedProfession { get; set; }
@@ -138,7 +151,7 @@ public sealed partial class SklandPage : PageBase
     [RelayCommand]
     private async Task LoginAsync()
     {
-        if (CurrentGameBiz != GameBiz.arknights_cn)
+        if (!IsSklandSupported(CurrentGameBiz))
         {
             return;
         }
@@ -154,7 +167,7 @@ public sealed partial class SklandPage : PageBase
             string scanUrl = await _sklandService.CreateLoginScanUrlAsync(_loginCts.Token);
             ContentDialog dialog = CreateLoginDialog(scanUrl, _loginCts);
             var progress = new Progress<string>(message => OverviewSubtitle = message);
-            Task<SklandLoginResult> loginTask = _sklandService.CompleteLoginAsync(scanUrl, progress, _loginCts.Token);
+            Task<SklandLoginResult> loginTask = _sklandService.CompleteLoginAsync(CurrentGameBiz, scanUrl, progress, _loginCts.Token);
             Task<ContentDialogResult> dialogTask = dialog.ShowAsync().AsTask();
             Task completed = await Task.WhenAny(loginTask, dialogTask);
             if (completed == loginTask)
@@ -182,8 +195,14 @@ public sealed partial class SklandPage : PageBase
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Skland login failed.");
-            RestoreCurrentOrLoginState("森空岛登录失败，请稍后重试。");
+            RestoreCurrentOrLoginState(GetUserMessage(ex));
         }
+    }
+
+
+    private static bool IsSklandSupported(GameBiz gameBiz)
+    {
+        return gameBiz.Value is GameBiz.arknights_cn or GameBiz.arknights_bilibili or GameBiz.endfield_cn or GameBiz.endfield_bilibili;
     }
 
 
@@ -201,8 +220,8 @@ public sealed partial class SklandPage : PageBase
         _refreshCts = cts;
         try
         {
-            OverviewSubtitle = "正在刷新森空岛角色练度...";
-            SklandLoginResult result = await _sklandService.RefreshPlayerInfoAsync(current.Credential, current.Uid, current.Binding, cts.Token);
+            OverviewSubtitle = current.IsEndfield ? "正在刷新终末地角色资料..." : "正在刷新森空岛角色练度...";
+            SklandLoginResult result = await _sklandService.RefreshPlayerInfoAsync(current, cts.Token);
             ApplyResult(result);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -276,14 +295,16 @@ public sealed partial class SklandPage : PageBase
         OverviewName = result.Overview.Name;
         OverviewLevel = result.Overview.Level > 0 ? $"Lv.{result.Overview.Level}" : "";
         OverviewLevelNumber = result.Overview.Level > 0 ? result.Overview.Level.ToString() : "-";
-        RegisterDateText = result.PlayerInfo.Status?.RegisterTimestamp > 0 ? DateTimeOffset.FromUnixTimeSeconds(result.PlayerInfo.Status.RegisterTimestamp).LocalDateTime.ToString("yyyy-MM-dd") : "-";
-        OverviewSubtitle = $"UID {RedactUid(result.Overview.Uid)} · 最后更新 {result.Overview.UpdatedAt:HH:mm}";
-        OverviewItems.Clear();
-        OverviewItems.Add($"持有干员 {result.Overview.CharacterCount}");
-        OverviewItems.Add($"精二 {result.Overview.E2Count}");
-        OverviewItems.Add($"专三 {result.Overview.M3SkillCount}");
-        OverviewItems.Add($"模组 {result.Overview.ModuleCount}");
-        OverviewItems.Add($"满信赖 {result.Overview.MaxFavorCount}");
+        RegisterDateLabel = result.RegisterDateLabel;
+        RegisterDateText = result.RegisterDateText;
+        OverviewSubtitle = $"{(result.IsEndfield ? "角色" : "UID")} {RedactUid(result.Overview.Uid)} · 最后更新 {result.Overview.UpdatedAt:HH:mm}";
+        CollectionSectionTitle = result.CollectionSectionTitle;
+        RealtimeSectionTitle = result.RealtimeSectionTitle;
+        BuildingSectionTitle = result.BuildingSectionTitle;
+        CharacterSectionTitle = result.CharacterSectionTitle;
+        SearchPlaceholder = result.SearchPlaceholder;
+        ReplaceItems(OverviewItems, result.OverviewItems);
+        UpdateFilterOptions(result);
         ReplaceItems(CollectionStats, result.CollectionStats);
         ReplaceItems(RealtimeStats, result.RealtimeStats);
         ReplaceItems(BuildingStats, result.BuildingStats);
@@ -316,6 +337,12 @@ public sealed partial class SklandPage : PageBase
         OverviewLevel = "";
         OverviewLevelNumber = "-";
         RegisterDateText = "-";
+        RegisterDateLabel = "入职日";
+        CollectionSectionTitle = "▪ 我的收藏进度";
+        RealtimeSectionTitle = "▪ 实时数据";
+        BuildingSectionTitle = "▪ 基建数据";
+        CharacterSectionTitle = "▪ 我的干员";
+        SearchPlaceholder = "搜索干员";
         OverviewSubtitle = message ?? "使用森空岛 App 扫码登录，凭据仅在本次页面会话中使用。";
         OverviewItems.Clear();
         CollectionStats.Clear();
@@ -323,6 +350,7 @@ public sealed partial class SklandPage : PageBase
         BuildingStats.Clear();
         GameDataSections.Clear();
         FilteredCharacters.Clear();
+        UpdateFilterOptions(null);
     }
 
 
@@ -333,6 +361,29 @@ public sealed partial class SklandPage : PageBase
         {
             target.Add(item);
         }
+    }
+
+
+    private void UpdateFilterOptions(SklandLoginResult? result)
+    {
+        string selectedProfession = SelectedProfession;
+        string selectedRarity = SelectedRarity;
+        string selectedSort = SelectedSort;
+        if (result?.IsEndfield is true)
+        {
+            ReplaceItems(ProfessionOptions, ["全部职业", .. result.Characters.Select(x => x.ProfessionText).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x => x, StringComparer.CurrentCulture)]);
+            ReplaceItems(RarityOptions, ["全部星级", .. result.Characters.Select(x => x.Rarity + 1).Where(x => x > 0).Distinct().OrderByDescending(x => x).Select(x => $"{x} 星")]);
+            ReplaceItems(SortOptions, ["练度排序", "星级排序", "名称排序"]);
+        }
+        else
+        {
+            ReplaceItems(ProfessionOptions, ["全部职业", "先锋", "近卫", "狙击", "重装", "医疗", "辅助", "术师", "特种"]);
+            ReplaceItems(RarityOptions, ["全部星级", "6 星", "5 星", "4 星", "3 星", "2 星", "1 星"]);
+            ReplaceItems(SortOptions, ["练度排序", "星级排序", "名称排序"]);
+        }
+        SelectedProfession = ProfessionOptions.Contains(selectedProfession) ? selectedProfession : ProfessionOptions[0];
+        SelectedRarity = RarityOptions.Contains(selectedRarity) ? selectedRarity : RarityOptions[0];
+        SelectedSort = SortOptions.Contains(selectedSort) ? selectedSort : SortOptions[0];
     }
 
 
@@ -353,7 +404,9 @@ public sealed partial class SklandPage : PageBase
         }
         if (!string.IsNullOrWhiteSpace(SearchText))
         {
-            query = query.Where(x => x.Name.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase));
+            query = query.Where(x => x.Name.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase)
+                                  || x.ProfessionText.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase)
+                                  || x.PropertyText.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase));
         }
         query = SelectedSort switch
         {
@@ -382,16 +435,12 @@ public sealed partial class SklandPage : PageBase
         {
             return;
         }
-        string skills = character.Skills.Count == 0
-            ? "无技能数据"
-            : string.Join("\n", character.Skills.Select((skill, i) => $"技能 {i + 1}: {(skill.SpecializeLevel > 0 ? $"专精 {skill.SpecializeLevel}" : $"Lv.{character.MainSkillLevel}")}"));
-        string module = string.IsNullOrWhiteSpace(character.ModuleName) ? character.ModuleText : $"{character.ModuleText}\n{character.ModuleName}";
         var dialog = new ContentDialog
         {
             Title = character.Name,
             Content = new TextBlock
             {
-                Text = $"{character.RarityText}  {character.ProfessionText}\n{character.LevelText} · {character.PotentialText} · {character.FavorText}\n\n技能\n{skills}\n\n模组\n{module}",
+                Text = character.DetailText,
                 TextWrapping = TextWrapping.Wrap,
                 MinWidth = 320,
             },
@@ -399,6 +448,17 @@ public sealed partial class SklandPage : PageBase
             XamlRoot = XamlRoot,
         };
         await dialog.ShowAsync();
+    }
+
+
+    private static string GetUserMessage(Exception exception)
+    {
+        return exception.Message switch
+        {
+            "森空岛账号未绑定终末地角色。" => exception.Message,
+            "终末地角色信息不完整，请在森空岛 App 中确认绑定后重试。" => exception.Message,
+            _ => "森空岛登录失败，请稍后重试。",
+        };
     }
 
 
